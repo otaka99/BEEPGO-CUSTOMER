@@ -1,0 +1,1165 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:beepgo_customer/model/reservation.dart';
+import 'package:beepgo_customer/utils/app_theme.dart';
+import 'package:beepgo_customer/utils/tools.dart';
+import 'package:beepgo_customer/services/service_locator.dart';
+import 'package:beepgo_customer/view_models/this_application_view_model.dart';
+import 'package:barcode_widget/barcode_widget.dart';
+import 'package:beepgo_customer/gui/screens/track_bus_screen.dart';
+import 'package:beepgo_customer/gui/languages/language_constants.dart';
+import 'package:fluttertoast/fluttertoast.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:beepgo_customer/gui/widgets/refund_section_widget.dart';
+import 'package:beepgo_customer/gui/screens/refund_request_wizard_screen.dart';
+import 'package:beepgo_customer/gui/screens/refund_request_details_screen.dart';
+
+void showReservationDetailsModal(BuildContext context, Reservation reservation, {int index = 0}) {
+  Navigator.of(context).push(
+    PageRouteBuilder(
+      opaque: false,
+      barrierDismissible: true,
+      transitionDuration: const Duration(milliseconds: 300),
+      maintainState: true,
+      barrierColor: Colors.black54,
+      fullscreenDialog: false,
+      transitionsBuilder: (BuildContext context, anim1, anim2, Widget child) {
+        return FadeTransition(
+          opacity: CurvedAnimation(
+            parent: anim1,
+            curve: Curves.easeOut,
+          ),
+          child: child,
+        );
+      },
+      pageBuilder: (BuildContext context, anim1, anim2) {
+        return ReservationDetails(
+          index: index,
+          reservation: reservation,
+        );
+      },
+    ),
+  );
+}
+
+class ReservationDetails extends StatefulWidget {
+  final int index;
+  final Widget? ticketContent;
+  final Reservation? reservation;
+
+  const ReservationDetails({
+    super.key,
+    required this.index,
+    this.ticketContent,
+    this.reservation,
+  });
+
+  @override
+  ReservationDetailsState createState() => ReservationDetailsState();
+}
+
+class ReservationDetailsState extends State<ReservationDetails> {
+  late int i;
+  final ThisApplicationViewModel thisAppModel = serviceLocator<ThisApplicationViewModel>();
+  // Set by RefundSectionWidget: an active RefundRequest exists for this logical booking.
+  bool _hasActiveRefundRequest = false;
+
+  @override
+  void initState() {
+    i = widget.index;
+    super.initState();
+  }
+
+  // ── Share Trip Details ──────────────────────────────────────────────────────
+  void _shareTripDetails(BuildContext context, Reservation res, String startPoint, String endPoint, String dateStr, String timeStr) {
+    final bool isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    final String bookingRef = "BG-${res.ticketNumber ?? res.id}";
+    final String priceStr = res.paidPrice != null
+        ? (Tools.formatPrice(res.paidPrice!, Localizations.localeOf(context).languageCode) ?? "${res.paidPrice} EGP")
+        : "";
+
+    final StringBuffer buffer = StringBuffer();
+    buffer.writeln(isArabic ? "تفاصيل تذكرة بيب جو 🎫" : "BeepGo Ticket Details 🎫");
+    buffer.writeln("━━━━━━━━━━━━━━━━━━━");
+    buffer.writeln("${isArabic ? 'رقم الحجز' : 'Booking Ref'}: $bookingRef");
+    buffer.writeln("${isArabic ? 'مسار الرحلة' : 'Route'}: $startPoint ${isArabic ? '←' : '→'} $endPoint");
+    buffer.writeln("${isArabic ? 'نقطة الركوب' : 'Pickup'}: $startPoint");
+    buffer.writeln("${isArabic ? 'الوجهة' : 'Dropoff'}: $endPoint");
+    buffer.writeln("${isArabic ? 'التاريخ' : 'Date'}: $dateStr");
+    if (timeStr.isNotEmpty) {
+      buffer.writeln("${isArabic ? 'موعد الركوب' : 'Pickup Time'}: $timeStr");
+    }
+    if (res.seatNumber != null) {
+      buffer.writeln("${isArabic ? 'رقم المقعد' : 'Seat'}: ${res.seatNumber}");
+    }
+    if (priceStr.isNotEmpty) {
+      buffer.writeln("${isArabic ? 'السعر' : 'Price'}: $priceStr");
+    }
+    if (res.trip?.bus?.license != null && res.trip!.bus!.license.isNotEmpty) {
+      buffer.writeln("${isArabic ? 'رقم الحافلة' : 'Bus Plate'}: ${res.trip!.bus!.license}");
+    }
+    if (res.trip?.driver?.name != null && res.trip!.driver!.name!.isNotEmpty) {
+      buffer.writeln("${isArabic ? 'السائق' : 'Driver'}: ${res.trip!.driver!.name}");
+    }
+    buffer.writeln("━━━━━━━━━━━━━━━━━━━");
+    buffer.writeln(isArabic ? "نتمنى لك رحلة سعيدة مع بيب جو! 🚌" : "Have a great trip with BeepGo! 🚌");
+
+    Share.share(
+      buffer.toString(),
+      subject: isArabic ? "تذكرة حجز بيب جو - $bookingRef" : "BeepGo Booking Ticket - $bookingRef",
+    );
+  }
+
+  // ── Status Header Helper ───────────────────────────────────────────────────
+  Widget _buildStatusHeader(BuildContext context, int rideStatus) {
+    final bool isArabic = Localizations.localeOf(context).languageCode == 'ar';
+
+    Color iconBgColor;
+    Color iconColor;
+    IconData iconData;
+    String title;
+    String subtitle;
+
+    switch (rideStatus) {
+      case 4: // Cancelled
+        iconBgColor = const Color(0xFFFFEBEE);
+        iconColor = const Color(0xFFD32F2F);
+        iconData = Icons.cancel_rounded;
+        title = isArabic ? "تم إلغاء الحجز" : "Booking Cancelled";
+        subtitle = isArabic
+            ? "تم إلغاء هذه الرحلة. إذا كان لديك مبلغ مدفوع مؤهل، يمكنك تقديم طلب استرداد لمراجعته."
+            : "This trip has been cancelled. If you paid an eligible amount, you can submit a refund request for review.";
+        break;
+
+      case 2: // Missed / No-Show
+        iconBgColor = const Color(0xFFFFF3E0);
+        iconColor = const Color(0xFFE65100);
+        iconData = Icons.warning_amber_rounded;
+        title = widget.reservation!.nonBoardingLabel(isArabic);
+        subtitle = widget.reservation?.noShowReasonText ?? (isArabic
+            ? "لم يتم الصعود إلى الحافلة في الموعد المحدد"
+            : "Boarding did not occur at the scheduled pickup time");
+        break;
+
+      case 3: // Completed
+        iconBgColor = const Color(0xFFE8F5E9);
+        iconColor = const Color(0xFF2E7D32);
+        iconData = Icons.check_circle_outline_rounded;
+        title = isArabic ? "رحلة مكتملة" : "Trip Completed";
+        subtitle = isArabic
+            ? "شكراً لاختيارك بيب جو. نتمنى رؤيتك قريباً!"
+            : "Thank you for riding with BeepGo. See you soon!";
+        break;
+
+      case 1: // Boarded
+        iconBgColor = const Color(0xFFE3F2FD);
+        iconColor = const Color(0xFF1976D2);
+        iconData = Icons.directions_bus_rounded;
+        title = isArabic ? "تم صعودك إلى الرحلة" : "Boarded Successfully";
+        subtitle = isArabic
+            ? "رحلتك جارية الآن، نتمنى لك وصولاً آمناً"
+            : "Your trip is in progress. Have a safe journey!";
+        break;
+
+      case 0: // Confirmed / Upcoming
+      default:
+        iconBgColor = const Color(0xFFE6F7F1);
+        iconColor = const Color(0xFF16A36D);
+        iconData = Icons.check_rounded;
+        title = translation(context)?.bookingConfirmedSuccessfully ?? (isArabic ? "تم تأكيد الحجز بنجاح" : "Booking Confirmed Successfully");
+        subtitle = isArabic ? "نتمنى لك رحلة ممتعة وآمنة مع بيب جو" : "We wish you an enjoyable and safe trip with BeepGo";
+        break;
+    }
+
+    return Column(
+      children: [
+        Container(
+          width: 64.r,
+          height: 64.r,
+          decoration: BoxDecoration(
+            color: iconBgColor,
+            shape: BoxShape.circle,
+            border: Border.all(color: iconColor.withOpacity(0.25), width: 2),
+          ),
+          child: Center(
+            child: Icon(
+              iconData,
+              color: iconColor,
+              size: 34.sp,
+            ),
+          ),
+        ),
+        SizedBox(height: 12.h),
+        Text(
+          title,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: const Color(0xFF082C69),
+            fontSize: 18.sp,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        SizedBox(height: 4.h),
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: 16.w),
+          child: Text(
+            subtitle,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: AppTheme.normalGrey,
+              fontSize: 12.sp,
+              fontWeight: FontWeight.w500,
+              height: 1.35,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ── Status Badge inside Ticket ─────────────────────────────────────────────
+  Widget _buildTicketStatusBadge(BuildContext context, int rideStatus) {
+    final bool isArabic = Localizations.localeOf(context).languageCode == 'ar';
+
+    Color bg;
+    Color fg;
+    String label;
+
+    switch (rideStatus) {
+      case 4:
+        bg = const Color(0xFFFFEBEE);
+        fg = const Color(0xFFD32F2F);
+        label = translation(context)?.cancelled ?? (isArabic ? 'ملغي' : 'Cancelled');
+        break;
+      case 2:
+        bg = const Color(0xFFFFF3E0);
+        fg = const Color(0xFFE65100);
+        label = widget.reservation!.nonBoardingLabel(isArabic);
+        break;
+      case 3:
+        bg = const Color(0xFFEDE7F6);
+        fg = const Color(0xFF512DA8);
+        label = isArabic ? 'مكتمل' : 'Completed';
+        break;
+      case 1:
+        bg = const Color(0xFFE3F2FD);
+        fg = const Color(0xFF1976D2);
+        label = isArabic ? 'تم صعودك إلى الرحلة' : 'Boarded';
+        break;
+      case 0:
+      default:
+        bg = const Color(0xFFE6F7F1);
+        fg = const Color(0xFF16A36D);
+        label = translation(context)?.confirmed ?? (isArabic ? 'مؤكد' : 'Confirmed');
+        break;
+    }
+
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(8.r),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: fg,
+          fontSize: 11.sp,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+
+  // ── Detail Grid Cell Helper ────────────────────────────────────────────────
+  Widget _buildDetailCell({
+    required IconData icon,
+    required String label,
+    required String value,
+    Color? valueColor,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(icon, color: const Color(0xFF8A94A6), size: 13.sp),
+            SizedBox(width: 4.w),
+            Flexible(
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: const Color(0xFF8A94A6),
+                  fontSize: 11.sp,
+                  fontWeight: FontWeight.w500,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+        SizedBox(height: 4.h),
+        Text(
+          value,
+          style: TextStyle(
+            color: valueColor ?? const Color(0xFF082C69),
+            fontSize: 12.5.sp,
+            fontWeight: FontWeight.w700,
+          ),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final res = widget.reservation;
+    if (res == null) {
+      return AlertDialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24.r),
+        ),
+        content: SizedBox(
+          height: 350.h,
+          child: widget.ticketContent ?? const SizedBox.shrink(),
+        ),
+      );
+    }
+
+    final bool isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    final int rideStatus = res.rideStatus ?? 0;
+
+    final String startPoint = res.firstStop?.name ?? res.startAddress ?? (isArabic ? "نقطة المغادرة" : "Departure Point");
+    final String endPoint = res.destinationAddress ?? (isArabic ? "الوجهة" : "Destination Point");
+
+    final String dateStr = res.trip?.plannedDate != null
+        ? Tools.getFormattedDateOnly(
+            DateTime.parse(res.trip!.plannedDate!).millisecondsSinceEpoch,
+            Localizations.localeOf(context),
+          )
+        : (res.reservationDate ?? "—");
+
+    final String pickupTimeStr = res.plannedStartTime != null
+        ? Tools.formatEstimatedTime(Tools.formatTimeLocalized(res.plannedStartTime, Localizations.localeOf(context).languageCode))
+        : "—";
+
+    final String seatStr = res.seatNumber != null
+        ? (isArabic ? "مقعد ${res.seatNumber}" : "Seat ${res.seatNumber}")
+        : (isArabic ? "مقعد واحد" : "1 Seat");
+
+    String paymentMethodStr;
+    if (res.paymentMethod == 0) {
+      paymentMethodStr = isArabic ? "محفظة بيب جو" : "BeepGo Wallet";
+    } else if (res.paymentMethod == 1) {
+      paymentMethodStr = isArabic ? "كاش للسائق" : "Cash to Driver";
+    } else if (res.paymentMethod == 2) {
+      paymentMethodStr = isArabic ? "اشتراك مسار" : "Route Pass";
+    } else {
+      paymentMethodStr = isArabic ? "دفع إلكتروني" : "Online Payment";
+    }
+
+    final String bookingRef = "BG-${res.ticketNumber ?? res.id}";
+    // Booking is still active and cancellable (STATE 1). Hidden if an active RefundRequest exists (STATE 4) or if it's a subscription entitlement.
+    final bool isActiveCancellable = rideStatus == 0 && res.trip?.startedAt == null && res.trip?.endedAt == null;
+    final bool canCancel = isActiveCancellable && !_hasActiveRefundRequest && !res.isSubscription && res.id > 0;
+    final bool isCompletedOrEnded = rideStatus >= 2 ||
+        res.trip?.endedAt != null;
+    final bool isTripMovingOrStarted = res.trip?.startedAt != null || res.trip?.movementStartedAt != null;
+    final bool canTrack = !isCompletedOrEnded &&
+        (rideStatus == 0 || rideStatus == 1) &&
+        res.trip?.channel != null &&
+        isTripMovingOrStarted;
+
+    return Dialog(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24.r),
+      ),
+      backgroundColor: const Color(0xFFF6F8FB),
+      insetPadding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 20.h),
+      child: SingleChildScrollView(
+        physics: const BouncingScrollPhysics(),
+        child: Padding(
+          padding: EdgeInsets.all(18.r),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // ── 1. Status Header ───────────────────────────────────────────
+              _buildStatusHeader(context, rideStatus),
+              SizedBox(height: 18.h),
+
+              // ── 2. Reference-Style White Ticket Card ───────────────────────
+              Container(
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20.r),
+                  border: Border.all(color: const Color(0xFFE2E8F0), width: 1.2),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.03),
+                      blurRadius: 14,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  children: [
+                    // Card Top: Booking Reference & Status Badge
+                    Padding(
+                      padding: EdgeInsets.all(16.r),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Container(
+                                padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 5.h),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF1F5F9),
+                                  borderRadius: BorderRadius.circular(8.r),
+                                  border: Border.all(color: const Color(0xFFCBD5E1), width: 0.8),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.confirmation_number_outlined,
+                                      color: const Color(0xFF082C69),
+                                      size: 14.sp,
+                                    ),
+                                    SizedBox(width: 5.w),
+                                    Text(
+                                      bookingRef,
+                                      style: TextStyle(
+                                        color: const Color(0xFF082C69),
+                                        fontSize: 12.sp,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: 0.5,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              _buildTicketStatusBadge(context, rideStatus),
+                            ],
+                          ),
+                          SizedBox(height: 14.h),
+
+                          // Route Direction (startStop ← endStop in RTL, → in LTR)
+                          Container(
+                            padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF8FAFC),
+                              borderRadius: BorderRadius.circular(12.r),
+                              border: Border.all(color: const Color(0xFFEDF2F7)),
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  padding: EdgeInsets.all(6.r),
+                                  decoration: const BoxDecoration(
+                                    color: Color(0xFF082C69),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Icon(
+                                    Icons.directions_bus_filled_rounded,
+                                    color: Colors.white,
+                                    size: 16.sp,
+                                  ),
+                                ),
+                                SizedBox(width: 10.w),
+                                Expanded(
+                                  child: Text(
+                                    isArabic ? "$startPoint ← $endPoint" : "$startPoint → $endPoint",
+                                    style: TextStyle(
+                                      color: const Color(0xFF082C69),
+                                      fontSize: 13.5.sp,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    // Scalloped / Dashed Cutout Divider
+                    const _DashedTicketCutout(),
+
+                    // Core Details Grid
+                    Padding(
+                      padding: EdgeInsets.all(16.r),
+                      child: Column(
+                        children: [
+                          // Row 1: Pickup & Dropoff
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: _buildDetailCell(
+                                  icon: Icons.trip_origin_rounded,
+                                  label: isArabic ? "نقطة الركوب" : "Pickup Stop",
+                                  value: startPoint,
+                                ),
+                              ),
+                              SizedBox(width: 12.w),
+                              Expanded(
+                                child: _buildDetailCell(
+                                  icon: Icons.location_on_rounded,
+                                  label: isArabic ? "الوجهة" : "Dropoff Stop",
+                                  value: endPoint,
+                                ),
+                              ),
+                            ],
+                          ),
+                          SizedBox(height: 14.h),
+
+                          // Row 2: Date & Pickup Time
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: _buildDetailCell(
+                                  icon: Icons.calendar_today_rounded,
+                                  label: isArabic ? "التاريخ" : "Date",
+                                  value: dateStr,
+                                ),
+                              ),
+                              SizedBox(width: 12.w),
+                              Expanded(
+                                child: _buildDetailCell(
+                                  icon: Icons.access_time_rounded,
+                                  label: isArabic ? "موعد الركوب" : "Pickup Time",
+                                  value: pickupTimeStr,
+                                  valueColor: const Color(0xFFF5A114),
+                                ),
+                              ),
+                            ],
+                          ),
+                          SizedBox(height: 14.h),
+
+                          // Row 3: Seat Count & Payment Method
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: _buildDetailCell(
+                                  icon: Icons.event_seat_rounded,
+                                  label: isArabic ? "المقاعد" : "Seats",
+                                  value: seatStr,
+                                ),
+                              ),
+                              SizedBox(width: 12.w),
+                              Expanded(
+                                child: _buildDetailCell(
+                                  icon: Icons.payment_rounded,
+                                  label: isArabic ? "طريقة الدفع" : "Payment",
+                                  value: paymentMethodStr,
+                                ),
+                              ),
+                            ],
+                          ),
+
+                          // Row 4 (Optional): Bus Plate & Driver Name
+                          if ((res.trip?.bus?.license != null && res.trip!.bus!.license.isNotEmpty) ||
+                              (res.trip?.driver?.name != null && res.trip!.driver!.name!.isNotEmpty)) ...[
+                            SizedBox(height: 14.h),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (res.trip?.bus?.license != null && res.trip!.bus!.license.isNotEmpty)
+                                  Expanded(
+                                    child: _buildDetailCell(
+                                      icon: Icons.directions_bus_outlined,
+                                      label: isArabic ? "رقم الحافلة" : "Bus Plate",
+                                      value: res.trip!.bus!.license,
+                                    ),
+                                  )
+                                else
+                                  const Spacer(),
+                                SizedBox(width: 12.w),
+                                if (res.trip?.driver?.name != null && res.trip!.driver!.name!.isNotEmpty)
+                                  Expanded(
+                                    child: _buildDetailCell(
+                                      icon: Icons.person_outline_rounded,
+                                      label: isArabic ? "السائق" : "Driver",
+                                      value: res.trip!.driver!.name ?? "",
+                                    ),
+                                  )
+                                else
+                                  const Spacer(),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+
+                    // Scalloped / Dashed Cutout Divider before QR
+                    const _DashedTicketCutout(),
+
+                    // ── 3. Repositioned QR Section (Side-by-Side Layout) ─────
+                    Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
+                      child: Row(
+                        children: [
+                          // Existing QR moved to the side
+                          Container(
+                            padding: EdgeInsets.all(8.r),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(14.r),
+                              border: Border.all(color: const Color(0xFFE2E8F0), width: 1.2),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withOpacity(0.02),
+                                  blurRadius: 6,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ],
+                            ),
+                            child: BarcodeWidget(
+                              barcode: Barcode.qrCode(),
+                              data: '${res.ticketNumber ?? res.id}',
+                              width: 80.r,
+                              height: 80.r,
+                              color: Colors.black,
+                            ),
+                          ),
+                          SizedBox(width: 14.w),
+
+                          // Instructions beside the QR
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Icon(
+                                      Icons.qr_code_scanner_rounded,
+                                      color: const Color(0xFF082C69),
+                                      size: 16.sp,
+                                    ),
+                                    SizedBox(width: 6.w),
+                                    Text(
+                                      isArabic ? "رمز الصعود (QR)" : "Boarding QR",
+                                      style: TextStyle(
+                                        color: const Color(0xFF082C69),
+                                        fontSize: 13.sp,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                SizedBox(height: 4.h),
+                                Text(
+                                  isArabic
+                                      ? "امسح رمز QR عند الصعود إلى الحافلة للتحقق من التذكرة."
+                                      : "Scan QR code upon boarding the bus to validate your ticket.",
+                                  style: TextStyle(
+                                    fontSize: 11.sp,
+                                    color: const Color(0xFF64748B),
+                                    fontWeight: FontWeight.w500,
+                                    height: 1.35,
+                                  ),
+                                ),
+                                SizedBox(height: 6.h),
+                                Text(
+                                  bookingRef,
+                                  style: TextStyle(
+                                    fontSize: 11.sp,
+                                    color: const Color(0xFF082C69),
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              // ── Refund Section (sequential: only after cancellation, or to track an existing request) ──
+              RefundSectionWidget(
+                reservation: res,
+                bookingActive: isActiveCancellable,
+                onActiveRequestChanged: (hasActive) {
+                  if (mounted && hasActive != _hasActiveRefundRequest) {
+                    setState(() => _hasActiveRefundRequest = hasActive);
+                  }
+                },
+              ),
+              SizedBox(height: 14.h),
+
+              // ── 4. Action Buttons ──────────────────────────────────────────
+              // Share Action Button
+              SizedBox(
+                height: 48.h,
+                child: ElevatedButton.icon(
+                  onPressed: () => _shareTripDetails(context, res, startPoint, endPoint, dateStr, pickupTimeStr),
+                  icon: Icon(Icons.share_rounded, color: Colors.white, size: 18.sp),
+                  label: Text(
+                    isArabic ? "مشاركة تفاصيل الرحلة" : "Share Ticket Details",
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 14.sp,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF082C69),
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12.r),
+                    ),
+                  ),
+                ),
+              ),
+              SizedBox(height: 10.h),
+
+              // Track Bus (if eligible)
+              if (canTrack) ...[
+                SizedBox(
+                  height: 48.h,
+                  child: ElevatedButton.icon(
+                    onPressed: () {
+                      Navigator.pop(context);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => TrackBusScreen(
+                            reservationId: res.id,
+                            channelId: res.trip!.channel!,
+                            startTime: Tools.formatTimeLocalized(res.plannedStartTime, Localizations.localeOf(context).languageCode),
+                            startDate: res.trip!.plannedDate!,
+                          ),
+                        ),
+                      );
+                    },
+                    icon: Icon(Icons.location_on_rounded, color: Colors.white, size: 18.sp),
+                    label: Text(
+                      translation(context)?.trackBus ?? (isArabic ? "تتبع الحافلة" : "Track Bus"),
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 14.sp,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFF5A114),
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12.r),
+                      ),
+                    ),
+                  ),
+                ),
+                SizedBox(height: 10.h),
+              ],
+
+              // Cancel Booking Button (if eligible)
+              if (canCancel) ...[
+                SizedBox(
+                  height: 48.h,
+                  child: OutlinedButton.icon(
+                    onPressed: () => _showCancelConfirmationDialog(context, res),
+                    icon: Icon(Icons.cancel_outlined, color: Colors.red[700], size: 18.sp),
+                    label: Text(
+                      isArabic ? "إلغاء الرحلة" : "Cancel Trip",
+                      style: TextStyle(
+                        color: Colors.red[700],
+                        fontSize: 14.sp,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      side: BorderSide(color: Colors.red[300]!, width: 1.2),
+                      backgroundColor: const Color(0xFFFFEBEE).withOpacity(0.3),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12.r),
+                      ),
+                    ),
+                  ),
+                ),
+                SizedBox(height: 10.h),
+              ],
+
+              // Close / Done Button
+              SizedBox(
+                height: 48.h,
+                child: TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: Text(
+                    translation(context)?.done ?? (isArabic ? "إغلاق" : "Done"),
+                    style: TextStyle(
+                      color: const Color(0xFF082C69),
+                      fontSize: 14.sp,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ── Post-Cancellation Result (backend-authoritative next step) ─────────────
+  // STATE 3: has_refundable_payment -> "طلب استرداد"
+  // STATE 4: refund_request_exists  -> "متابعة طلب الاسترداد"
+  // STATE 5: neither                -> confirmation only
+  void _showCancellationResultSheet(NavigatorState rootNav, Reservation res, Map<String, dynamic> result) {
+    final BuildContext navCtx = rootNav.context;
+    final bool isArabic = Localizations.localeOf(navCtx).languageCode == 'ar';
+    final bool requestExists = result['refund_request_exists'] == true;
+    final int? requestId = result['refund_request_id'] != null ? int.tryParse(result['refund_request_id'].toString()) : null;
+    final String? requestCode = result['refund_request_code']?.toString();
+    final bool hasRefundable = result['has_refundable_payment'] == true;
+
+    showModalBottomSheet(
+      context: navCtx,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (sheetCtx) {
+        Widget? primaryAction;
+        String body;
+
+        if (requestExists && requestId != null) {
+          body = isArabic
+              ? "يوجد طلب استرداد قائم لهذا الحجز${requestCode != null ? ' ($requestCode)' : ''}. يمكنك متابعة حالته."
+              : "A refund request already exists for this booking${requestCode != null ? ' ($requestCode)' : ''}. You can track its status.";
+          primaryAction = ElevatedButton.icon(
+            onPressed: () {
+              Navigator.pop(sheetCtx);
+              rootNav.push(MaterialPageRoute(
+                builder: (_) => RefundRequestDetailsScreen(requestId: requestId),
+              ));
+            },
+            icon: Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 18.sp),
+            label: Text(isArabic ? "متابعة طلب الاسترداد" : "Track Refund Request",
+                style: TextStyle(color: Colors.white, fontSize: 14.sp, fontWeight: FontWeight.bold)),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFD97706),
+              elevation: 0,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
+            ),
+          );
+        } else if (hasRefundable) {
+          body = isArabic
+              ? "يوجد مبلغ مدفوع مؤهل للمراجعة. يمكنك تقديم طلب استرداد لمتابعة إعادة المبلغ."
+              : "There is a paid amount eligible for review. You can submit a refund request to follow up on returning it.";
+          primaryAction = ElevatedButton.icon(
+            onPressed: () async {
+              Navigator.pop(sheetCtx);
+              final dynamic bookingId = res.bookingGroupId ??
+                  ((res.ticketNumber != null && res.ticketNumber!.isNotEmpty) ? res.ticketNumber : res.id);
+              final elig = await thisAppModel.checkRefundEligibility(bookingId);
+              if (elig != null && elig.isEligible) {
+                await rootNav.push(MaterialPageRoute(
+                  builder: (_) => RefundRequestWizardScreen(reservation: res, eligibility: elig),
+                ));
+                thisAppModel.getRefundRequestsEndpoint(forceRefresh: true);
+              } else {
+                Fluttertoast.showToast(
+                  msg: elig?.reason ?? (isArabic ? "تعذر التحقق من أهلية الاسترداد حالياً." : "Could not verify refund eligibility right now."),
+                  backgroundColor: Colors.red[700],
+                  textColor: Colors.white,
+                );
+              }
+            },
+            icon: Icon(Icons.assignment_return_outlined, color: Colors.white, size: 18.sp),
+            label: Text(isArabic ? "طلب استرداد" : "Request Refund",
+                style: TextStyle(color: Colors.white, fontSize: 14.sp, fontWeight: FontWeight.bold)),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.primary,
+              elevation: 0,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
+            ),
+          );
+        } else {
+          body = isArabic ? "تم إلغاء حجزك." : "Your booking has been cancelled.";
+        }
+
+        return Container(
+          padding: EdgeInsets.all(24.r),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24.r)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 60.r,
+                height: 60.r,
+                decoration: BoxDecoration(color: const Color(0xFFE8F5E9), shape: BoxShape.circle),
+                child: Center(child: Icon(Icons.check_circle_rounded, color: const Color(0xFF2E7D32), size: 34.sp)),
+              ),
+              SizedBox(height: 16.h),
+              Text(
+                isArabic ? "تم إلغاء الرحلة بنجاح" : "Trip cancelled successfully",
+                style: TextStyle(fontSize: 18.sp, fontWeight: FontWeight.bold, color: const Color(0xFF082C69)),
+              ),
+              SizedBox(height: 10.h),
+              Text(
+                body,
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 13.sp, color: AppTheme.normalGrey, height: 1.45),
+              ),
+              SizedBox(height: 22.h),
+              if (primaryAction != null) ...[
+                SizedBox(width: double.infinity, height: 48.h, child: primaryAction),
+                SizedBox(height: 8.h),
+              ],
+              SizedBox(
+                width: double.infinity,
+                height: 46.h,
+                child: TextButton(
+                  onPressed: () => Navigator.pop(sheetCtx),
+                  child: Text(
+                    isArabic ? "إغلاق" : "Close",
+                    style: TextStyle(color: const Color(0xFF082C69), fontSize: 14.sp, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  // ── Cancellation Bottom Sheet ──────────────────────────────────────────────
+  void _showCancelConfirmationDialog(BuildContext context, Reservation res) {
+    final bool isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    bool isCancelling = false;
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (bottomSheetContext) {
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            return Container(
+              padding: EdgeInsets.all(24.r),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(24.r)),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 40.w,
+                    height: 4.h,
+                    margin: EdgeInsets.only(bottom: 20.h),
+                    decoration: BoxDecoration(
+                      color: Colors.grey[300],
+                      borderRadius: BorderRadius.circular(2.r),
+                    ),
+                  ),
+                  Container(
+                    width: 60.r,
+                    height: 60.r,
+                    decoration: BoxDecoration(
+                      color: Colors.red.withOpacity(0.1),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Center(
+                      child: Icon(Icons.cancel_outlined, color: Colors.red[700], size: 32.sp),
+                    ),
+                  ),
+                  SizedBox(height: 16.h),
+                  Text(
+                    isArabic ? "إلغاء الحجز" : "Cancel Booking",
+                    style: TextStyle(
+                      fontSize: 18.sp,
+                      fontWeight: FontWeight.bold,
+                      color: const Color(0xFF082C69),
+                    ),
+                  ),
+                  SizedBox(height: 10.h),
+                  Text(
+                    isArabic
+                        ? "سيتم إلغاء الحجز. إذا كان لديك مبلغ مدفوع مؤهل للاسترداد، ستتمكن بعد الإلغاء من تقديم طلب استرداد لمراجعته من خدمة العملاء."
+                        : "Your booking will be cancelled. If you paid an eligible amount, you will be able to submit a refund request for Customer Service review after cancellation.",
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13.sp,
+                      color: AppTheme.normalGrey,
+                      height: 1.4,
+                    ),
+                  ),
+                  SizedBox(height: 24.h),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SizedBox(
+                          height: 48.h,
+                          child: OutlinedButton(
+                            onPressed: isCancelling ? null : () => Navigator.pop(bottomSheetContext),
+                            style: OutlinedButton.styleFrom(
+                              side: BorderSide(color: Colors.grey[400]!),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12.r),
+                              ),
+                            ),
+                            child: Text(
+                              isArabic ? "تراجع" : "Keep Booking",
+                              style: TextStyle(
+                                color: AppTheme.darkGrey,
+                                fontSize: 14.sp,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      SizedBox(width: 12.w),
+                      Expanded(
+                        child: SizedBox(
+                          height: 48.h,
+                          child: ElevatedButton(
+                            onPressed: isCancelling
+                                ? null
+                                : () async {
+                                    setSheetState(() {
+                                      isCancelling = true;
+                                    });
+                                    try {
+                                      final NavigatorState rootNav = Navigator.of(context);
+                                      final result = await thisAppModel.cancelReservationEndpoint(res.id);
+                                      if (context.mounted) {
+                                        Navigator.pop(bottomSheetContext);
+                                        Navigator.pop(context);
+                                        _showCancellationResultSheet(rootNav, res, result ?? const {});
+                                      }
+                                    } catch (e) {
+                                      setSheetState(() {
+                                        isCancelling = false;
+                                      });
+                                      Fluttertoast.showToast(
+                                        msg: e.toString().replaceAll('Exception: ', ''),
+                                        backgroundColor: Colors.red[700],
+                                        textColor: Colors.white,
+                                      );
+                                    }
+                                  },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.red[700],
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12.r),
+                              ),
+                            ),
+                            child: isCancelling
+                                ? SizedBox(
+                                    height: 20.h,
+                                    width: 20.h,
+                                    child: const CircularProgressIndicator(
+                                      color: Colors.white,
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : Text(
+                                    isArabic ? "تأكيد الإلغاء" : "Confirm Cancel",
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 14.sp,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: 8.h),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+// ── Dashed Cutout Component ──────────────────────────────────────────────────
+class _DashedTicketCutout extends StatelessWidget {
+  const _DashedTicketCutout();
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        // Left notch
+        Transform.translate(
+          offset: const Offset(-1, 0),
+          child: Container(
+            width: 14.w,
+            height: 24.h,
+            decoration: const BoxDecoration(
+              color: Color(0xFFF6F8FB),
+              borderRadius: BorderRadius.only(
+                topRight: Radius.circular(14),
+                bottomRight: Radius.circular(14),
+              ),
+            ),
+          ),
+        ),
+        // Dashed line
+        Expanded(
+          child: LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              final boxWidth = constraints.constrainWidth();
+              const dashWidth = 5.0;
+              final dashHeight = 1.2.h;
+              final dashCount = (boxWidth / (2 * dashWidth)).floor();
+              return Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: List.generate(dashCount, (_) {
+                  return SizedBox(
+                    width: dashWidth,
+                    height: dashHeight,
+                    child: const DecoratedBox(
+                      decoration: BoxDecoration(color: Color(0xFFCBD5E1)),
+                    ),
+                  );
+                }),
+              );
+            },
+          ),
+        ),
+        // Right notch
+        Transform.translate(
+          offset: const Offset(1, 0),
+          child: Container(
+            width: 14.w,
+            height: 24.h,
+            decoration: const BoxDecoration(
+              color: Color(0xFFF6F8FB),
+              borderRadius: BorderRadius.only(
+                topLeft: Radius.circular(14),
+                bottomLeft: Radius.circular(14),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
