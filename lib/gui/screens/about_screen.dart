@@ -128,7 +128,7 @@ class AboutScreenState extends State<AboutScreen> {
               ),
               child: Column(
                 children: [
-                  _buildDetailRow(translation(context)?.version ?? "Version", "1.0.0"),
+                  _buildDetailRow(translation(context)?.version ?? "Version", Config.systemVersion),
                   _buildDivider(),
                   _buildDetailRow(translation(context)?.developer ?? "Developer", translation(context)?.developerCompanyName ?? Config.systemCompany),
                   _buildDivider(),

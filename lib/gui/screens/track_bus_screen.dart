@@ -7,10 +7,11 @@ import 'package:beepgo_customer/services/service_locator.dart';
 import 'package:beepgo_customer/view_models/this_application_view_model.dart';
 import 'package:beepgo_customer/widgets.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:beepgo_customer/gui/widgets/in_app_banner.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:fluttertoast/fluttertoast.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:provider/provider.dart';
@@ -23,7 +24,6 @@ import '../../utils/app_theme.dart';
 import '../../utils/size_config.dart';
 import '../../utils/tools.dart';
 import '../languages/language_constants.dart';
-import '../widgets/app_bar.dart';
 import '../widgets/live_tracking_card.dart';
 import 'dart:ui' as ui;
 import 'package:intl/intl.dart' show DateFormat;
@@ -48,14 +48,22 @@ class TrackBusScreenState extends State<TrackBusScreen> {
   String? _subscribedChannel;
   String? _requestedToken;
   Timer? _fallbackTimer;
+  DateTime? _lastQuietRefreshAt;
 
   void _startFallbackTimer(int? resId) {
     if (_fallbackTimer != null && _fallbackTimer!.isActive) return;
     if (resId == null) return;
     _fallbackTimer = Timer.periodic(const Duration(seconds: 10), (_) {
       if (!mounted) return;
+      final now = DateTime.now();
       final lastPos = thisApplicationViewModel.lastSocketPositionAt;
-      if (lastPos == null || DateTime.now().difference(lastPos).inSeconds >= 10) {
+      final socketStale = lastPos == null || now.difference(lastPos).inSeconds >= 10;
+      // The socket only carries positions; stop arrivals/departures come from
+      // the reservation details, so refresh them periodically even when live.
+      final progressStale = _lastQuietRefreshAt == null ||
+          now.difference(_lastQuietRefreshAt!).inSeconds >= 30;
+      if (socketStale || progressStale) {
+        _lastQuietRefreshAt = now;
         thisApplicationViewModel.refreshReservationDetailsQuietly(resId);
       }
     });
@@ -262,7 +270,8 @@ class TrackBusScreenState extends State<TrackBusScreen> {
                 child: ElevatedButton(
                   onPressed: onButtonPressed,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.primary,
+                    backgroundColor: AppTheme.gold,
+          foregroundColor: AppTheme.primary,
                     elevation: 0,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16.r),
@@ -271,7 +280,7 @@ class TrackBusScreenState extends State<TrackBusScreen> {
                   child: Text(
                     buttonText,
                     style: const TextStyle(
-                      color: Colors.white,
+                      color: AppTheme.primary,
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
                     ),
@@ -298,7 +307,22 @@ class TrackBusScreenState extends State<TrackBusScreen> {
   }
 
 
-  Widget _buildTripEndedScreen() {
+  Widget _buildTripEndedScreen([Reservation? reservation]) {
+    if (reservation?.rideStatus == 3) {
+      final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+      return _buildGatedScreen(
+        icon: Icons.check_circle_rounded,
+        title: isArabic ? 'وصلت إلى وجهتك' : 'You have arrived',
+        message: isArabic
+            ? 'شكراً لاختيارك بيب جو، نتمنى لك يوماً سعيداً.'
+            : 'Thanks for riding with BeepGo. Have a great day!',
+        optionalLine: reservation?.lastStop?.name ?? reservation?.destinationAddress,
+        buttonText: translation(context)?.back ?? "Back",
+        onButtonPressed: () {
+          Navigator.of(context).pop();
+        },
+      );
+    }
     return _buildGatedScreen(
       icon: Icons.bus_alert_rounded,
       title: translation(context)?.tripEnded ?? "Trip Ended",
@@ -430,7 +454,7 @@ class TrackBusScreenState extends State<TrackBusScreen> {
 
       if (isTripEnded) {
         _stopFallbackTimer();
-        return _buildTripEndedScreen();
+        return _buildTripEndedScreen(reservation);
       }
 
       final isTripStarted = reservation.trip?.startedAt != null ||
@@ -617,115 +641,56 @@ class TrackBusScreenState extends State<TrackBusScreen> {
         }
       }
 
-      // Get the bounds from markers
-      return Stack(
-        children: [
-          GoogleMap(
-            initialCameraPosition: CameraPosition(
-              target: calculateCenterPoint(markers),
+      return LiveTrackingCard(
+        reservation: reservation,
+        isTripStarted: isTripStarted,
+        busLat: busLat,
+        busLng: busLng,
+        isLiveLocationAvailable: isLiveLocationAvailable,
+        onViewFullRoute: () async {
+          await adjustBounds(force: true);
+        },
+        onCallDriver: () {
+          callDriver();
+        },
+        onRefresh: () async {
+          _lastQuietRefreshAt = DateTime.now();
+          await thisAppModel.refreshReservationDetailsQuietly(reservation.id);
+        },
+        mapView: GoogleMap(
+          initialCameraPosition: CameraPosition(
+            target: calculateCenterPoint(markers),
+            zoom: 13,
+          ),
+          markers: getMarkers(),
+          polylines: polyLines,
+          gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
+            Factory<OneSequenceGestureRecognizer>(() => EagerGestureRecognizer()),
+          },
+          zoomControlsEnabled: false,
+          zoomGesturesEnabled: true,
+          scrollGesturesEnabled: true,
+          rotateGesturesEnabled: true,
+          tiltGesturesEnabled: true,
+          mapToolbarEnabled: false,
+          myLocationEnabled: _hasLocationPermission,
+          myLocationButtonEnabled: false,
+          cameraTargetBounds: CameraTargetBounds(
+            LatLngBounds(
+              southwest: const LatLng(21.7, 24.7),
+              northeast: const LatLng(31.7, 36.9),
             ),
-            markers: getMarkers(),
-            polylines: polyLines,
-            zoomControlsEnabled: false,
-            zoomGesturesEnabled: true,
-            scrollGesturesEnabled: true,
-            rotateGesturesEnabled: true,
-            tiltGesturesEnabled: true,
-            myLocationEnabled: _hasLocationPermission,
-            myLocationButtonEnabled: _hasLocationPermission,
-            cameraTargetBounds: CameraTargetBounds(
-              LatLngBounds(
-                southwest: const LatLng(21.7, 24.7),
-                northeast: const LatLng(31.7, 36.9),
-              ),
-            ),
-            onMapCreated: (GoogleMapController controller) async {
-              mapController?.complete(controller);
+          ),
+          onMapCreated: (GoogleMapController controller) async {
+            mapController?.complete(controller);
+            await adjustBounds();
+          },
+          onCameraIdle: () async {
+            if (!_hasAdjustedInitialBounds) {
               await adjustBounds();
-            },
-            onCameraIdle: () async {
-              if (!_hasAdjustedInitialBounds) {
-                await adjustBounds();
-              }
-            },
-          ),
-          // Floating License Plate Header (visible only after trip start when plate is available)
-          if (isTripStarted && (reservation.trip?.bus?.license.isNotEmpty ?? false))
-            DirectionPositioned(
-              top: 16.h + MediaQuery.of(context).padding.top,
-              left: 16.w,
-              right: 16.w,
-              child: Center(
-                child: Container(
-                  padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
-                  decoration: BoxDecoration(
-                    color: AppTheme.primary,
-                    borderRadius: BorderRadius.circular(20.r),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(0.15),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.directions_bus_rounded,
-                        color: AppTheme.colorSecondary,
-                        size: 18,
-                      ),
-                      SizedBox(width: 8.w),
-                      Text(
-                        reservation.trip?.bus?.license ?? "",
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          // Live Tracking Card
-          DirectionPositioned(
-            bottom: 16.h + MediaQuery.of(context).padding.bottom,
-            left: 16.w,
-            right: 16.w,
-            child: LiveTrackingCard(
-              reservation: reservation,
-              isTripStarted: isTripStarted,
-              busLat: busLat,
-              busLng: busLng,
-              onViewFullRoute: () async {
-                await adjustBounds(force: true);
-              },
-              onCallDriver: () {
-                callDriver();
-              },
-            ),
-          ),
-          (isTripStarted && !isLiveLocationAvailable) ? Align(
-            alignment: Alignment.bottomCenter,
-            child: Container(
-              margin: EdgeInsets.only(bottom: 340.h),
-              padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
-              decoration: BoxDecoration(
-                color: Colors.orange.shade800,
-                borderRadius: BorderRadius.circular(10.r),
-              ),
-              child: Text(
-                translation(context)?.liveTrackingNotAvailable ?? "Live tracking is not available yet",
-                style: AppTheme.textWhiteMedium,
-              ),
-            ),
-          ) : Container(),
-        ],
+            }
+          },
+        ),
       );
     }
     return Container();
@@ -797,19 +762,89 @@ class TrackBusScreenState extends State<TrackBusScreen> {
 
   @override
   Widget build(BuildContext context) {
-    String title = "";
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        backgroundColor: AppTheme.backgroundColor,
+        body: Column(
+          children: [
+            _buildHeader(),
+            Expanded(
+              child: Consumer<ThisApplicationViewModel>(
+                  builder: (context, thisAppModel, child) {
+                    return displayRouteMap(thisAppModel);
+                  }),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeader() {
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    String subtitle = isArabic ? 'تابع الحافلة لحظة بلحظة' : 'Follow your bus in real time';
     if (widget.startDate != null && widget.startTime != null) {
-      title = "${widget.startDate!}  ${widget.startTime!}";
-    } else {
-      title = translation(context)?.trackBus ?? "Track Bus";
+      subtitle = "${widget.startDate!}  •  ${widget.startTime!}";
     }
-    return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
-      appBar: buildAppBar(context, title, textDirection: TextDirection.ltr),
-      body: Consumer<ThisApplicationViewModel>(
-          builder: (context, thisAppModel, child) {
-            return displayRouteMap(thisAppModel);
-          }),
+    return Container(
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0xFF082C69),
+            Color(0xFF061B40),
+          ],
+        ),
+        borderRadius: BorderRadius.only(
+          bottomLeft: Radius.circular(28.r),
+          bottomRight: Radius.circular(28.r),
+        ),
+      ),
+      padding: EdgeInsets.fromLTRB(16.w, MediaQuery.of(context).padding.top + 10.h, 16.w, 18.h),
+      child: Row(
+        children: [
+          GestureDetector(
+            onTap: () => Navigator.of(context).maybePop(),
+            child: Container(
+              padding: EdgeInsets.all(9.r),
+              decoration: BoxDecoration(
+                color: Colors.white.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(12.r),
+              ),
+              child: Icon(Icons.arrow_back_rounded, color: Colors.white, size: 20.sp),
+            ),
+          ),
+          SizedBox(width: 12.w),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isArabic ? 'تتبع الرحلة' : 'Track Trip',
+                  style: TextStyle(color: Colors.white, fontSize: 20.sp, fontWeight: FontWeight.w800),
+                ),
+                SizedBox(height: 2.h),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textDirection: widget.startDate != null ? TextDirection.ltr : null,
+                  style: TextStyle(color: Colors.white.withOpacity(0.75), fontSize: 12.sp),
+                ),
+              ],
+            ),
+          ),
+          Image.asset(
+            'assets/images/beepgo_logo.png',
+            height: 28.h,
+            fit: BoxFit.contain,
+            color: Colors.white,
+            colorBlendMode: BlendMode.srcIn,
+          ),
+        ],
+      ),
     );
   }
 
@@ -901,15 +936,7 @@ class TrackBusScreenState extends State<TrackBusScreen> {
     else
       {
       //show toast
-        Fluttertoast.showToast(
-          msg: "Driver's phone number not available",
-          toastLength: Toast.LENGTH_SHORT,
-          gravity: ToastGravity.BOTTOM,
-          timeInSecForIosWeb: 1,
-          backgroundColor: AppTheme.primary,
-          textColor: Colors.white,
-          fontSize: 16.0,
-        );
+        InAppBanner.show(title: "Driver's phone number not available", type: InAppBannerType.info);
       }
   }
 

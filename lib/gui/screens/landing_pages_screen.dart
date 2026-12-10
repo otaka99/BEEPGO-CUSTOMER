@@ -180,7 +180,8 @@ class _BodyState extends State<_Body> {
                         }
                       },
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppTheme.primary,
+                        backgroundColor: AppTheme.gold,
+          foregroundColor: AppTheme.primary,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16.r),
                         ),
@@ -191,7 +192,7 @@ class _BodyState extends State<_Body> {
                         style: TextStyle(
                           fontSize: 16.sp,
                           fontWeight: FontWeight.bold,
-                          color: Colors.white,
+                          color: AppTheme.primary,
                         ),
                       ),
                     ),

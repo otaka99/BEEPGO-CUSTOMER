@@ -146,7 +146,8 @@ class RefundRequestSuccessScreen extends StatelessWidget {
                       );
                     },
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.primary,
+                      backgroundColor: AppTheme.gold,
+          foregroundColor: AppTheme.primary,
                       elevation: 0,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14.r),
@@ -157,7 +158,7 @@ class RefundRequestSuccessScreen extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 15.sp,
                         fontWeight: FontWeight.bold,
-                        color: Colors.white,
+                        color: AppTheme.primary,
                       ),
                     ),
                   ),

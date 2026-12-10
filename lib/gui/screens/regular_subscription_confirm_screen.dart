@@ -150,7 +150,7 @@ class RegularSubscriptionConfirmScreen extends StatelessWidget {
                       Text(
                         _formatCurrency(total, isRtl),
                         style: TextStyle(
-                          color: AppTheme.gold,
+                          color: AppTheme.primary,
                           fontSize: 18.sp,
                           fontWeight: FontWeight.w800,
                         ),
@@ -194,8 +194,8 @@ class RegularSubscriptionConfirmScreen extends StatelessWidget {
                         }
                       : null,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.navy,
-                    foregroundColor: Colors.white,
+                    backgroundColor: AppTheme.gold,
+                    foregroundColor: AppTheme.primary,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12.r),
                     ),

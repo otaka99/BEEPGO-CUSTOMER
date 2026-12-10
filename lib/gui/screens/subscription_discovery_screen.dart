@@ -1,5 +1,8 @@
 import 'dart:async';
+import 'package:beepgo_customer/utils/saved_location.dart';
+import 'package:beepgo_customer/gui/widgets/trip_type_filter.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:intl/intl.dart' as intl;
 import 'package:geolocator/geolocator.dart';
@@ -40,14 +43,14 @@ class _SubscriptionDiscoveryScreenState extends State<SubscriptionDiscoveryScree
   String _errorMessage = '';
   List<SubscriptionRoute> _allSubscriptionRoutes = [];
   List<SubscriptionRoute> _filteredSubscriptionRoutes = [];
+  TripTypeFilterValue _tripType = TripTypeFilterValue.all;
   LatLng? _userLocation;
 
   @override
   void initState() {
     super.initState();
-    _initUserLocation();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _fetchSubscriptionDiscoveryTrips();
+    _initUserLocation().whenComplete(() {
+      if (mounted) _fetchSubscriptionDiscoveryTrips();
     });
   }
 
@@ -59,6 +62,12 @@ class _SubscriptionDiscoveryScreenState extends State<SubscriptionDiscoveryScree
   }
 
   Future<void> _initUserLocation() async {
+    // the location picked on the booking route list wins over GPS
+    final saved = await SavedLocation.load();
+    if (saved != null) {
+      if (mounted) setState(() => _userLocation = LatLng(saved.latitude, saved.longitude));
+      return;
+    }
     try {
       bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (serviceEnabled) {
@@ -219,6 +228,7 @@ class _SubscriptionDiscoveryScreenState extends State<SubscriptionDiscoveryScree
     final q = _searchController.text.trim().toLowerCase();
 
     _filteredSubscriptionRoutes = _allSubscriptionRoutes.where((route) {
+      if (!_tripType.accepts(route.supportsRoundTrip)) return false;
       // Search query match
       if (q.isNotEmpty) {
         final routeNameMatch = (route.routeName ?? '').toLowerCase().contains(q);
@@ -258,51 +268,84 @@ class _SubscriptionDiscoveryScreenState extends State<SubscriptionDiscoveryScree
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
       backgroundColor: _bg,
-      appBar: AppBar(
-        backgroundColor: _navy,
-        elevation: 0,
-        automaticallyImplyLeading: !widget.isTab,
-        leading: widget.isTab
-            ? null
-            : IconButton(
-                icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white),
-                onPressed: () => Navigator.pop(context),
-              ),
-        title: Text(
-          translation(context)?.regularSubscriptionsTitle ?? 'رحلات الاشتراكات',
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 20.sp,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        centerTitle: true,
-      ),
-      body: SafeArea(
-        child: Column(
+      body: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Top Hero Header + Search Bar (Matching ShuttleDiscoveryScreen)
             Container(
-              decoration: const BoxDecoration(
-                color: _navy,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF082C69), // Navy primary
+                    Color(0xFF061B40), // Dark navy
+                  ],
+                ),
                 borderRadius: BorderRadius.only(
-                  bottomLeft: Radius.circular(24),
-                  bottomRight: Radius.circular(24),
+                  bottomLeft: Radius.circular(28.r),
+                  bottomRight: Radius.circular(28.r),
                 ),
               ),
-              padding: EdgeInsets.fromLTRB(20.w, 10.h, 20.w, 24.h),
+              padding: EdgeInsets.fromLTRB(
+                  16.w, MediaQuery.of(context).padding.top + 10.h, 16.w, 20.h),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // Row 1: Back Button & Logo
+                  Row(
+                    children: [
+                      // back on the leading side (right in Arabic), logo at the end
+                      if (!widget.isTab)
+                        GestureDetector(
+                          onTap: () => Navigator.pop(context),
+                          child: Container(
+                            padding: EdgeInsets.all(7.r),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Colors.white.withOpacity(0.5)),
+                            ),
+                            child: Icon(
+                              Icons.arrow_back_ios_new_rounded,
+                              color: Colors.white,
+                              size: 17.sp,
+                            ),
+                          ),
+                        ),
+                      const Spacer(),
+                      Image.asset(
+                        'assets/images/beepgo_logo.png',
+                        height: 32.h,
+                        fit: BoxFit.contain,
+                        color: Colors.white,
+                        colorBlendMode: BlendMode.srcIn,
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: 14.h),
+                  // Row 2: Title & Subtitle
                   Text(
-                    'اختر خط اشتراكك أو ابحث عن منطقة قريبة منك',
+                    isRtl ? 'خطوط الاشتراك' : 'Subscription Routes',
                     style: TextStyle(
-                      color: Colors.white.withOpacity(0.9),
-                      fontSize: 14.sp,
-                      fontWeight: FontWeight.w500,
+                      color: Colors.white,
+                      fontSize: 22.sp,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  SizedBox(height: 2.h),
+                  Text(
+                    isRtl
+                        ? 'اختر المسار الذي تريد تكراره خلال اشتراكك'
+                        : 'Choose the route you want to repeat during your subscription',
+                    style: TextStyle(
+                      color: Colors.white.withOpacity(0.75),
+                      fontSize: 12.sp,
                     ),
                   ),
                   SizedBox(height: 14.h),
@@ -310,31 +353,25 @@ class _SubscriptionDiscoveryScreenState extends State<SubscriptionDiscoveryScree
                   Container(
                     decoration: BoxDecoration(
                       color: Colors.white,
-                      borderRadius: BorderRadius.circular(16.r),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.08),
-                          blurRadius: 12,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
+                      borderRadius: BorderRadius.circular(14.r),
                     ),
                     child: TextField(
                       controller: _searchController,
                       onChanged: _onSearchChanged,
-                      style: TextStyle(fontSize: 15.sp, color: _txtPrimary),
+                      style: TextStyle(fontSize: 14.sp, color: _txtPrimary),
                       decoration: InputDecoration(
-                        hintText: translation(context)?.searchAreaPlaceholder ?? 'ابحث عن منطقة أو محطة اشتراك...',
-                        hintStyle: TextStyle(color: _neutral.withOpacity(0.7), fontSize: 14.sp),
-                        prefixIcon: const Icon(Icons.search_rounded, color: _navy),
+                        hintText: isRtl ? 'ابحث عن خط أو منطقة' : 'Search for a route or area',
+                        hintStyle: TextStyle(color: _neutral.withOpacity(0.7), fontSize: 13.sp),
                         suffixIcon: _searchController.text.isNotEmpty
                             ? IconButton(
                                 icon: const Icon(Icons.close_rounded, color: _neutral),
                                 onPressed: _clearSearch,
                               )
-                            : null,
+                            : const Icon(Icons.search_rounded, color: _txtPrimary),
                         border: InputBorder.none,
-                        contentPadding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        contentPadding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 13.h),
                       ),
                     ),
                   ),
@@ -342,7 +379,18 @@ class _SubscriptionDiscoveryScreenState extends State<SubscriptionDiscoveryScree
               ),
             ),
 
-            SizedBox(height: 16.h),
+            // One way / round trip filter
+            Padding(
+              padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 4.h),
+              child: TripTypeFilter(
+                value: _tripType,
+                onChanged: (v) => setState(() {
+                  _tripType = v;
+                  _applyFilters();
+                }),
+              ),
+            ),
+            SizedBox(height: 4.h),
 
             // Content List
             Expanded(
@@ -372,55 +420,62 @@ class _SubscriptionDiscoveryScreenState extends State<SubscriptionDiscoveryScree
   }
 
   Widget _buildEmptyState() {
-    return Center(
-      child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: 32.w),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.directions_bus_rounded, size: 72.r, color: _neutral.withOpacity(0.4)),
-            SizedBox(height: 16.h),
-            Text(
-              _searchController.text.isNotEmpty
-                  ? 'لا توجد رحلات اشتراك تطابق البحث'
-                  : 'لا توجد رحلات اشتراك متاحة حالياً',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 16.sp, fontWeight: FontWeight.bold, color: _txtPrimary),
-            ),
-            SizedBox(height: 20.h),
-            if (_searchController.text.isNotEmpty)
-              ElevatedButton.icon(
-                onPressed: _clearSearch,
-                icon: const Icon(Icons.refresh_rounded),
-                label: Text(translation(context)?.browseAllTrips ?? 'عرض كل رحلات الاشتراك المتاحة'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _navy,
-                  foregroundColor: Colors.white,
-                  padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 12.h),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
-                ),
+    return SingleChildScrollView(
+      padding: EdgeInsets.symmetric(vertical: 32.h),
+      child: Center(
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: 32.w),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.directions_bus_rounded, size: 72.r, color: _neutral.withOpacity(0.4)),
+              SizedBox(height: 16.h),
+              Text(
+                _searchController.text.isNotEmpty
+                    ? 'لا توجد رحلات اشتراك تطابق البحث'
+                    : 'لا توجد رحلات اشتراك متاحة حالياً',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 16.sp, fontWeight: FontWeight.bold, color: _txtPrimary),
               ),
-          ],
+              SizedBox(height: 20.h),
+              if (_searchController.text.isNotEmpty)
+                ElevatedButton.icon(
+                  onPressed: _clearSearch,
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: Text(translation(context)?.browseAllTrips ?? 'عرض كل رحلات الاشتراك المتاحة'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.gold,
+                    foregroundColor: AppTheme.primary,
+                    padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 12.h),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
   }
 
   Widget _buildErrorView() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.error_outline_rounded, size: 48.r, color: Colors.redAccent),
-          SizedBox(height: 12.h),
-          Text(_errorMessage, style: TextStyle(color: Colors.redAccent, fontSize: 14.sp)),
-          SizedBox(height: 16.h),
-          ElevatedButton(
-            onPressed: () => _fetchSubscriptionDiscoveryTrips(_searchController.text),
-            style: ElevatedButton.styleFrom(backgroundColor: _navy),
-            child: Text(translation(context)?.retry ?? 'إعادة المحاولة', style: const TextStyle(color: Colors.white)),
-          ),
-        ],
+    return SingleChildScrollView(
+      padding: EdgeInsets.symmetric(vertical: 32.h),
+      child: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.error_outline_rounded, size: 48.r, color: Colors.redAccent),
+            SizedBox(height: 12.h),
+            Text(_errorMessage, style: TextStyle(color: Colors.redAccent, fontSize: 14.sp)),
+            SizedBox(height: 16.h),
+            ElevatedButton(
+              onPressed: () => _fetchSubscriptionDiscoveryTrips(_searchController.text),
+              style: ElevatedButton.styleFrom(backgroundColor: AppTheme.gold,
+          foregroundColor: AppTheme.primary),
+              child: Text(translation(context)?.retry ?? 'إعادة المحاولة', style: const TextStyle(color: AppTheme.primary)),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -459,6 +514,7 @@ class _SubscriptionDiscoveryScreenState extends State<SubscriptionDiscoveryScree
     return sortedDates.take(4).toList();
   }
 
+  // Frequency from the route's daily departure times
   Widget _buildSubscriptionTripCard(SubscriptionRoute route) {
     final firstStopName = route.from.isNotEmpty ? route.from : (route.stops.isNotEmpty ? route.stops.first.name : '');
     final lastStopName = route.to.isNotEmpty ? route.to : (route.stops.isNotEmpty ? route.stops.last.name : '');
@@ -480,6 +536,8 @@ class _SubscriptionDiscoveryScreenState extends State<SubscriptionDiscoveryScree
       routeSubtitle: routeSubtitle,
       previewDates: previewDates,
       supportsRoundTrip: route.supportsRoundTrip,
+      originName: firstStopName,
+      destinationName: lastStopName,
       onTap: () {
         final selectionState = initialSubscriptionState(route: route);
         if (selectionState == null) return;
@@ -495,29 +553,6 @@ class _SubscriptionDiscoveryScreenState extends State<SubscriptionDiscoveryScree
           MaterialPageRoute(
             builder: (_) => SubscriptionStartOccurrenceScreen(
               state: selectionState,
-            ),
-          ),
-        );
-      },
-      onDateTap: (date) {
-        final selectionState = initialSubscriptionState(route: route);
-        if (selectionState == null) return;
-        if (route.schedules.isNotEmpty) {
-          selectionState.selectedTime = route.schedules[0];
-        }
-        if (route.plans.isNotEmpty) {
-          selectionState.selectedPlan = route.plans[0];
-        }
-        try {
-          selectionState.startDate = DateTime.parse(date);
-        } catch (_) {}
-
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => SubscriptionStartOccurrenceScreen(
-              state: selectionState,
-              initialDate: date,
             ),
           ),
         );

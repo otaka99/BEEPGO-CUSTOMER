@@ -1,4 +1,10 @@
+import 'package:beepgo_customer/widgets.dart';
+import 'package:beepgo_customer/model/constant.dart';
+import 'package:beepgo_customer/utils/config.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:beepgo_customer/gui/widgets/in_app_banner.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:beepgo_customer/model/reservation.dart';
 import 'package:beepgo_customer/utils/app_theme.dart';
@@ -8,13 +14,13 @@ import 'package:beepgo_customer/view_models/this_application_view_model.dart';
 import 'package:barcode_widget/barcode_widget.dart';
 import 'package:beepgo_customer/gui/screens/track_bus_screen.dart';
 import 'package:beepgo_customer/gui/languages/language_constants.dart';
-import 'package:fluttertoast/fluttertoast.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:beepgo_customer/gui/widgets/refund_section_widget.dart';
 import 'package:beepgo_customer/gui/screens/refund_request_wizard_screen.dart';
 import 'package:beepgo_customer/gui/screens/refund_request_details_screen.dart';
 
-void showReservationDetailsModal(BuildContext context, Reservation reservation, {int index = 0}) {
+/// [openCancel]: open straight into the cancel confirmation (the "Cancel booking" button on trip cards).
+void showReservationDetailsModal(BuildContext context, Reservation reservation, {int index = 0, bool openCancel = false}) {
   Navigator.of(context).push(
     PageRouteBuilder(
       opaque: false,
@@ -36,22 +42,31 @@ void showReservationDetailsModal(BuildContext context, Reservation reservation, 
         return ReservationDetails(
           index: index,
           reservation: reservation,
+          openCancel: openCancel,
         );
       },
     ),
   );
 }
 
+/// Same rule as the Cancel button in the details sheet (refund state is checked there).
+bool reservationCanBeCancelled(Reservation res) {
+  final int rideStatus = res.rideStatus ?? 0;
+  return rideStatus == 0 && res.trip?.startedAt == null && res.trip?.endedAt == null && res.id > 0 && !res.isSubscription;
+}
+
 class ReservationDetails extends StatefulWidget {
   final int index;
   final Widget? ticketContent;
   final Reservation? reservation;
+  final bool openCancel;
 
   const ReservationDetails({
     super.key,
     required this.index,
     this.ticketContent,
     this.reservation,
+    this.openCancel = false,
   });
 
   @override
@@ -68,6 +83,12 @@ class ReservationDetailsState extends State<ReservationDetails> {
   void initState() {
     i = widget.index;
     super.initState();
+    final res = widget.reservation;
+    if (widget.openCancel && res != null && reservationCanBeCancelled(res)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _showCancelConfirmationDialog(context, res);
+      });
+    }
   }
 
   // ── Share Trip Details ──────────────────────────────────────────────────────
@@ -108,6 +129,26 @@ class ReservationDetailsState extends State<ReservationDetails> {
       buffer.toString(),
       subject: isArabic ? "تذكرة حجز بيب جو - $bookingRef" : "BeepGo Booking Ticket - $bookingRef",
     );
+  }
+
+  /// True once the trip ended or its day is over (bookings the trip never closed).
+  bool _tripIsOver(Reservation res) {
+    if (res.trip?.endedAt != null) return true;
+    final raw = res.trip?.plannedDate ?? res.reservationDate;
+    if (raw == null || raw.isEmpty) return false;
+    final d = DateTime.tryParse(raw.trim().split(' ').first);
+    if (d == null) return false;
+    final now = DateTime.now();
+    return d.isBefore(DateTime(now.year, now.month, now.day));
+  }
+
+  /// Header status: a boarded ride on a finished trip reads "completed", and a booking
+  /// whose trip is over (never closed) reads "ended" instead of "confirmed".
+  int _headerStatus(Reservation res, int rideStatus) {
+    if (!_tripIsOver(res)) return rideStatus;
+    if (rideStatus == 1) return 3;
+    if (rideStatus == 0) return 5;
+    return rideStatus;
   }
 
   // ── Status Header Helper ───────────────────────────────────────────────────
@@ -161,12 +202,21 @@ class ReservationDetailsState extends State<ReservationDetails> {
             : "Your trip is in progress. Have a safe journey!";
         break;
 
+      case 5: // Trip over, booking never closed
+        iconBgColor = const Color(0xFFF1F5F9);
+        iconColor = const Color(0xFF64748B);
+        iconData = Icons.history_rounded;
+        title = isArabic ? "انتهت الرحلة" : "Trip ended";
+        subtitle = isArabic ? "هذه الرحلة انتهى موعدها." : "This trip's date has passed.";
+        break;
+
       case 0: // Confirmed / Upcoming
       default:
         iconBgColor = const Color(0xFFE6F7F1);
         iconColor = const Color(0xFF16A36D);
         iconData = Icons.check_rounded;
-        title = translation(context)?.bookingConfirmedSuccessfully ?? (isArabic ? "تم تأكيد الحجز بنجاح" : "Booking Confirmed Successfully");
+        // a ticket is opened many times, not only right after booking
+        title = isArabic ? "حجزك مؤكد" : "Your booking is confirmed";
         subtitle = isArabic ? "نتمنى لك رحلة ممتعة وآمنة مع بيب جو" : "We wish you an enjoyable and safe trip with BeepGo";
         break;
     }
@@ -332,8 +382,9 @@ class ReservationDetailsState extends State<ReservationDetails> {
     final bool isArabic = Localizations.localeOf(context).languageCode == 'ar';
     final int rideStatus = res.rideStatus ?? 0;
 
-    final String startPoint = res.firstStop?.name ?? res.startAddress ?? (isArabic ? "نقطة المغادرة" : "Departure Point");
-    final String endPoint = res.destinationAddress ?? (isArabic ? "الوجهة" : "Destination Point");
+    // stop names first; addresses only as a fallback, without map codes
+    final String startPoint = res.firstStop?.name ?? Tools.cleanAddress(res.startAddress) ?? (isArabic ? "نقطة المغادرة" : "Departure Point");
+    final String endPoint = res.lastStop?.name ?? Tools.cleanAddress(res.destinationAddress) ?? (isArabic ? "الوجهة" : "Destination Point");
 
     final String dateStr = res.trip?.plannedDate != null
         ? Tools.getFormattedDateOnly(
@@ -364,6 +415,7 @@ class ReservationDetailsState extends State<ReservationDetails> {
     final String bookingRef = "BG-${res.ticketNumber ?? res.id}";
     // Booking is still active and cancellable (STATE 1). Hidden if an active RefundRequest exists (STATE 4) or if it's a subscription entitlement.
     final bool isActiveCancellable = rideStatus == 0 && res.trip?.startedAt == null && res.trip?.endedAt == null;
+    // subscription rides can't be cancelled for now (company policy: every day counts)
     final bool canCancel = isActiveCancellable && !_hasActiveRefundRequest && !res.isSubscription && res.id > 0;
     final bool isCompletedOrEnded = rideStatus >= 2 ||
         res.trip?.endedAt != null;
@@ -388,7 +440,7 @@ class ReservationDetailsState extends State<ReservationDetails> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // ── 1. Status Header ───────────────────────────────────────────
-              _buildStatusHeader(context, rideStatus),
+              _buildStatusHeader(context, _headerStatus(res, rideStatus)),
               SizedBox(height: 18.h),
 
               // ── 2. Reference-Style White Ticket Card ───────────────────────
@@ -416,34 +468,43 @@ class ReservationDetailsState extends State<ReservationDetails> {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Container(
-                                padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 5.h),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFF1F5F9),
-                                  borderRadius: BorderRadius.circular(8.r),
-                                  border: Border.all(color: const Color(0xFFCBD5E1), width: 0.8),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.confirmation_number_outlined,
-                                      color: const Color(0xFF082C69),
-                                      size: 14.sp,
-                                    ),
-                                    SizedBox(width: 5.w),
-                                    Text(
-                                      bookingRef,
-                                      style: TextStyle(
+                              Flexible(
+                                child: Container(
+                                  padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 5.h),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFF1F5F9),
+                                    borderRadius: BorderRadius.circular(8.r),
+                                    border: Border.all(color: const Color(0xFFCBD5E1), width: 0.8),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.confirmation_number_outlined,
                                         color: const Color(0xFF082C69),
-                                        fontSize: 12.sp,
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: 0.5,
+                                        size: 14.sp,
                                       ),
-                                    ),
-                                  ],
+                                      SizedBox(width: 5.w),
+                                      Flexible(
+                                        child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: Text(
+                                            bookingRef,
+                                            maxLines: 1,
+                                            style: TextStyle(
+                                              color: const Color(0xFF082C69),
+                                              fontSize: 12.sp,
+                                              fontWeight: FontWeight.w800,
+                                              letterSpacing: 0.5,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
+                              SizedBox(width: 8.w),
                               _buildTicketStatusBadge(context, rideStatus),
                             ],
                           ),
@@ -539,7 +600,7 @@ class ReservationDetailsState extends State<ReservationDetails> {
                                   icon: Icons.access_time_rounded,
                                   label: isArabic ? "موعد الركوب" : "Pickup Time",
                                   value: pickupTimeStr,
-                                  valueColor: const Color(0xFFF5A114),
+                                  // navy: gold text on white is too faint
                                 ),
                               ),
                             ],
@@ -603,6 +664,8 @@ class ReservationDetailsState extends State<ReservationDetails> {
                       ),
                     ),
 
+                    // QR only while the ticket can still be used (not after the trip / cancellation)
+                    if (rideStatus <= 1 && !_tripIsOver(res)) ...[
                     // Scalloped / Dashed Cutout Divider before QR
                     const _DashedTicketCutout(),
 
@@ -686,6 +749,7 @@ class ReservationDetailsState extends State<ReservationDetails> {
                         ],
                       ),
                     ),
+                    ],
                   ],
                 ),
               ),
@@ -707,17 +771,17 @@ class ReservationDetailsState extends State<ReservationDetails> {
                 height: 48.h,
                 child: ElevatedButton.icon(
                   onPressed: () => _shareTripDetails(context, res, startPoint, endPoint, dateStr, pickupTimeStr),
-                  icon: Icon(Icons.share_rounded, color: Colors.white, size: 18.sp),
+                  icon: Icon(Icons.share_rounded, color: AppTheme.primary, size: 18.sp),
                   label: Text(
                     isArabic ? "مشاركة تفاصيل الرحلة" : "Share Ticket Details",
                     style: TextStyle(
-                      color: Colors.white,
+                      color: AppTheme.primary,
                       fontSize: 14.sp,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF082C69),
+                    backgroundColor: AppTheme.gold,
                     elevation: 0,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12.r),
@@ -767,6 +831,32 @@ class ReservationDetailsState extends State<ReservationDetails> {
                 SizedBox(height: 10.h),
               ],
 
+              // Subscription rides can't be cancelled (policy): say so instead of showing nothing
+              if (!canCancel && isActiveCancellable && res.isSubscription) ...[
+                Container(
+                  padding: EdgeInsets.all(12.r),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEEF2FA),
+                    borderRadius: BorderRadius.circular(12.r),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.info_outline_rounded, size: 18.sp, color: AppTheme.primary),
+                      SizedBox(width: 8.w),
+                      Expanded(
+                        child: Text(
+                          isArabic
+                              ? "رحلات الاشتراك لا يمكن إلغاؤها حالياً، وتُحسب كل رحلة من رصيد اشتراكك."
+                              : "Subscription rides can't be cancelled for now; each ride counts toward your pass.",
+                          style: TextStyle(fontSize: 12.sp, color: AppTheme.primary, height: 1.35),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                SizedBox(height: 10.h),
+              ],
+
               // Cancel Booking Button (if eligible)
               if (canCancel) ...[
                 SizedBox(
@@ -775,7 +865,7 @@ class ReservationDetailsState extends State<ReservationDetails> {
                     onPressed: () => _showCancelConfirmationDialog(context, res),
                     icon: Icon(Icons.cancel_outlined, color: Colors.red[700], size: 18.sp),
                     label: Text(
-                      isArabic ? "إلغاء الرحلة" : "Cancel Trip",
+                      isArabic ? "إلغاء الحجز" : "Cancel booking",
                       style: TextStyle(
                         color: Colors.red[700],
                         fontSize: 14.sp,
@@ -802,7 +892,7 @@ class ReservationDetailsState extends State<ReservationDetails> {
                   child: Text(
                     translation(context)?.done ?? (isArabic ? "إغلاق" : "Done"),
                     style: TextStyle(
-                      color: const Color(0xFF082C69),
+                      color: AppTheme.primary,
                       fontSize: 14.sp,
                       fontWeight: FontWeight.w700,
                     ),
@@ -847,11 +937,11 @@ class ReservationDetailsState extends State<ReservationDetails> {
                 builder: (_) => RefundRequestDetailsScreen(requestId: requestId),
               ));
             },
-            icon: Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 18.sp),
+            icon: Icon(Icons.arrow_forward_rounded, color: AppTheme.primary, size: 18.sp),
             label: Text(isArabic ? "متابعة طلب الاسترداد" : "Track Refund Request",
-                style: TextStyle(color: Colors.white, fontSize: 14.sp, fontWeight: FontWeight.bold)),
+                style: TextStyle(color: AppTheme.primary, fontSize: 14.sp, fontWeight: FontWeight.bold)),
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFD97706),
+              backgroundColor: AppTheme.gold,
               elevation: 0,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
             ),
@@ -872,18 +962,15 @@ class ReservationDetailsState extends State<ReservationDetails> {
                 ));
                 thisAppModel.getRefundRequestsEndpoint(forceRefresh: true);
               } else {
-                Fluttertoast.showToast(
-                  msg: elig?.reason ?? (isArabic ? "تعذر التحقق من أهلية الاسترداد حالياً." : "Could not verify refund eligibility right now."),
-                  backgroundColor: Colors.red[700],
-                  textColor: Colors.white,
-                );
+                InAppBanner.show(title: elig?.reason ?? (isArabic ? "تعذر التحقق من أهلية الاسترداد حالياً." : "Could not verify refund eligibility right now."), type: InAppBannerType.error);
               }
             },
-            icon: Icon(Icons.assignment_return_outlined, color: Colors.white, size: 18.sp),
+            icon: Icon(Icons.assignment_return_outlined, color: AppTheme.primary, size: 18.sp),
             label: Text(isArabic ? "طلب استرداد" : "Request Refund",
-                style: TextStyle(color: Colors.white, fontSize: 14.sp, fontWeight: FontWeight.bold)),
+                style: TextStyle(color: AppTheme.primary, fontSize: 14.sp, fontWeight: FontWeight.bold)),
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.primary,
+              backgroundColor: AppTheme.gold,
+          foregroundColor: AppTheme.primary,
               elevation: 0,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
             ),
@@ -930,7 +1017,7 @@ class ReservationDetailsState extends State<ReservationDetails> {
                   onPressed: () => Navigator.pop(sheetCtx),
                   child: Text(
                     isArabic ? "إغلاق" : "Close",
-                    style: TextStyle(color: const Color(0xFF082C69), fontSize: 14.sp, fontWeight: FontWeight.w700),
+                    style: TextStyle(color: AppTheme.gold, fontSize: 14.sp, fontWeight: FontWeight.w700),
                   ),
                 ),
               ),
@@ -993,9 +1080,13 @@ class ReservationDetailsState extends State<ReservationDetails> {
                   ),
                   SizedBox(height: 10.h),
                   Text(
-                    isArabic
-                        ? "سيتم إلغاء الحجز. إذا كان لديك مبلغ مدفوع مؤهل للاسترداد، ستتمكن بعد الإلغاء من تقديم طلب استرداد لمراجعته من خدمة العملاء."
-                        : "Your booking will be cancelled. If you paid an eligible amount, you will be able to submit a refund request for Customer Service review after cancellation.",
+                    res.isSubscription
+                        ? (isArabic
+                            ? "سيتم إلغاء الحجز وإرجاع الرحلة إلى رصيد اشتراكك."
+                            : "Your booking will be cancelled and the ride returned to your subscription balance.")
+                        : (isArabic
+                            ? "سيتم إلغاء الحجز. إذا كان لديك مبلغ مدفوع مؤهل للاسترداد، ستتمكن بعد الإلغاء من تقديم طلب استرداد لمراجعته من خدمة العملاء."
+                            : "Your booking will be cancelled. If you paid an eligible amount, you will be able to submit a refund request for Customer Service review after cancellation."),
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 13.sp,
@@ -1051,11 +1142,7 @@ class ReservationDetailsState extends State<ReservationDetails> {
                                       setSheetState(() {
                                         isCancelling = false;
                                       });
-                                      Fluttertoast.showToast(
-                                        msg: e.toString().replaceAll('Exception: ', ''),
-                                        backgroundColor: Colors.red[700],
-                                        textColor: Colors.white,
-                                      );
+                                      InAppBanner.show(title: e.toString().replaceAll('Exception: ', ''), type: InAppBannerType.error);
                                     }
                                   },
                             style: ElevatedButton.styleFrom(
@@ -1161,5 +1248,51 @@ class _DashedTicketCutout extends StatelessWidget {
         ),
       ],
     );
+  }
+}
+
+/// "إلغاء رحلة اليوم" for a day covered by a route subscription pass (no reservation behind it):
+/// confirm, ask the server to skip that day, then refresh the trips list.
+Future<void> confirmSkipSubscriptionDay(BuildContext context, Reservation res) async {
+  final bool isArabic = Localizations.localeOf(context).languageCode == 'ar';
+  final int? passId = res.subscriptionId;
+  final int plannedTripId = res.trip?.id ?? ((-res.id) % 1000000);
+  if (passId == null || plannedTripId <= 0) return;
+
+  final ok = await showBeepGoActionSheet(
+    context,
+    icon: Icons.event_busy_rounded,
+    title: isArabic ? 'إلغاء رحلة هذا اليوم؟' : 'Skip this day?',
+    message: isArabic
+        ? 'لن تُحسب هذه الرحلة من اشتراكك، وسيعرف السائق أنك لن تركب.'
+        : "This ride won't count against your pass, and the driver will know you're not coming.",
+    confirmText: isArabic ? 'إلغاء رحلة اليوم' : 'Skip this day',
+    cancelText: isArabic ? 'تراجع' : 'Back',
+    destructive: true,
+  );
+  if (ok != true) return;
+
+  final vm = serviceLocator<ThisApplicationViewModel>();
+  try {
+    final resp = await http
+        .post(
+          Uri.parse('${Config.serverUrl}/api/customer/subscription-rides/skip'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'Authorization': 'Bearer ${vm.apiToken}',
+          },
+          body: jsonEncode({'subscription_id': passId, 'planned_trip_id': plannedTripId}),
+        )
+        .timeout(Duration(seconds: Constant.timeOut));
+    final body = jsonDecode(resp.body);
+    final message = body is Map ? body['message']?.toString() : null;
+    InAppBanner.show(
+      title: message ?? (isArabic ? 'تم الإلغاء' : 'Done'),
+      type: resp.statusCode == 200 ? InAppBannerType.success : InAppBannerType.error,
+    );
+    if (resp.statusCode == 200) vm.getReservationsEndpoint();
+  } catch (e) {
+    InAppBanner.show(title: Tools.friendlyError(e), type: InAppBannerType.error);
   }
 }

@@ -1452,43 +1452,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get fawry => 'فوري';
 
   @override
-  String get carBooking => 'حجز سيارة';
-
-  @override
-  String get privateTrip => 'رحلة خاصة';
-
-  @override
-  String get carContract => 'تعاقد سيارة';
-
-  @override
-  String get carRequests => 'طلبات السيارات';
-
-  @override
-  String get carTypes => 'أنواع السيارات';
-
-  @override
-  String get chooseCarType => 'اختر نوع السيارة';
-
-  @override
-  String get chooseCar => 'اختر السيارة';
-
-  @override
-  String get noCarsAvailable => 'لا توجد سيارات متاحة';
-
-  @override
   String get errorOccurred => 'حدث خطأ، حاول مرة أخرى';
-
-  @override
-  String get privateTripRequest => 'طلب رحلة خاصة';
-
-  @override
-  String get carContractRequest => 'طلب تعاقد سيارة';
-
-  @override
-  String get carType => 'نوع السيارة';
-
-  @override
-  String get car => 'السيارة';
 
   @override
   String get pickupAddress => 'عنوان الانطلاق';
@@ -1521,9 +1485,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get notes => 'ملاحظات';
 
   @override
-  String get contractDuration => 'مدة التعاقد';
-
-  @override
   String get companyName => 'اسم الشركة';
 
   @override
@@ -1533,16 +1494,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get contactPhone => 'رقم التواصل';
 
   @override
-  String get carsCount => 'عدد السيارات';
-
-  @override
   String get serviceArea => 'نطاق الخدمة';
-
-  @override
-  String get contractStartDate => 'تاريخ بداية التعاقد';
-
-  @override
-  String get contractNotes => 'ملاحظات التعاقد';
 
   @override
   String get submitRequest => 'إرسال الطلب';
@@ -1564,9 +1516,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get tripPrice => 'سعر الرحلة';
 
   @override
-  String get offerPrice => 'عرض السعر';
-
-  @override
   String get payFromWallet => 'ادفع من المحفظة';
 
   @override
@@ -1586,12 +1535,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get unpaid => 'غير مدفوع';
-
-  @override
-  String get waitingForOffer => 'في انتظار عرض السعر';
-
-  @override
-  String get offerSent => 'تم إرسال عرض السعر';
 
   @override
   String get rejected => 'مرفوض';
@@ -1667,9 +1610,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get shuttleTripsSub => 'احجز مقعدك في الرحلات اليومية';
-
-  @override
-  String get carBookingSub => 'اطلب سيارة خاصة بسهولة';
 
   @override
   String get allMyTrips => 'كل رحلاتي';

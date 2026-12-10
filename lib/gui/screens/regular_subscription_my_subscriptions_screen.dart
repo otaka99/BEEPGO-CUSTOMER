@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:beepgo_customer/connection/waitlist_api.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:beepgo_customer/utils/app_theme.dart';
 import 'package:beepgo_customer/gui/languages/language_constants.dart';
+import 'package:beepgo_customer/gui/widgets/in_app_banner.dart';
 import 'package:beepgo_customer/gui/widgets/round_trip_badge.dart';
 import 'package:beepgo_customer/gui/widgets/subscription_allowance_breakdown.dart';
 import 'regular_subscription_pass_screen.dart';
@@ -36,31 +38,33 @@ class _RegularSubscriptionMySubscriptionsScreenState extends State<RegularSubscr
   }
 
   void showErrorDialog(BuildContext context, String s) {
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16.r)),
-          title: Text(translation(context)?.error ?? "Error"),
-          content: Text(s),
-          actions: [
-            TextButton(
-              child: Text(translation(context)?.ok ?? "OK"),
-              onPressed: () => Navigator.of(context).pop(),
-            ),
-          ],
-        );
-      },
+    InAppBanner.show(
+      title: translation(context)?.error ?? "Error",
+      message: s,
+      type: InAppBannerType.error,
     );
   }
 
   Future<void> _handleRenewPass(BuildContext context, SubscriptionPass pass) async {
     final vm = Provider.of<ThisApplicationViewModel>(context, listen: false);
+    final isAr = Localizations.localeOf(context).languageCode == 'ar';
+    // round trips are bought through their own checkout: pick the same route and times there
+    if (pass.isRoundTrip) {
+      InAppBanner.show(
+        title: isAr
+            ? 'لتجديد اشتراك الذهاب والعودة اختر نفس الخط والمواعيد من صفحة المسارات.'
+            : 'To renew a round-trip pass, pick the same route and times from the routes page.',
+        type: InAppBannerType.info,
+      );
+      Navigator.push(context, MaterialPageRoute(builder: (_) => const SubscriptionDiscoveryScreen()));
+      return;
+    }
     if (pass.routeId == null || pass.planId == null) {
       showErrorDialog(context, translation(context)?.error ?? "Invalid pass details.");
       return;
     }
 
+    bool loadingOpen = true;
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -70,7 +74,11 @@ class _RegularSubscriptionMySubscriptionsScreenState extends State<RegularSubscr
     );
 
     try {
-      final targetPlannedTripId = pass.plannedTripId ?? pass.routeId!;
+      // the renewal starts after the current pass and is quoted on an upcoming day of the
+      // same departure (the pass's own first trip has usually already run)
+      final renewal = await WaitlistApi(vm.apiToken!).renewalOptions(pass.id);
+      final targetPlannedTripId = renewal['planned_trip_id'].toString();
+      final renewalStart = DateTime.parse(renewal['starts_at'].toString());
       final details = await serviceLocator<AllApis>().getAvailableSubscriptionTripDetails(
         vm.apiToken!,
         targetPlannedTripId,
@@ -89,13 +97,14 @@ class _RegularSubscriptionMySubscriptionsScreenState extends State<RegularSubscr
 
       if (context.mounted) {
         Navigator.pop(context);
+        loadingOpen = false;
       }
 
       final selectionState = SubscriptionSelectionState(
         selectedRoute: details,
         selectedTime: pass.selectedTime,
         selectedPlan: matchingPlan,
-        startDate: DateTime.now().add(const Duration(days: 1)),
+        startDate: renewalStart,
         startStopId: pass.fromStopId,
         endStopId: pass.toStopId,
       );
@@ -123,37 +132,28 @@ class _RegularSubscriptionMySubscriptionsScreenState extends State<RegularSubscr
       }
 
     } catch (e) {
-      if (context.mounted) {
+      if (context.mounted && loadingOpen) {
         Navigator.pop(context);
       }
 
       if (context.mounted) {
-        showDialog(
-          context: context,
-          builder: (dialogCtx) => AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16.r)),
-            title: Text(translation(context)?.error ?? "Error"),
-            content: Text(
-              Localizations.localeOf(context).languageCode == 'ar'
+        // the server's own reason when it gave one (e.g. no upcoming trips on this time)
+        final serverReason = e is WaitlistApiError ? e.message : null;
+        InAppBanner.show(
+          title: translation(context)?.error ?? "Error",
+          message: serverReason ??
+              (isAr
                   ? "عذرًا، خط الاشتراك أو الباقة لم تعد متاحة حاليًا. يرجى البحث عن اشتراك جديد."
-                  : "Sorry, this subscription route or plan is no longer available. Please search for a new subscription."
-            ),
-            actions: [
-              TextButton(
-                child: Text(translation(context)?.ok ?? "OK"),
-                onPressed: () {
-                  Navigator.pop(dialogCtx);
-                  Navigator.pushAndRemoveUntil(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const SubscriptionDiscoveryScreen(),
-                    ),
-                    (route) => route.isFirst,
-                  );
-                },
-              ),
-            ],
+                  : "Sorry, this subscription route or plan is no longer available. Please search for a new subscription."),
+          type: InAppBannerType.error,
+          duration: const Duration(seconds: 5),
+        );
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(
+            builder: (context) => const SubscriptionDiscoveryScreen(),
           ),
+          (route) => route.isFirst,
         );
       }
     }
@@ -320,8 +320,8 @@ class _RegularSubscriptionMySubscriptionsScreenState extends State<RegularSubscr
                       
                       // Show extra fields if available in detail text
                       String detailsText = "${pass.planName} • ${pass.selectedTime}";
-                      if (pass.remainingRides != null) {
-                        detailsText += " • ${isRtl ? "المتبقي:" : "Remaining:"} ${pass.remainingRides}";
+                      if (pass.ridesLeftToTake != null) {
+                        detailsText += " • ${isRtl ? "المتبقي:" : "Remaining:"} ${pass.ridesLeftToTake}";
                         if (pass.ridesLimit != null) {
                           detailsText += "/${pass.ridesLimit}";
                         }
@@ -401,9 +401,14 @@ class _RegularSubscriptionMySubscriptionsScreenState extends State<RegularSubscr
     if (pass.ridesUsed != null) {
       metaRows.add(_buildMetadataRow(Icons.check_circle_outline_rounded, isRtl ? "الرحلات المستخدمة" : "Rides used", "${pass.ridesUsed}"));
     }
-    if (pass.remainingRides != null) {
-      final ridesValue = pass.ridesLimit != null ? "${pass.remainingRides}/${pass.ridesLimit}" : "${pass.remainingRides}";
+    final ridesLeft = pass.ridesLeftToTake;
+    if (ridesLeft != null) {
+      final ridesValue = pass.ridesLimit != null ? "$ridesLeft/${pass.ridesLimit}" : "$ridesLeft";
       metaRows.add(_buildMetadataRow(Icons.event_seat_rounded, isRtl ? "الرحلات المتبقية" : "Remaining rides", ridesValue));
+    }
+    metaRows.add(_buildMetadataRow(Icons.event_available_rounded, isRtl ? "الرحلات المؤكدة" : "Confirmed rides", "${pass.confirmedRides}"));
+    if (pass.companyCancelledTrips > 0) {
+      metaRows.add(_buildMetadataRow(Icons.event_busy_rounded, isRtl ? "رحلات ألغتها الشركة" : "Trips cancelled by BeepGo", "${pass.companyCancelledTrips}"));
     }
     if (pass.startDate.isNotEmpty) {
       metaRows.add(_buildMetadataRow(Icons.play_circle_outline_rounded, isRtl ? "تاريخ البداية" : "Start date", pass.startDate));
@@ -517,8 +522,7 @@ class _RegularSubscriptionMySubscriptionsScreenState extends State<RegularSubscr
                             ),
                           ],
                         ),
-                      if (pass.isRoundTrip)
-                        const RoundTripBadge(compact: true),
+                      RoundTripBadge(compact: true, oneWay: !pass.isRoundTrip),
                     ],
                   ),
                 ],
@@ -644,7 +648,7 @@ class _RegularSubscriptionMySubscriptionsScreenState extends State<RegularSubscr
                       );
                     },
                     style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: AppTheme.primary),
+                      side: BorderSide(color: AppTheme.gold),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10.r),
                       ),
@@ -660,8 +664,8 @@ class _RegularSubscriptionMySubscriptionsScreenState extends State<RegularSubscr
                   child: ElevatedButton(
                     onPressed: () => _handleRenewPass(context, pass),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.primary,
-                      foregroundColor: Colors.white,
+                      backgroundColor: AppTheme.gold,
+                      foregroundColor: AppTheme.primary,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10.r),
                       ),
@@ -745,10 +749,8 @@ class _RegularSubscriptionMySubscriptionsScreenState extends State<RegularSubscr
                   style: TextStyle(color: AppTheme.darkGrey, fontSize: 14.sp, fontWeight: FontWeight.bold),
                 ),
               ),
-              if (isRoundTrip) ...[
-                const RoundTripBadge(compact: true),
-                SizedBox(width: 6.w),
-              ],
+              RoundTripBadge(compact: true, oneWay: !isRoundTrip),
+              SizedBox(width: 6.w),
               Container(
                 padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 2.h),
                 decoration: BoxDecoration(
@@ -780,7 +782,7 @@ class _RegularSubscriptionMySubscriptionsScreenState extends State<RegularSubscr
                 style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(50, 30)),
                 child: Text(
                   actionText,
-                  style: TextStyle(color: AppTheme.primary, fontSize: 12.sp, fontWeight: FontWeight.bold),
+                  style: TextStyle(color: AppTheme.gold, fontSize: 12.sp, fontWeight: FontWeight.bold),
                 ),
               )
             ],

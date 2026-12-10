@@ -183,6 +183,7 @@ class RoundTripApi {
     required int pickupId,
     required int dropoffId,
     required String date,
+    int? returnId,
   }) => _request(
     'route-subscription-passes/$action',
     body: {
@@ -192,6 +193,8 @@ class RoundTripApi {
       'pickup_stop_id': pickupId,
       'dropoff_stop_id': dropoffId,
       'starts_at': date,
+      // the chosen return departure: its seat is guaranteed for the period too
+      'return_planned_trip_id': ?returnId,
     },
   );
 

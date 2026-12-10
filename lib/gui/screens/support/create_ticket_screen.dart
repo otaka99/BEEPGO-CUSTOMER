@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:beepgo_customer/gui/widgets/in_app_banner.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
@@ -63,6 +64,14 @@ class _CreateTicketScreenState extends State<CreateTicketScreen> {
       requiresRefundOrReservation: true,
       requiresStartedTrip: false,
       icon: 'currency_exchange_outlined',
+    ),
+    TicketCategoryInfo(
+      key: 'subscription_issue',
+      nameAr: 'مشكلة في الاشتراك',
+      description: 'رصيد الرحلات، تغيير الميعاد، التجديد، أو استرداد الاشتراك',
+      requiresReservation: false,
+      requiresStartedTrip: false,
+      icon: 'card_membership_outlined',
     ),
     TicketCategoryInfo(
       key: 'trip_service_issue',
@@ -209,9 +218,7 @@ class _CreateTicketScreenState extends State<CreateTicketScreen> {
     final extension = file.path.split('.').last.toLowerCase();
     const allowed = ['jpg', 'jpeg', 'png', 'pdf', 'webp'];
     if (!allowed.contains(extension)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('نوع الملف غير مدعوم. المسموح: PDF, JPG, PNG, WEBP.')),
-      );
+      InAppBanner.show(title: 'نوع الملف غير مدعوم. المسموح: PDF, JPG, PNG, WEBP.', type: InAppBannerType.warning);
       return;
     }
     setState(() {
@@ -227,24 +234,14 @@ class _CreateTicketScreenState extends State<CreateTicketScreen> {
 
     // Context validation
     if (catInfo.requiresReservation && (_selectedReservationId == null || _selectedReservationId! <= 0)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('يرجى اختيار الحجز المعني بهذا الطلب.'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      InAppBanner.show(title: 'يرجى اختيار الحجز المعني بهذا الطلب.', type: InAppBannerType.warning);
       return;
     }
 
     if (catInfo.requiresRefundOrReservation &&
         (_selectedRefundRequestId == null || _selectedRefundRequestId! <= 0) &&
         (_selectedReservationId == null || _selectedReservationId! <= 0)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('يرجى اختيار طلب الاسترداد أو الحجز المعني بالمتابعة.'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      InAppBanner.show(title: 'يرجى اختيار طلب الاسترداد أو الحجز المعني بالمتابعة.', type: InAppBannerType.warning);
       return;
     }
 
@@ -258,9 +255,7 @@ class _CreateTicketScreenState extends State<CreateTicketScreen> {
       refundRequestId: _selectedRefundRequestId,
       attachments: _attachments.isNotEmpty ? _attachments : null,
       onError: (err) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(err), backgroundColor: Colors.red),
-        );
+        InAppBanner.show(title: err, type: InAppBannerType.error);
       },
     );
 
@@ -392,7 +387,8 @@ class _CreateTicketScreenState extends State<CreateTicketScreen> {
                 ElevatedButton(
                   onPressed: isSubmitting ? null : _submitTicket,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.primary,
+                    backgroundColor: AppTheme.gold,
+          foregroundColor: AppTheme.primary,
                     minimumSize: Size(double.infinity, 54.h),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16.r),
@@ -403,19 +399,19 @@ class _CreateTicketScreenState extends State<CreateTicketScreen> {
                       ? SizedBox(
                           width: 24.r,
                           height: 24.r,
-                          child: const CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
+                          child: const CircularProgressIndicator(color: AppTheme.primary, strokeWidth: 2.5),
                         )
                       : Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Icon(Icons.send_rounded, color: Colors.white, size: 20.sp),
+                            Icon(Icons.send_rounded, color: AppTheme.primary, size: 20.sp),
                             SizedBox(width: 8.w),
                             Text(
                               'إرسال التذكرة',
                               style: TextStyle(
                                 fontSize: 16.sp,
                                 fontWeight: FontWeight.bold,
-                                color: Colors.white,
+                                color: AppTheme.primary,
                               ),
                             ),
                           ],
@@ -626,16 +622,35 @@ class _CreateTicketScreenState extends State<CreateTicketScreen> {
             Divider(color: AppTheme.lightGrey),
           ],
 
-          if (eligibleResList.isEmpty) ...[
+          if (eligibleResList.isEmpty && vm.eligibleContextLoadingState.loadError == 1) ...[
+            // the bookings request failed: say so and offer a retry (not "you have no bookings")
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'تعذّر تحميل حجوزاتك الآن.',
+                    style: TextStyle(fontSize: 12.sp, color: AppTheme.normalGrey),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => vm.loadEligibleContext(),
+                  child: Text('إعادة المحاولة',
+                      style: TextStyle(fontSize: 12.sp, fontWeight: FontWeight.w700, color: AppTheme.primary)),
+                ),
+              ],
+            ),
+          ] else if (eligibleResList.isEmpty && currentCat.requiresReservation) ...[
             Padding(
               padding: EdgeInsets.symmetric(vertical: 8.h),
               child: Text(
                 currentCat.requiresStartedTrip
                     ? 'لا توجد لديك رحلات بدأت أو مكتملة حالياً مؤهلة للشكوى.'
-                    : 'لا توجد حجوزات مسجلة في حسابك.',
+                    : 'لا توجد حجوزات يمكن ربطها بهذا الطلب.',
                 style: TextStyle(fontSize: 12.sp, color: AppTheme.normalGrey),
               ),
             ),
+          ] else if (eligibleResList.isEmpty) ...[
+            // general requests don't need a booking: nothing more to say
           ] else ...[
             Text(
               currentCat.requiresReservation ? 'اختر الحجز المعني بالطلب: *' : 'أو اختر حجزاً مرتبطاً بالطلب (اختياري):',

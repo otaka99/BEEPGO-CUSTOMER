@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:beepgo_customer/utils/app_theme.dart';
@@ -99,6 +98,14 @@ class GoogleMapWithIconState extends State<GoogleMapWithIcon> {
         final position = await getLocation();
         if (!mounted) return;
         final currentLatLng = LatLng(position.latitude, position.longitude);
+        // outside Egypt (e.g. travelling, emulators): the map is limited to Egypt, so
+        // start from Cairo instead of a clamped border point
+        final inEgypt = position.latitude >= 21.7 && position.latitude <= 31.7 &&
+            position.longitude >= 24.7 && position.longitude <= 36.9;
+        if (!inEgypt) {
+          _setFallbackLocation();
+          return;
+        }
         safeSetState(() {
           _hasLocationPermission = true;
           _initialTarget = currentLatLng;
@@ -130,7 +137,7 @@ class GoogleMapWithIconState extends State<GoogleMapWithIcon> {
       _initialTarget = fallbackLatLng;
       _initialZoom = 12.0;
       appModel?.mapData?.currentLatLng = fallbackLatLng;
-      appModel?.mapData?.currentAddress = "Cairo, Egypt";
+      appModel?.mapData?.currentAddress = (Directionality.of(context) == TextDirection.rtl ? "القاهرة، مصر" : "Cairo, Egypt");
     });
     _updateMarker();
   }

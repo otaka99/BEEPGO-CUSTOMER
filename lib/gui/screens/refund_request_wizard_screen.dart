@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:beepgo_customer/gui/widgets/in_app_banner.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
@@ -60,9 +61,7 @@ class _RefundRequestWizardScreenState extends State<RefundRequestWizardScreen> {
 
   Future<void> _pickAttachment() async {
     if (_attachments.length >= 5) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('الحد الأقصى للمرفقات هو 5 ملفات.')),
-      );
+      InAppBanner.show(title: 'الحد الأقصى للمرفقات هو 5 ملفات.', type: InAppBannerType.warning);
       return;
     }
 
@@ -145,29 +144,13 @@ class _RefundRequestWizardScreenState extends State<RefundRequestWizardScreen> {
     const allowedExtensions = ['jpg', 'jpeg', 'png', 'pdf', 'webp'];
 
     if (!allowedExtensions.contains(extension)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            isArabic
-                ? 'نوع الملف غير مدعوم. الأنواع المسموحة: PDF, JPG, PNG, WEBP.'
-                : 'Unsupported file format. Allowed types: PDF, JPG, PNG, WEBP.',
-          ),
-        ),
-      );
+      InAppBanner.show(title: isArabic ? 'نوع الملف غير مدعوم. الأنواع المسموحة: PDF, JPG, PNG, WEBP.' : 'Unsupported file format. Allowed types: PDF, JPG, PNG, WEBP.', type: InAppBannerType.warning);
       return;
     }
 
     final sizeInBytes = file.lengthSync();
     if (sizeInBytes > 5 * 1024 * 1024) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            isArabic
-                ? 'حجم الملف يتجاوز الحد الأقصى (5 ميجابايت).'
-                : 'File size exceeds 5MB limit.',
-          ),
-        ),
-      );
+      InAppBanner.show(title: isArabic ? 'حجم الملف يتجاوز الحد الأقصى (5 ميجابايت).' : 'File size exceeds 5MB limit.', type: InAppBannerType.warning);
       return;
     }
 
@@ -234,31 +217,12 @@ class _RefundRequestWizardScreenState extends State<RefundRequestWizardScreen> {
       });
 
       final errorMsg = e.toString().replaceAll('Exception: ', '');
-      showDialog(
-        context: context,
-        builder: (ctx) {
-          final isArabic = Localizations.localeOf(ctx).languageCode == 'ar';
-          return AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16.r)),
-            title: Text(
-              isArabic ? 'تنبيه' : 'Notice',
-              style: TextStyle(fontWeight: FontWeight.bold, color: AppTheme.primary, fontSize: 16.sp),
-            ),
-            content: Text(
-              errorMsg,
-              style: TextStyle(fontSize: 13.5.sp, height: 1.4),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: Text(
-                  isArabic ? 'حسناً' : 'OK',
-                  style: const TextStyle(fontWeight: FontWeight.bold),
-                ),
-              ),
-            ],
-          );
-        },
+      final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+      InAppBanner.show(
+        title: isArabic ? 'تنبيه' : 'Notice',
+        message: errorMsg,
+        type: InAppBannerType.warning,
+        duration: const Duration(seconds: 5),
       );
     }
   }
@@ -565,7 +529,8 @@ class _RefundRequestWizardScreenState extends State<RefundRequestWizardScreen> {
                 });
               },
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.primary,
+                backgroundColor: AppTheme.gold,
+          foregroundColor: AppTheme.primary,
                 elevation: 0,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14.r),
@@ -576,7 +541,7 @@ class _RefundRequestWizardScreenState extends State<RefundRequestWizardScreen> {
                 style: TextStyle(
                   fontSize: 14.5.sp,
                   fontWeight: FontWeight.bold,
-                  color: Colors.white,
+                  color: AppTheme.primary,
                 ),
               ),
             ),
@@ -688,7 +653,7 @@ class _RefundRequestWizardScreenState extends State<RefundRequestWizardScreen> {
               ),
             ),
             style: OutlinedButton.styleFrom(
-              side: const BorderSide(color: AppTheme.primary),
+              side: BorderSide(color: AppTheme.gold),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12.r),
               ),
@@ -798,7 +763,8 @@ class _RefundRequestWizardScreenState extends State<RefundRequestWizardScreen> {
                       }
                     },
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.primary,
+                      backgroundColor: AppTheme.gold,
+          foregroundColor: AppTheme.primary,
                       elevation: 0,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14.r),
@@ -809,7 +775,7 @@ class _RefundRequestWizardScreenState extends State<RefundRequestWizardScreen> {
                       style: TextStyle(
                         fontSize: 14.5.sp,
                         fontWeight: FontWeight.bold,
-                        color: Colors.white,
+                        color: AppTheme.primary,
                       ),
                     ),
                   ),
@@ -934,7 +900,8 @@ class _RefundRequestWizardScreenState extends State<RefundRequestWizardScreen> {
             child: ElevatedButton(
               onPressed: _isSubmitting ? null : _submitRequest,
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.primary,
+                backgroundColor: AppTheme.gold,
+          foregroundColor: AppTheme.primary,
                 elevation: 0,
                 disabledBackgroundColor: AppTheme.primary.withValues(alpha: 0.6),
                 shape: RoundedRectangleBorder(
@@ -950,7 +917,7 @@ class _RefundRequestWizardScreenState extends State<RefundRequestWizardScreen> {
                           height: 20.r,
                           child: const CircularProgressIndicator(
                             strokeWidth: 2.2,
-                            valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                            valueColor: AlwaysStoppedAnimation<Color>(AppTheme.primary),
                           ),
                         ),
                         SizedBox(width: 12.w),
@@ -959,7 +926,7 @@ class _RefundRequestWizardScreenState extends State<RefundRequestWizardScreen> {
                           style: TextStyle(
                             fontSize: 14.sp,
                             fontWeight: FontWeight.bold,
-                            color: Colors.white,
+                            color: AppTheme.primary,
                           ),
                         ),
                       ],
@@ -969,7 +936,7 @@ class _RefundRequestWizardScreenState extends State<RefundRequestWizardScreen> {
                       style: TextStyle(
                         fontSize: 15.sp,
                         fontWeight: FontWeight.bold,
-                        color: Colors.white,
+                        color: AppTheme.primary,
                       ),
                     ),
             ),

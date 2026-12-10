@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:beepgo_customer/gui/widgets/beepgo_app_header.dart';
 import 'package:beepgo_customer/gui/widgets/form_error.dart';
 import 'package:beepgo_customer/model/loading_state.dart';
+import 'package:beepgo_customer/widgets.dart';
 import 'package:beepgo_customer/services/service_locator.dart';
 import 'package:beepgo_customer/utils/app_theme.dart';
 import 'package:beepgo_customer/utils/keyboard.dart';
@@ -394,7 +395,7 @@ class MyProfileScreenState extends State<MyProfileScreen> {
                     },
                     style: OutlinedButton.styleFrom(
                       minimumSize: Size(0, 50.h),
-                      side: const BorderSide(color: AppTheme.primary, width: 1.5),
+                      side: BorderSide(color: AppTheme.gold, width: 1.5),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16.r),
                       ),
@@ -422,7 +423,8 @@ class MyProfileScreenState extends State<MyProfileScreen> {
                       }
                     },
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.primary,
+                      backgroundColor: AppTheme.gold,
+          foregroundColor: AppTheme.primary,
                       minimumSize: Size(0, 50.h),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16.r),
@@ -435,13 +437,13 @@ class MyProfileScreenState extends State<MyProfileScreen> {
                             height: 20.r,
                             child: const CircularProgressIndicator(
                               strokeWidth: 2,
-                              valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                              valueColor: AlwaysStoppedAnimation<Color>(AppTheme.primary),
                             ),
                           )
                         : Text(
                             translation(context)?.save ?? 'Save',
                             style: TextStyle(
-                              color: Colors.white,
+                              color: AppTheme.primary,
                               fontSize: 16.sp,
                               fontWeight: FontWeight.bold,
                             ),
@@ -565,33 +567,19 @@ class MyProfileScreenState extends State<MyProfileScreen> {
   }
 
   void _showDeleteDialog(ThisApplicationViewModel thisApplicationViewModel) {
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16.r),
-          ),
-          title: Text(translation(context)?.deleteAccount ?? "Delete Account"),
-          content: Text(translation(context)?.deleteAccountConfirmMessage ?? "Are you sure you want to delete your account? This action cannot be undone."),
-          actions: <Widget>[
-            TextButton(
-              child: Text(translation(context)?.cancel ?? "Cancel"),
-              onPressed: () {
-                Navigator.of(context).pop();
-              },
-            ),
-            TextButton(
-              child: Text(translation(context)?.delete ?? "Delete", style: const TextStyle(color: Colors.red)),
-              onPressed: () {
-                thisApplicationViewModel.requestDeleteAccountEndpoint();
-                Navigator.of(context).pop();
-              },
-            ),
-          ],
-        );
-      },
-    );
+    showBeepGoActionSheet(
+      context,
+      icon: Icons.delete_forever_rounded,
+      title: translation(context)?.deleteAccount ?? "Delete Account",
+      message: translation(context)?.deleteAccountConfirmMessage ?? "Are you sure you want to delete your account? This action cannot be undone.",
+      confirmText: translation(context)?.delete ?? "Delete",
+      cancelText: translation(context)?.cancel ?? "Cancel",
+      destructive: true,
+    ).then((confirmed) {
+      if (confirmed == true) {
+        thisApplicationViewModel.requestDeleteAccountEndpoint();
+      }
+    });
   }
 
   @override

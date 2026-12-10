@@ -1,6 +1,5 @@
 
 import 'package:beepgo_customer/model/place.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:beepgo_customer/gui/widgets/form_error.dart';
 import 'package:beepgo_customer/model/constant.dart';
@@ -151,17 +150,18 @@ class FavoritePlacesScreenState extends State<FavoritePlacesScreen> {
                         ),
                       );
                     },
-                    icon: Icon(Icons.add_location_alt_rounded, color: Colors.white, size: 20.sp),
+                    icon: Icon(Icons.add_location_alt_rounded, color: AppTheme.primary, size: 20.sp),
                     label: Text(
                       translation(context)?.addFavoritePlace ?? "Add New Place",
                       style: TextStyle(
-                        color: Colors.white,
+                        color: AppTheme.primary,
                         fontSize: 15.sp,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.primary,
+                      backgroundColor: AppTheme.gold,
+          foregroundColor: AppTheme.primary,
                       minimumSize: Size(double.infinity, 50.h),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16.r),
@@ -470,30 +470,20 @@ class FavoritePlacesScreenState extends State<FavoritePlacesScreen> {
   }
 
   showAlertDialog(BuildContext context, ThisApplicationViewModel vm, int? id) {
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16.r)),
-          title: Text(translation(context)?.warning ?? "Warning"),
-          content: Text(translation(context)?.areYouSureDeletePlace ?? "Are you sure you want to delete this place?"),
-          actions: [
-            TextButton(
-              child: Text(translation(context)?.cancel ?? "Cancel"),
-              onPressed: () => Navigator.of(context, rootNavigator: true).pop(),
-            ),
-            TextButton(
-              child: Text(translation(context)?.delete ?? "Delete"),
-              onPressed: () {
-                Navigator.of(context, rootNavigator: true).pop();
-                removeAllErrors();
-                vm.deletePlaceEndpoint(id!, true, null);
-              },
-            ),
-          ],
-        );
-      },
-    );
+    showBeepGoActionSheet(
+      context,
+      icon: Icons.bookmark_remove_rounded,
+      title: translation(context)?.warning ?? "Warning",
+      message: translation(context)?.areYouSureDeletePlace ?? "Are you sure you want to delete this place?",
+      confirmText: translation(context)?.delete ?? "Delete",
+      cancelText: translation(context)?.cancel ?? "Cancel",
+      destructive: true,
+    ).then((confirmed) {
+      if (confirmed == true) {
+        removeAllErrors();
+        vm.deletePlaceEndpoint(id!, true, null);
+      }
+    });
   }
 
   Widget loadingFavoritePlaces() {

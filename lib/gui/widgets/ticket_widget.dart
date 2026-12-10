@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:beepgo_customer/utils/app_theme.dart';
+import 'package:beepgo_customer/gui/widgets/in_app_banner.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:intl/intl.dart';
 import 'package:beepgo_customer/model/reservation.dart';
 import 'package:beepgo_customer/gui/widgets/round_trip_badge.dart';
 import 'package:beepgo_customer/utils/tools.dart';
-import 'package:fluttertoast/fluttertoast.dart';
 import '../screens/reservation_dialog.dart';
 import '../screens/track_bus_screen.dart';
 import 'package:provider/provider.dart';
@@ -85,13 +86,24 @@ class _TicketWidgetState extends State<TicketContentWidget> {
         text = isArabic ? "تم الصعود" : "Boarded";
         break;
 
-      case 0: // Active / Confirmed
+      case 0: // Active (trip started) / Upcoming (confirmed, not started yet)
       default:
-        bg = const Color(0xFFE6F7F1);
-        fg = const Color(0xFF10B981);
-        border = const Color(0xFFA7F3D0);
-        icon = Icons.radio_button_checked_rounded;
-        text = isArabic ? "رحلة نشطة" : "Active Trip";
+        final trip = widget.reservation.trip;
+        final bool isTripStarted = trip?.endedAt == null &&
+            (trip?.startedAt != null || trip?.movementStartedAt != null);
+        if (isTripStarted) {
+          bg = const Color(0xFFE6F7F1);
+          fg = const Color(0xFF10B981);
+          border = const Color(0xFFA7F3D0);
+          icon = Icons.wifi_tethering_rounded;
+          text = isArabic ? "رحلة نشطة" : "Active Trip";
+        } else {
+          bg = const Color(0xFFEFF6FF);
+          fg = const Color(0xFF082C69);
+          border = const Color(0xFFBFDBFE);
+          icon = Icons.event_rounded;
+          text = isArabic ? "رحلة قادمة" : "Upcoming Trip";
+        }
         break;
     }
 
@@ -107,12 +119,16 @@ class _TicketWidgetState extends State<TicketContentWidget> {
         children: [
           Icon(icon, color: fg, size: 12.sp),
           SizedBox(width: 4.w),
-          Text(
-            text,
-            style: TextStyle(
-              color: fg,
-              fontSize: 11.sp,
-              fontWeight: FontWeight.w700,
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: fg,
+                fontSize: 11.sp,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ],
@@ -349,8 +365,8 @@ class _TicketWidgetState extends State<TicketContentWidget> {
     final int rideStatus = res.rideStatus ?? 0;
     final String bookingRef = "BG-${res.ticketNumber ?? res.id}";
 
-    final String fromStop = res.firstStop?.name ?? res.startAddress ?? (isArabic ? "نقطة الركوب" : "Pickup Stop");
-    final String toStop = res.destinationAddress ?? (isArabic ? "الوجهة" : "Destination");
+    final String fromStop = res.firstStop?.name ?? Tools.cleanAddress(res.startAddress) ?? (isArabic ? "نقطة الركوب" : "Pickup Stop");
+    final String toStop = res.lastStop?.name ?? Tools.cleanAddress(res.destinationAddress) ?? (isArabic ? "الوجهة" : "Destination");
 
     final int seatCount = _getBookedSeatsCount(res);
 
@@ -416,9 +432,9 @@ class _TicketWidgetState extends State<TicketContentWidget> {
 
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: canTrack ? const Color(0xFFF7FEF9) : Colors.white,
         borderRadius: BorderRadius.circular(18.r),
-        border: Border.all(color: const Color(0xFFE2E8F0), width: 1.2),
+        border: Border.all(color: canTrack ? const Color(0xFFBBF7D0) : const Color(0xFFE2E8F0), width: 1.2),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.04),
@@ -431,23 +447,75 @@ class _TicketWidgetState extends State<TicketContentWidget> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // ── 1. Top Row: Status Badge & Booking Reference ───────────────────
+          // ── 1. Top Row: Booking Reference & Status Badge ───────────────────
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              // Status Badge, Round Trip Badge & Refund Chip
+              // Booking Reference
               Flexible(
+                flex: 3,
+                child: GestureDetector(
+                  onTap: () {
+                    Clipboard.setData(ClipboardData(text: bookingRef));
+                    InAppBanner.show(title: isArabic ? "تم نسخ رقم الحجز" : "Booking reference copied", type: InAppBannerType.success);
+                  },
+                  behavior: HitTestBehavior.opaque,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        isArabic ? "رقم الحجز" : "Booking Ref",
+                        style: TextStyle(
+                          color: const Color(0xFF8A94A6),
+                          fontSize: 10.sp,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      SizedBox(height: 2.h),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              bookingRef,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: const Color(0xFF082C69),
+                                fontSize: 12.sp,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.3,
+                              ),
+                            ),
+                          ),
+                          SizedBox(width: 4.w),
+                          Icon(
+                            Icons.copy_rounded,
+                            size: 12.sp,
+                            color: const Color(0xFF8A94A6),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              // Status Badge, Round Trip Badge & Refund Chip
+              SizedBox(width: 8.w),
+              Flexible(
+                flex: 2,
                 child: Consumer<ThisApplicationViewModel>(
                   builder: (context, model, child) {
                     final refund = _getRefundForReservation(model, res);
                     return Wrap(
+                      alignment: WrapAlignment.end,
                       spacing: 6.w,
                       runSpacing: 4.h,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         _buildTopStatusBadge(context, rideStatus, isArabic),
-                        if (res.isRoundTrip)
                           RoundTripBadge(
+                            oneWay: !res.isRoundTrip,
                             compact: true,
                             legLabel: res.roundTripLegLabel(isArabic),
                           ),
@@ -456,52 +524,6 @@ class _TicketWidgetState extends State<TicketContentWidget> {
                       ],
                     );
                   },
-                ),
-              ),
-
-              // Booking Reference
-              GestureDetector(
-                onTap: () {
-                  Clipboard.setData(ClipboardData(text: bookingRef));
-                  Fluttertoast.showToast(
-                    msg: isArabic ? "تم نسخ رقم الحجز" : "Booking reference copied",
-                    toastLength: Toast.LENGTH_SHORT,
-                  );
-                },
-                behavior: HitTestBehavior.opaque,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      isArabic ? "رقم الحجز" : "Booking Ref",
-                      style: TextStyle(
-                        color: const Color(0xFF8A94A6),
-                        fontSize: 10.sp,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    SizedBox(height: 2.h),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          bookingRef,
-                          style: TextStyle(
-                            color: const Color(0xFF082C69),
-                            fontSize: 12.sp,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.3,
-                          ),
-                        ),
-                        SizedBox(width: 4.w),
-                        Icon(
-                          Icons.copy_rounded,
-                          size: 12.sp,
-                          color: const Color(0xFF8A94A6),
-                        ),
-                      ],
-                    ),
-                  ],
                 ),
               ),
             ],
@@ -557,10 +579,6 @@ class _TicketWidgetState extends State<TicketContentWidget> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              // Seats Highlight Box
-              _buildSeatsBox(context, seatCount, isArabic),
-              SizedBox(width: 10.w),
-
               // Connecting Stops Line
               Expanded(
                 child: Row(
@@ -671,6 +689,10 @@ class _TicketWidgetState extends State<TicketContentWidget> {
                   ],
                 ),
               ),
+              SizedBox(width: 10.w),
+
+              // Seats Highlight Box
+              _buildSeatsBox(context, seatCount, isArabic),
             ],
           ),
           SizedBox(height: 14.h),
@@ -736,6 +758,7 @@ class _TicketWidgetState extends State<TicketContentWidget> {
             children: [
               // Button A — "تفاصيل الرحلة" (Outlined White)
               Expanded(
+                flex: 4,
                 child: SizedBox(
                   height: 42.h,
                   child: OutlinedButton.icon(
@@ -747,12 +770,16 @@ class _TicketWidgetState extends State<TicketContentWidget> {
                       color: const Color(0xFF082C69),
                       size: 16.sp,
                     ),
-                    label: Text(
-                      isArabic ? "تفاصيل الرحلة" : "Trip Details",
-                      style: TextStyle(
-                        color: const Color(0xFF082C69),
-                        fontSize: 13.sp,
-                        fontWeight: FontWeight.w700,
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        isArabic ? "تفاصيل الرحلة" : "Trip Details",
+                        maxLines: 1,
+                        style: TextStyle(
+                          color: const Color(0xFF082C69),
+                          fontSize: 13.sp,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                     style: OutlinedButton.styleFrom(
@@ -766,10 +793,12 @@ class _TicketWidgetState extends State<TicketContentWidget> {
                   ),
                 ),
               ),
+              if (canTrack) ...[
               SizedBox(width: 10.w),
 
               // Button B — "تتبع الرحلة" (Solid Orange/Gold)
               Expanded(
+                flex: 5,
                 child: SizedBox(
                   height: 42.h,
                   child: ElevatedButton.icon(
@@ -787,11 +816,7 @@ class _TicketWidgetState extends State<TicketContentWidget> {
                           ),
                         );
                       } else {
-                        Fluttertoast.showToast(
-                          msg: isArabic ? "التتبع غير متاح لهذه الرحلة حالياً" : "Tracking is not available for this trip currently",
-                          backgroundColor: const Color(0xFF082C69),
-                          textColor: Colors.white,
-                        );
+                        InAppBanner.show(title: isArabic ? "التتبع غير متاح لهذه الرحلة حالياً" : "Tracking is not available for this trip currently", type: InAppBannerType.info);
                       }
                     },
                     icon: Icon(
@@ -817,6 +842,42 @@ class _TicketWidgetState extends State<TicketContentWidget> {
                   ),
                 ),
               ),
+              ] else if (!isCompletedOrEnded) ...[
+              SizedBox(width: 10.w),
+
+              // Button B — "عرض التذكرة" (Solid Navy) for upcoming trips
+              Expanded(
+                flex: 5,
+                child: SizedBox(
+                  height: 42.h,
+                  child: ElevatedButton.icon(
+                    onPressed: () {
+                      showReservationDetailsModal(context, res, index: widget.index);
+                    },
+                    icon: Icon(
+                      Icons.qr_code_2_rounded,
+                      color: AppTheme.primary,
+                      size: 16.sp,
+                    ),
+                    label: Text(
+                      isArabic ? "عرض التذكرة" : "View Ticket",
+                      style: TextStyle(
+                        color: AppTheme.primary,
+                        fontSize: 13.sp,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.gold,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10.r),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              ],
             ],
           ),
         ],

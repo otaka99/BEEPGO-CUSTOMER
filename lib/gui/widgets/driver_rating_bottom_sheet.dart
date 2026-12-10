@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:beepgo_customer/gui/widgets/in_app_banner.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:fluttertoast/fluttertoast.dart';
 import 'package:beepgo_customer/model/reservation.dart';
-import 'package:beepgo_customer/utils/app_theme.dart';
 import 'package:beepgo_customer/view_models/this_application_view_model.dart';
 import 'package:beepgo_customer/services/service_locator.dart';
 import 'package:beepgo_customer/gui/languages/language_constants.dart';
@@ -92,13 +91,7 @@ class _DriverRatingBottomSheetState extends State<DriverRatingBottomSheet> {
             ? (translation(context)?.tripAlreadyRated ?? "This trip has already been rated")
             : (translation(context)?.thanksForRating ?? "Thanks for your rating");
 
-        Fluttertoast.showToast(
-          msg: successMsg,
-          toastLength: Toast.LENGTH_SHORT,
-          gravity: ToastGravity.BOTTOM,
-          backgroundColor: AppTheme.primary,
-          textColor: Colors.white,
-        );
+        InAppBanner.show(title: successMsg, type: InAppBannerType.success);
 
         Navigator.of(context).pop(true);
       } else {
@@ -299,7 +292,7 @@ class _DriverRatingBottomSheetState extends State<DriverRatingBottomSheet> {
                     style: TextStyle(
                       fontSize: 13.sp,
                       fontWeight: FontWeight.w700,
-                      color: brandGold,
+                      color: brandNavy,
                     ),
                   ),
                 ),

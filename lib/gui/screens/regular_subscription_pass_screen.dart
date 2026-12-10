@@ -1,11 +1,16 @@
 import 'package:beepgo_customer/connection/round_trip_api.dart';
+import 'package:beepgo_customer/gui/widgets/subscription_alerts_card.dart';
+import 'package:beepgo_customer/gui/widgets/subscription_refund_card.dart';
+import 'package:beepgo_customer/gui/screens/support/support_home_screen.dart';
+import 'package:beepgo_customer/connection/waitlist_api.dart';
+import 'package:beepgo_customer/gui/widgets/time_change_sheet.dart';
 import 'package:beepgo_customer/gui/screens/round_trip_pass_booking_screen.dart';
 import 'package:beepgo_customer/gui/widgets/round_trip_badge.dart';
 import 'package:beepgo_customer/gui/widgets/subscription_allowance_breakdown.dart';
 import 'package:flutter/material.dart';
+import 'package:beepgo_customer/gui/widgets/in_app_banner.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:fluttertoast/fluttertoast.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:provider/provider.dart';
 
@@ -79,14 +84,7 @@ class _RegularSubscriptionPassScreenState extends State<RegularSubscriptionPassS
   void _copyToClipboard(String text, String successMsg) {
     if (text.isEmpty || text == '—') return;
     Clipboard.setData(ClipboardData(text: text));
-    Fluttertoast.showToast(
-      msg: successMsg,
-      toastLength: Toast.LENGTH_SHORT,
-      gravity: ToastGravity.BOTTOM,
-      backgroundColor: const Color(0xFF1E293B),
-      textColor: Colors.white,
-      fontSize: 12.sp,
-    );
+    InAppBanner.show(title: successMsg, type: InAppBannerType.success);
   }
 
   String _formatDate(String? rawDate, String locale) {
@@ -176,7 +174,10 @@ class _RegularSubscriptionPassScreenState extends State<RegularSubscriptionPassS
     final formattedExpiryDate = _formatDate(expiryDateRaw, locale);
 
     final remainingDays = pass?.remainingDays;
-    final remainingRides = pass?.remainingRides;
+    // left = total − completed (booked rides still count as left); confirmed = booked, not taken yet
+    final remainingRides = pass?.ridesLeftToTake;
+    final confirmedRides = pass?.confirmedRides ?? 0;
+    final cancelledRides = pass?.companyCancelledTrips ?? 0;
     final ridesUsed = pass?.ridesUsed ?? 0;
     final ridesLimit = pass?.ridesLimit ?? state?.selectedPlan.ridesLimit ?? state?.selectedPlan.totalRides;
 
@@ -545,7 +546,7 @@ class _RegularSubscriptionPassScreenState extends State<RegularSubscriptionPassS
                           height: 46.h,
                           child: FilledButton.icon(
                             style: FilledButton.styleFrom(
-                              backgroundColor: const Color(0xFFF58216),
+                              backgroundColor: const Color(0xFFF5A114),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(12.r),
                               ),
@@ -604,6 +605,26 @@ class _RegularSubscriptionPassScreenState extends State<RegularSubscriptionPassS
                           isHighlight: true,
                         ),
                       ),
+                      SizedBox(width: 8.w),
+                      Expanded(
+                        child: _buildMetricTile(
+                          label: isRtl ? "المؤكدة" : "Confirmed",
+                          value: "$confirmedRides",
+                          icon: Icons.event_available_rounded,
+                          iconColor: AppTheme.primary,
+                        ),
+                      ),
+                      if (cancelledRides > 0) ...[
+                        SizedBox(width: 8.w),
+                        Expanded(
+                          child: _buildMetricTile(
+                            label: isRtl ? "ملغاة" : "Cancelled",
+                            value: "$cancelledRides",
+                            icon: Icons.event_busy_rounded,
+                            iconColor: AppTheme.error,
+                          ),
+                        ),
+                      ],
                       SizedBox(width: 8.w),
                       Expanded(
                         child: _buildMetricTile(
@@ -700,13 +721,52 @@ class _RegularSubscriptionPassScreenState extends State<RegularSubscriptionPassS
 
               SizedBox(height: 24.h),
 
-              // ── 6. Bottom Support / Safe Action ────────────────────────────
+              // ── p.38: what changed on this subscription ──
+              if (pass != null && serviceLocator<ThisApplicationViewModel>().apiToken != null)
+                SubscriptionAlertsCard(
+                  api: WaitlistApi(serviceLocator<ThisApplicationViewModel>().apiToken!),
+                  passId: pass.id,
+                ),
+
+              // ── A-11: refund of the unused part (status or request button) ──
+              if (pass != null && serviceLocator<ThisApplicationViewModel>().apiToken != null)
+                SubscriptionRefundCard(
+                  api: WaitlistApi(serviceLocator<ThisApplicationViewModel>().apiToken!),
+                  passId: pass.id,
+                ),
+
+              // ── 6. Change departure time (A-09): active one-way passes ─────
+              if (isActive && pass != null && !pass.isRoundTrip) ...[
+                SizedBox(
+                  height: 50.h,
+                  child: ElevatedButton.icon(
+                    onPressed: () async {
+                      final token = serviceLocator<ThisApplicationViewModel>().apiToken;
+                      if (token == null) return;
+                      final changed = await showTimeChangeSheet(context, api: WaitlistApi(token), passId: pass.id);
+                      if (changed == true && mounted) {
+                        serviceLocator<ThisApplicationViewModel>().getReservationsEndpoint();
+                      }
+                    },
+                    icon: Icon(Icons.schedule_rounded, size: 18.sp, color: AppTheme.primary),
+                    label: Text(
+                      isRtl ? "تغيير ميعاد الاشتراك" : "Change departure time",
+                      style: TextStyle(color: AppTheme.primary, fontSize: 14.sp, fontWeight: FontWeight.w800),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.gold,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
+                    ),
+                  ),
+                ),
+                SizedBox(height: 12.h),
+              ],
+
+              // ── 7. Bottom Support / Safe Action ────────────────────────────
               OutlinedButton.icon(
                 onPressed: () {
-                  Fluttertoast.showToast(
-                    msg: isRtl ? "جارٍ تحويلك إلى خدمة العملاء..." : "Connecting to support...",
-                    toastLength: Toast.LENGTH_SHORT,
-                  );
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => const SupportHomeScreen()));
                 },
                 icon: Icon(Icons.support_agent_rounded, size: 18.sp, color: AppTheme.primary),
                 label: Text(
@@ -818,8 +878,7 @@ class _RegularSubscriptionPassScreenState extends State<RegularSubscriptionPassS
                   ],
                 ),
               ),
-              if (isRoundTrip)
-                const RoundTripBadge(compact: true, inverted: true),
+              RoundTripBadge(compact: true, inverted: true, oneWay: !isRoundTrip),
 
               GestureDetector(
                 onTap: () => _copyToClipboard(
@@ -876,7 +935,7 @@ class _RegularSubscriptionPassScreenState extends State<RegularSubscriptionPassS
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                color: AppTheme.gold,
+                color: AppTheme.primary,
                 fontSize: 12.sp,
                 fontWeight: FontWeight.w700,
               ),

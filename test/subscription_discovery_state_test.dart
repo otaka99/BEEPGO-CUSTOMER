@@ -8,6 +8,7 @@ import 'package:beepgo_customer/view_models/this_application_view_model.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:provider/provider.dart';
 
 class _Apis extends Fake implements AllApis {}
@@ -44,6 +45,7 @@ void main() {
 
   for (final failed in [false, true]) {
     testWidgets('discovery resolves loading to ${failed ? 'error' : 'empty'}', (tester) async {
+      SharedPreferences.setMockInitialValues({});
       serviceLocator.registerSingleton<AllApis>(_Apis());
       serviceLocator.registerSingleton<Auth>(_Auth());
       final model = _DiscoveryModel();
@@ -54,6 +56,9 @@ void main() {
         child: ChangeNotifierProvider<ThisApplicationViewModel>.value(value: model, child: const SubscriptionDiscoveryScreen()),
       ));
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      // the list loads once the saved location / GPS check finishes
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await tester.pump();
       if (failed) { model.fail(); } else { model.complete([]); }
       await tester.pump();
       expect(find.byType(CircularProgressIndicator), findsNothing);

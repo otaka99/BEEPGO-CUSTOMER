@@ -10,6 +10,8 @@ import 'package:beepgo_customer/view_models/this_application_view_model.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../gui/languages/language_constants.dart';
+import '../gui/widgets/in_app_banner.dart';
+import '../widgets.dart';
 import '../gui/screens/sign_in_screen.dart';
 
 void callEndpoint(Future<dynamic> apiCall,
@@ -46,9 +48,9 @@ onError(e, LoadingState loadState) async {
         ? e
         : (e.toString().replaceAll("Exception: ", ""));
     loadState.loadError = 1;
+    // any network counts (VPN and ethernet included); only "none" means offline
     bool connect = connectivityResult != null &&
-        (connectivityResult.contains(ConnectivityResult.mobile) ||
-            connectivityResult.contains(ConnectivityResult.wifi));
+        connectivityResult.any((r) => r != ConnectivityResult.none);
 
     if (connect) {
       if (message.contains("unauthenticated") || message.contains("unauthorized")) {
@@ -74,45 +76,25 @@ onError(e, LoadingState loadState) async {
 
 
 showAlertLogoutDialog(BuildContext context, ThisApplicationViewModel thisApplicationViewModel) {
-  // set up the buttons
-  Widget cancelButton = TextButton(
-    child: Text(translation(context)?.cancel ?? "Cancel"),
-    onPressed: () {
-      Navigator.of(context, rootNavigator: true)
-          .pop();
-    },
-  );
-  Widget continueButton = TextButton(
-    child: Text(translation(context)?.continueText ?? "Continue"),
-    onPressed: () async {
-      Navigator.of(context, rootNavigator: true).pop();
-      await thisApplicationViewModel.signOut();
-      if (context.mounted) {
-        Navigator.pushAndRemoveUntil(
-          context,
-          MaterialPageRoute(builder: (context) => const SignInScreen(null)),
-          (Route<dynamic> route) => false,
-        );
-      }
-    },
-  );
-  // set up the AlertDialog
-  AlertDialog alert = AlertDialog(
-    title: Text(translation(context)?.warning ?? "Warning"),
-    content: Text(translation(context)?.areYouSureLogout ?? "Are you sure to log out?"),
-    actions: [
-      cancelButton,
-      continueButton,
-    ],
-  );
-
-  // show the dialog
-  showDialog(
-    context: context,
-    builder: (BuildContext context) {
-      return alert;
-    },
-  );
+  showBeepGoActionSheet(
+    context,
+    icon: Icons.logout_rounded,
+    title: translation(context)?.warning ?? "Warning",
+    message: translation(context)?.areYouSureLogout ?? "Are you sure to log out?",
+    confirmText: translation(context)?.continueText ?? "Continue",
+    cancelText: translation(context)?.cancel ?? "Cancel",
+    destructive: true,
+  ).then((confirmed) async {
+    if (confirmed != true) return;
+    await thisApplicationViewModel.signOut();
+    if (context.mounted) {
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (context) => const SignInScreen(null)),
+        (Route<dynamic> route) => false,
+      );
+    }
+  });
 }
 
 enum LocationServicesStatus{
@@ -171,22 +153,15 @@ Future<Position> getLocation() async {
 }
 
 void showTurnOnLocationDialog(BuildContext context) {
-  showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: const Text('Turn on location'),
-          content: const Text('Please turn on location to continue'),
-          actions: [
-            TextButton(
-              child: const Text('Ok'),
-              onPressed: () {
-                Navigator.of(context).pop();
-                //open location settings
-                Geolocator.openLocationSettings();
-              },
-            ),
-          ],
-        );
-      });
+  final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+  InAppBanner.show(
+    title: isArabic ? 'خدمة الموقع متوقفة' : 'Location is turned off',
+    message: isArabic ? 'اضغط هنا لتفعيل الموقع والمتابعة' : 'Tap here to turn on location and continue',
+    type: InAppBannerType.warning,
+    duration: const Duration(seconds: 6),
+    onTap: () {
+      //open location settings
+      Geolocator.openLocationSettings();
+    },
+  );
 }

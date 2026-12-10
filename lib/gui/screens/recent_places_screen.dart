@@ -1,6 +1,7 @@
 import 'package:beepgo_customer/model/place.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:beepgo_customer/gui/widgets/in_app_banner.dart';
 import 'package:beepgo_customer/gui/widgets/form_error.dart';
 import 'package:beepgo_customer/gui/widgets/beepgo_app_header.dart';
 import 'package:beepgo_customer/model/constant.dart';
@@ -93,7 +94,7 @@ class RecentPlacesScreenState extends State<RecentPlacesScreen> {
                       fontSize: 13.sp,
                     ),
                     border: InputBorder.none,
-                    icon: Icon(Icons.search_rounded, color: AppTheme.colorSecondary, size: 22.sp),
+                    icon: Icon(Icons.search_rounded, color: AppTheme.primary, size: 22.sp),
                     suffixIcon: searchQuery.isNotEmpty
                         ? GestureDetector(
                             onTap: () {
@@ -413,7 +414,7 @@ class RecentPlacesScreenState extends State<RecentPlacesScreen> {
     Widget cancelButton = TextButton(
       child: Text(
         translation(context)?.cancel ?? "Cancel",
-        style: TextStyle(color: AppTheme.primary, fontWeight: FontWeight.w600),
+        style: TextStyle(color: AppTheme.gold, fontWeight: FontWeight.w600),
       ),
       onPressed: () {
         Navigator.of(context, rootNavigator: true).pop();
@@ -429,9 +430,7 @@ class RecentPlacesScreenState extends State<RecentPlacesScreen> {
         removeAllErrors();
         if (id == null) {
           // Clear all history if possible (calling delete endpoint with specific options or show indicator)
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text("History cleared!")),
-          );
+          InAppBanner.show(title: "History cleared!", type: InAppBannerType.success);
         } else {
           thisApplicationViewModel.deletePlaceEndpoint(id, false, null);
         }

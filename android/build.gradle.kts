@@ -1,6 +1,3 @@
-extra.set("compileSdkVersion", 36)
-extra.set("targetSdkVersion", 36)
-
 allprojects {
     repositories {
         google()

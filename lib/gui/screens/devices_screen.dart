@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:beepgo_customer/gui/widgets/in_app_banner.dart';
 import 'package:beepgo_customer/gui/widgets/form_error.dart';
 import 'package:beepgo_customer/gui/widgets/beepgo_app_header.dart';
 import 'package:beepgo_customer/model/constant.dart';
@@ -202,17 +203,12 @@ class DevicesScreenState extends State<DevicesScreen> {
                           SizedBox(height: 4.h),
                           GestureDetector(
                             onTap: () {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(translation(context)?.contactingSupport ?? "Contacting BeepGo Support..."),
-                                  duration: const Duration(seconds: 2),
-                                ),
-                              );
+                              InAppBanner.show(title: translation(context)?.contactingSupport ?? "Contacting BeepGo Support...", type: InAppBannerType.info);
                             },
                             child: Text(
                               translation(context)?.contactSupportImmediately ?? "Contact support immediately",
                               style: TextStyle(
-                                color: AppTheme.colorSecondary,
+                                color: AppTheme.primary,
                                 fontSize: 13.sp,
                                 fontWeight: FontWeight.w700,
                                 decoration: TextDecoration.underline,
@@ -311,7 +307,7 @@ class DevicesScreenState extends State<DevicesScreen> {
                 ),
                 SizedBox(height: 4.h),
                 Text(
-                  isCurrent ? (translation(context)?.activeNowCurrentSession ?? "Active now • Current Session") : (translation(context)?.activePrefix ?? "Active: ") + (device.lastUsedAt ?? ""),
+                  isCurrent ? (translation(context)?.activeNowCurrentSession ?? "Active now • Current Session") : (translation(context)?.activePrefix ?? "Active: ") + device.lastUsedAt,
                   style: TextStyle(
                     color: AppTheme.normalGrey,
                     fontSize: 12.sp,
@@ -357,7 +353,7 @@ class DevicesScreenState extends State<DevicesScreen> {
               child: Text(
                 translation(context)?.current ?? "Current",
                 style: TextStyle(
-                  color: AppTheme.colorSecondary,
+                  color: AppTheme.primary,
                   fontSize: 10.sp,
                   fontWeight: FontWeight.w700,
                 ),
@@ -417,49 +413,20 @@ class DevicesScreenState extends State<DevicesScreen> {
       int i,
       int id,
       String name) {
-    Widget cancelButton = TextButton(
-      child: Text(
-        translation(context)?.cancel ?? "Cancel",
-        style: TextStyle(color: AppTheme.primary, fontWeight: FontWeight.w600),
-      ),
-      onPressed: () {
-        Navigator.of(context, rootNavigator: true).pop();
-      },
-    );
-    Widget continueButton = TextButton(
-      child: Text(
-        translation(context)?.logout ?? "Log Out",
-        style: const TextStyle(color: Colors.redAccent, fontWeight: FontWeight.w700),
-      ),
-      onPressed: () {
-        Navigator.of(context, rootNavigator: true).pop();
+    showBeepGoActionSheet(
+      context,
+      icon: Icons.phonelink_erase_rounded,
+      title: translation(context)?.warning ?? "Warning",
+      message: (translation(context)?.logoutDeviceConfirm ?? "Are you sure you want to log out of device: ") + name + "?",
+      confirmText: translation(context)?.logout ?? "Log Out",
+      cancelText: translation(context)?.cancel ?? "Cancel",
+      destructive: true,
+    ).then((confirmed) {
+      if (confirmed == true) {
         removeAllErrors();
         thisApplicationViewModel.deleteDeviceEndpoint(i, id);
-      },
-    );
-
-    AlertDialog alert = AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16.r)),
-      title: Text(
-        translation(context)?.warning ?? "Warning",
-        style: TextStyle(color: AppTheme.primary, fontWeight: FontWeight.bold),
-      ),
-      content: Text(
-        (translation(context)?.logoutDeviceConfirm ?? "Are you sure you want to log out of device: ") + name + "?",
-        style: TextStyle(color: AppTheme.primary),
-      ),
-      actions: [
-        cancelButton,
-        continueButton,
-      ],
-    );
-
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return alert;
-      },
-    );
+      }
+    });
   }
 
   @override

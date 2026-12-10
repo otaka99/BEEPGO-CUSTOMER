@@ -1,3 +1,4 @@
+import 'package:beepgo_customer/utils/tools.dart';
 class TripOccurrenceItem {
   final int plannedTripId;
   final int? routeId;
@@ -57,9 +58,13 @@ class TripOccurrenceItem {
     return token;
   }
 
-  String get formattedDepartureTime => _extractHhMm(displayTime) ?? displayTime;
+  // shown to customers: 12-hour ("6:50 ص")
+  String get formattedDepartureTime => Tools.to12h(_extractHhMm(displayTime) ?? displayTime);
 
-  String? get formattedArrivalTime => _extractHhMm(arrivalTime);
+  String? get formattedArrivalTime {
+    final t = _extractHhMm(arrivalTime);
+    return t == null ? null : Tools.to12h(t);
+  }
 
   int? get computedDurationMinutes {
     if (durationMinutes != null && durationMinutes! > 0) {

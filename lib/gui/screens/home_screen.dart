@@ -1,31 +1,32 @@
 import 'dart:async';
-import 'dart:math';
 
+import 'package:beepgo_customer/gui/screens/favorite_places_screen.dart';
+import 'package:beepgo_customer/utils/saved_location.dart';
 import '../../main.dart';
 import '../../utils/tools.dart';
-import 'package:beepgo_customer/gui/screens/set_start_end_time_for_trip_screen.dart';
 import 'package:beepgo_customer/gui/widgets/my_interstitial_ad.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:beepgo_customer/services/service_locator.dart';
 import 'package:beepgo_customer/utils/app_theme.dart';
 import 'package:beepgo_customer/view_models/this_application_view_model.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:provider/provider.dart';
 import 'package:unicons/unicons.dart';
 
 import '../../connection/utils.dart';
 import '../../model/place.dart';
-import '../../model/stop.dart';
 import '../../model/reservation.dart';
 import '../../widgets.dart';
 import '../languages/language_constants.dart';
-import '../widgets/no_animation_page_route.dart';
 import 'set_location_on_map_screen.dart';
 import 'package:beepgo_customer/gui/widgets/driver_rating_bottom_sheet.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'track_bus_screen.dart';
-import 'package:beepgo_customer/gui/widgets/beepgo_app_header.dart';
+import 'notifications_screen.dart';
+import 'regular_subscription_my_subscriptions_screen.dart';
+import 'support/support_home_screen.dart';
+import 'wallet_screen.dart';
 import 'subscription_discovery_screen.dart';
 import 'package:beepgo_customer/connection/all_apis.dart';
 import 'package:flutter/foundation.dart';
@@ -159,61 +160,17 @@ class HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
 
   // ─── helpers ────────────────────────────────────────────────────────────────
 
-  Future<void> startSearch() async {
-    Place? startPlace;
-    Place? result = await Navigator.push(
+  /// "عرض الخريطة": pick a point on the map, then the route list sorted by distance to it
+  /// (the point is saved as the route-list location).
+  Future<void> _openMapForNearestRoutes() async {
+    final Place? picked = await Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (context) =>
-            const SetLocationOnMapScreen(action: "SetAddress"),
-      ),
+      MaterialPageRoute(builder: (_) => const SetLocationOnMapScreen(action: "SetAddress")),
     );
-    if (result != null) {
-      if (currentGPSLocation != null) {
-        startPlace = Place(
-          address:
-              translation(context)?.currentLocation ?? "Current location",
-          latitude: currentGPSLocation?.latitude,
-          longitude: currentGPSLocation?.longitude,
-        );
-      }
-      if (context.mounted) {
-        _pushNoAnim(
-          SetStartEndTimeForTripScreen(
-            startPlace: startPlace,
-            destinationPlace: result,
-          ),
-        );
-      }
-    }
-  }
-
-  void _pushNoAnim(Widget page) {
-    Navigator.push(
-      context,
-      NoAnimationPageRoute(builder: (_) => page),
-    );
-  }
-
-  bool _isLoadingDialogShowing = false;
-
-  void _showLoadingDialog(BuildContext context) {
-    _isLoadingDialogShowing = true;
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => const Center(
-        child: CircularProgressIndicator(color: AppTheme.primary),
-      ),
-    ).then((_) {
-      _isLoadingDialogShowing = false;
-    });
-  }
-
-  void _hideLoadingDialog(BuildContext context) {
-    if (_isLoadingDialogShowing) {
-      Navigator.of(context, rootNavigator: true).pop();
-    }
+    if (picked == null || picked.latitude == null || picked.longitude == null || !mounted) return;
+    await SavedLocation.save(picked.latitude!, picked.longitude!, picked.address);
+    if (!mounted) return;
+    Navigator.push(context, MaterialPageRoute(builder: (_) => const ShuttleDiscoveryScreen()));
   }
 
   // _bookRouteTrip is replaced by the shared helper bookRouteFromRouteInfo
@@ -223,45 +180,264 @@ class HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
   Widget _buildUpcomingSection(ThisApplicationViewModel m) {
     if (m.isLoggedIn != true) return const SizedBox.shrink();
     final nextReservation = m.getNearestUpcomingReservation();
-    if (nextReservation == null) return const SizedBox.shrink();
-
-    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    if (nextReservation == null) return _buildNoUpcomingTripCard();
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(16.w, 14.h, 16.w, 6.h),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                isArabic ? "رحلتك القادمة" : "Upcoming Trip",
-                style: TextStyle(
-                  fontSize: 17.sp,
-                  fontWeight: FontWeight.w800,
-                  color: _txtPrimary,
-                ),
-              ),
-              TextButton(
-                onPressed: () => MyHomePage.homeKey.currentState?.setIndex(2),
-                child: Text(
-                  translation(context)?.viewAll ?? (isArabic ? 'عرض الكل' : 'View All'),
-                  style: TextStyle(
-                    color: _navy,
-                    fontSize: 13.sp,
-                    fontWeight: FontWeight.w700,
+      padding: EdgeInsets.fromLTRB(16.w, 16.h, 16.w, 6.h),
+      child: _UpcomingTripCard(
+        reservation: nextReservation,
+        onReturnedFromTracking: () => _refreshData(m),
+        onViewDetails: () => MyHomePage.homeKey.currentState?.setIndex(2),
+      ),
+    );
+  }
+
+  // ─── Quick Actions: Subscriptions / Wallet / Places / Support ──────────────
+
+  Widget _buildQuickActions(ThisApplicationViewModel m) {
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    final balance = m.currentUser?.wallet;
+    final balanceText = balance != null ? Tools.formatPrice(m, balance, Localizations.localeOf(context).languageCode) : null;
+
+    // Shortcuts not already on this screen (booking is the search bar above):
+    // My passes · Wallet · My places (one-tap booking from saved places) · Support.
+    final actions = [
+      {
+        'icon': Icons.card_membership_rounded,
+        'title': isArabic ? 'اشتراكاتي' : 'My Passes',
+        'color': _navy,
+        'page': const RegularSubscriptionMySubscriptionsScreen(),
+      },
+      {
+        'icon': Icons.account_balance_wallet_rounded,
+        'title': isArabic ? 'المحفظة' : 'Wallet',
+        'subtitle': balanceText,
+        'color': _navy,
+        'page': const WalletScreen(),
+      },
+      {
+        'icon': Icons.bookmark_rounded,
+        'title': isArabic ? 'أماكني' : 'My places',
+        'color': _navy,
+        'page': const FavoritePlacesScreen(),
+      },
+      {
+        'icon': Icons.support_agent_rounded,
+        'title': isArabic ? 'الدعم' : 'Support',
+        'color': _navy,
+        'page': const SupportHomeScreen(),
+      },
+    ];
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16.w, 16.h, 16.w, 0),
+      child: IntrinsicHeight(
+        child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: List.generate(actions.length, (index) {
+          final a = actions[index];
+          return Expanded(
+            child: Padding(
+              padding: EdgeInsetsDirectional.only(end: index == actions.length - 1 ? 0 : 8.w),
+              child: GestureDetector(
+                onTap: () {
+                  if (m.isLoggedIn != true) {
+                    showLoginDialog(context, a['page'] as StatefulWidget);
+                    return;
+                  }
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => a['page'] as Widget));
+                },
+                child: Container(
+                  padding: EdgeInsets.symmetric(vertical: 12.h, horizontal: 4.w),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [AppTheme.primary, Color(0xFF061B40)],
+                    ),
+                    borderRadius: BorderRadius.circular(16.r),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: 40.r,
+                        height: 40.r,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.10),
+                          borderRadius: BorderRadius.circular(12.r),
+                        ),
+                        child: Icon(a['icon'] as IconData, color: _gold, size: 21.sp),
+                      ),
+                      SizedBox(height: 8.h),
+                      Text(
+                        a['title'] as String,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12.sp, fontWeight: FontWeight.w800, color: Colors.white),
+                      ),
+                      if (a['subtitle'] != null) ...[
+                        SizedBox(height: 1.h),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            a['subtitle'] as String,
+                            maxLines: 1,
+                            style: TextStyle(fontSize: 10.sp, fontWeight: FontWeight.w600, color: Colors.white.withValues(alpha: 0.75)),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ),
+            ),
+          );
+        }),
+        ),
+      ),
+    );
+  }
+
+  // ─── No upcoming trip: invite to book ─────────────────────────────────────
+
+  Widget _buildNoUpcomingTripCard() {
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16.w, 16.h, 16.w, 0),
+      child: Container(
+        padding: EdgeInsets.all(16.r),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20.r),
+          border: Border.all(color: const Color(0xFFEEF2F6)),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 52.r,
+              height: 52.r,
+              decoration: BoxDecoration(
+                color: _navy.withOpacity(0.06),
+                borderRadius: BorderRadius.circular(16.r),
+              ),
+              child: Icon(Icons.event_available_rounded, color: _navy, size: 26.sp),
+            ),
+            SizedBox(width: 12.w),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    isArabic ? 'لا توجد رحلات قادمة' : 'No upcoming trips',
+                    style: TextStyle(fontSize: 14.5.sp, fontWeight: FontWeight.w800, color: _txtPrimary),
+                  ),
+                  SizedBox(height: 2.h),
+                  Text(
+                    isArabic ? 'خطط لرحلتك القادمة في أقل من دقيقة' : 'Plan your next trip in under a minute',
+                    style: TextStyle(fontSize: 11.5.sp, color: _neutral),
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(width: 8.w),
+            GestureDetector(
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const ShuttleDiscoveryScreen()),
+                );
+              },
+              child: Container(
+                padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
+                decoration: BoxDecoration(
+                  color: _gold,
+                  borderRadius: BorderRadius.circular(10.r),
+                ),
+                child: Text(
+                  isArabic ? 'احجز' : 'Book',
+                  style: TextStyle(fontSize: 12.5.sp, fontWeight: FontWeight.w800, color: _navy),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ─── Subscriptions Promo Banner ──────────────────────────────────────────
+
+  Widget _buildSubscriptionPromo() {
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16.w, 16.h, 16.w, 0),
+      child: GestureDetector(
+        onTap: () => MyHomePage.homeKey.currentState?.setIndex(1),
+        child: Container(
+          padding: EdgeInsets.all(16.r),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF0B3884), Color(0xFF061B40)],
+            ),
+            borderRadius: BorderRadius.circular(20.r),
+          ),
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h),
+                          decoration: BoxDecoration(
+                            color: _gold.withOpacity(0.18),
+                            borderRadius: BorderRadius.circular(20.r),
+                          ),
+                          child: Text(
+                            isArabic ? 'وفّر أكثر' : 'Save more',
+                            style: TextStyle(fontSize: 10.sp, fontWeight: FontWeight.w800, color: _gold),
+                          ),
+                        ),
+                        SizedBox(height: 8.h),
+                        Text(
+                          isArabic ? 'اشترك على مسارك اليومي' : 'Subscribe to your daily route',
+                          style: TextStyle(fontSize: 15.sp, fontWeight: FontWeight.w800, color: Colors.white),
+                        ),
+                        SizedBox(height: 4.h),
+                        Text(
+                          isArabic
+                              ? 'مقعدك محجوز كل يوم على نفس المسار وبسعر أفضل.'
+                              : 'Your seat reserved daily on the same route, for less.',
+                          style: TextStyle(fontSize: 11.5.sp, height: 1.4, color: Colors.white.withOpacity(0.75)),
+                        ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(width: 12.w),
+                  Container(
+                    width: 44.r,
+                    height: 44.r,
+                    decoration: const BoxDecoration(
+                      color: _gold,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      isArabic ? Icons.arrow_back_rounded : Icons.arrow_forward_rounded,
+                      color: _navy,
+                      size: 22.sp,
+                    ),
+                  ),
+                ],
+              ),
             ],
           ),
-          SizedBox(height: 6.h),
-          _UpcomingTripCard(
-            reservation: nextReservation,
-            onReturnedFromTracking: () => _refreshData(m),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -272,34 +448,230 @@ class HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     return Consumer<ThisApplicationViewModel>(
       builder: (context, m, _) {
-        return RefreshIndicator(
-          key: _refreshKey,
-          color: _navy,
-          onRefresh: () => _refreshData(m),
-          child: Container(
-            color: _bg,
-            child: SafeArea(
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                children: [
-                  const BeepGoAppHeader(showGreeting: true),
-                  ShuttleServiceCard(
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => const ShuttleDiscoveryScreen()),
-                      );
-                    },
-                  ),
-                  _buildUpcomingSection(m),
-                  const DestinationSlider(),
-                  const SecondaryPromoSlider(),
-                ],
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemUiOverlayStyle.light,
+          child: RefreshIndicator(
+            key: _refreshKey,
+            color: _navy,
+            onRefresh: () => _refreshData(m),
+            child: Container(
+              color: _bg,
+              child: SafeArea(
+                top: false,
+                child: ListView(
+                  padding: EdgeInsets.zero,
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  children: [
+                    _HomeHeroHeader(
+                      unseenNotificationsCount: m.unseenNotificationsCount,
+                      onBookShuttle: () {
+                        Navigator.push(
+                          context,
+                          // opened from the search bar: the search field is focused with the keyboard up
+                          MaterialPageRoute(builder: (_) => const ShuttleDiscoveryScreen(focusSearch: true)),
+                        );
+                      },
+                    ),
+                    // a commuter opens the app for the next trip: show it first
+                    _buildUpcomingSection(m),
+                    _buildQuickActions(m),
+                    DestinationSlider(onShowMap: _openMapForNearestRoutes),
+                    _buildSubscriptionPromo(),
+                    SizedBox(height: 20.h),
+                  ],
+                ),
               ),
             ),
           ),
         );
       },
+    );
+  }
+}
+
+// ─── HomeHeroHeader Widget ─────────────────────────────────────────────────
+
+class _HomeHeroHeader extends StatelessWidget {
+  final VoidCallback onBookShuttle;
+  final int unseenNotificationsCount;
+
+  const _HomeHeroHeader({
+    Key? key,
+    required this.onBookShuttle,
+    this.unseenNotificationsCount = 0,
+  }) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    final userName = serviceLocator<ThisApplicationViewModel>().currentUser?.name;
+    final hasName = userName != null && userName.trim().isNotEmpty;
+    final firstName = hasName ? userName.trim().split(' ').first : '';
+
+    return Container(
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0xFF082C69), // Navy primary
+            Color(0xFF061B40), // Dark navy
+          ],
+        ),
+        borderRadius: BorderRadius.only(
+          bottomLeft: Radius.circular(28.r),
+          bottomRight: Radius.circular(28.r),
+        ),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.only(
+          bottomLeft: Radius.circular(28.r),
+          bottomRight: Radius.circular(28.r),
+        ),
+        child: Stack(
+          children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                  16.w, MediaQuery.of(context).padding.top + 10.h, 16.w, 20.h),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Row 1: Logo & Notifications
+                  Row(
+                    children: [
+                      Image.asset(
+                        'assets/images/beepgo_logo.png',
+                        height: 34.h,
+                        fit: BoxFit.contain,
+                        color: Colors.white,
+                        colorBlendMode: BlendMode.srcIn,
+                      ),
+                      const Spacer(),
+                      GestureDetector(
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+                          );
+                        },
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            Container(
+                              padding: EdgeInsets.all(8.r),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withOpacity(0.12),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                UniconsLine.bell,
+                                size: 18.sp,
+                                color: Colors.white,
+                              ),
+                            ),
+                            if (unseenNotificationsCount > 0)
+                              PositionedDirectional(
+                                top: 2.h,
+                                end: 2.w,
+                                child: Container(
+                                  width: 8.r,
+                                  height: 8.r,
+                                  decoration: const BoxDecoration(
+                                    color: _gold,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: 16.h),
+                  // Row 2: Greeting
+                  Text(
+                    isArabic
+                        ? (hasName ? 'مرحباً $firstName' : 'مرحباً')
+                        : (hasName ? 'Hello, $firstName' : 'Hello'),
+                    style: TextStyle(
+                      fontSize: 22.sp,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                    ),
+                  ),
+                  SizedBox(height: 2.h),
+                  Text(
+                    isArabic ? 'جاهز لرحلتك اليوم؟' : 'Ready for your trip today?',
+                    style: TextStyle(
+                      fontSize: 13.sp,
+                      color: Colors.white.withOpacity(0.75),
+                    ),
+                  ),
+                  SizedBox(height: 16.h),
+                  // Row 3: one search bar — the gold action inside it books a shuttle
+                  Semantics(
+                    button: true,
+                    label: isArabic ? 'احجز رحلة شاتل' : 'Book a shuttle',
+                    child: GestureDetector(
+                      onTap: onBookShuttle,
+                      child: Container(
+                        height: 56.h,
+                        padding: EdgeInsetsDirectional.fromSTEB(16.w, 6.h, 6.w, 6.h),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(16.r),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(Icons.search_rounded, color: _navy, size: 22.sp),
+                            SizedBox(width: 10.w),
+                            Expanded(
+                              child: Text(
+                                isArabic ? 'إلى أين تريد الذهاب؟' : 'Where do you want to go?',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: _neutral,
+                                  fontSize: 14.sp,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            Container(
+                              height: double.infinity,
+                              alignment: Alignment.center,
+                              padding: EdgeInsets.symmetric(horizontal: 16.w),
+                              decoration: BoxDecoration(
+                                color: _gold,
+                                borderRadius: BorderRadius.circular(12.r),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.directions_bus_rounded, color: _navy, size: 18.sp),
+                                  SizedBox(width: 6.w),
+                                  Text(
+                                    isArabic ? 'احجز' : 'Book',
+                                    style: TextStyle(
+                                      color: _navy,
+                                      fontSize: 13.5.sp,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -509,11 +881,13 @@ class ShuttleServiceCard extends StatelessWidget {
 class _UpcomingTripCard extends StatefulWidget {
   final Reservation reservation;
   final VoidCallback? onReturnedFromTracking;
+  final VoidCallback? onViewDetails;
 
   const _UpcomingTripCard({
     Key? key,
     required this.reservation,
     this.onReturnedFromTracking,
+    this.onViewDetails,
   }) : super(key: key);
 
   @override
@@ -763,27 +1137,266 @@ class _UpcomingTripCardState extends State<_UpcomingTripCard> {
     const brandNavy = Color(0xFF082C69);
     const brandDarkNavy = Color(0xFF061B40);
     const brandGold = Color(0xFFF5A114);
+    const brandGreen = Color(0xFF16A34A);
 
     final countdownText = _getCountdownText(isArabic);
+    final displayTime = formattedPickupTime != '--:--' ? formattedPickupTime : formattedOriginTime;
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
+    final routeText = dropoffStop.isNotEmpty
+        ? '$pickupStop  ${isRtl ? "←" : "→"}  $dropoffStop'
+        : (trip?.route?.name ?? pickupStop);
 
-    // Driver & Vehicle info for active trip:
-    // AUTHORITATIVE ONLY: strictly from _authoritativeReservation (loaded from api/reservations/reservation/{id}
-    // which contains plannedTrip.driver and plannedTrip.bus for the exact occurrence).
-    // NEVER fallback to parent trip or non-authoritative trip.
-    final authoritativeTrip = _authoritativeReservation?.trip;
-    final driver = authoritativeTrip?.driver;
-    final bus = authoritativeTrip?.bus;
-    String? driverName = driver?.name;
-    if (driverName == null || driverName.trim().isEmpty) {
-      final fName = driver?.driverData?.firstName?.trim() ?? '';
-      final lName = driver?.driverData?.lastName?.trim() ?? '';
-      final full = '$fName $lName'.trim();
-      if (full.isNotEmpty) driverName = full;
+    // ─── Trip Started: Active Trip Tracking Card ───────────────────────────
+    if (_isTripStarted) {
+      return Container(
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFFF0FDF4), Colors.white],
+          ),
+          borderRadius: BorderRadius.circular(20.r),
+          border: Border.all(color: const Color(0xFFBBF7D0), width: 1.2),
+          boxShadow: [
+            BoxShadow(
+              color: brandNavy.withOpacity(0.06),
+              blurRadius: 14,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        padding: EdgeInsets.all(14.r),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Row 1: Refresh Button & Active Badge
+            Row(
+              children: [
+                GestureDetector(
+                  onTap: _isFetchingAuthoritative ? null : _fetchAuthoritativeDetails,
+                  child: Container(
+                    padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 5.h),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(20.r),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _isFetchingAuthoritative
+                            ? SizedBox(
+                                width: 12.r,
+                                height: 12.r,
+                                child: const CircularProgressIndicator(strokeWidth: 2, color: brandNavy),
+                              )
+                            : Icon(Icons.refresh_rounded, color: brandNavy, size: 14.sp),
+                        SizedBox(width: 4.w),
+                        Text(
+                          isArabic ? 'تحديث' : 'Refresh',
+                          style: TextStyle(
+                            fontSize: 11.sp,
+                            fontWeight: FontWeight.w700,
+                            color: brandNavy,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const Spacer(),
+                Container(
+                  padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFDCFCE7),
+                    borderRadius: BorderRadius.circular(20.r),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.wifi_tethering_rounded, color: brandGreen, size: 12.sp),
+                      SizedBox(width: 4.w),
+                      Text(
+                        isArabic ? 'رحلة نشطة' : 'Active Trip',
+                        style: TextStyle(
+                          color: brandGreen,
+                          fontSize: 10.5.sp,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            SizedBox(height: 10.h),
+
+            // Row 2: Bus Illustration & Tracking Info
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Container(
+                  width: 52.r,
+                  height: 52.r,
+                  decoration: BoxDecoration(
+                    color: AppTheme.primary,
+                    borderRadius: BorderRadius.circular(14.r),
+                  ),
+                  child: Icon(Icons.directions_bus_rounded, color: _gold, size: 26.sp),
+                ),
+                SizedBox(width: 10.w),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        isArabic ? 'تتبع رحلتك' : 'Track your trip',
+                        style: TextStyle(
+                          fontSize: 12.sp,
+                          fontWeight: FontWeight.w600,
+                          color: const Color(0xFF475569),
+                        ),
+                      ),
+                      SizedBox(height: 2.h),
+                      Text(
+                        countdownText,
+                        style: TextStyle(
+                          fontSize: 15.sp,
+                          fontWeight: FontWeight.w800,
+                          color: brandGreen,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            SizedBox(height: 10.h),
+
+            // Row 3: Pickup -> Drop-off Mini Timeline
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        pickupStop,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5.sp,
+                          fontWeight: FontWeight.w700,
+                          color: brandDarkNavy,
+                        ),
+                      ),
+                      SizedBox(height: 2.h),
+                      Text(
+                        displayTime,
+                        style: TextStyle(
+                          fontSize: 10.5.sp,
+                          color: const Color(0xFF64748B),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  width: 8.r,
+                  height: 8.r,
+                  decoration: const BoxDecoration(
+                    color: brandGreen,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                Expanded(
+                  child: Container(
+                    height: 2.h,
+                    margin: EdgeInsets.symmetric(horizontal: 4.w),
+                    color: const Color(0xFFBBF7D0),
+                  ),
+                ),
+                Icon(Icons.directions_bus_rounded, color: brandNavy, size: 16.sp),
+                Expanded(
+                  child: Container(
+                    height: 2.h,
+                    margin: EdgeInsets.symmetric(horizontal: 4.w),
+                    color: const Color(0xFFE2E8F0),
+                  ),
+                ),
+                Container(
+                  width: 8.r,
+                  height: 8.r,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: const Color(0xFF94A3B8), width: 1.5),
+                  ),
+                ),
+                Expanded(
+                  child: Text(
+                    dropoffStop.isNotEmpty ? dropoffStop : (trip?.route?.name ?? ''),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.end,
+                    style: TextStyle(
+                      fontSize: 11.5.sp,
+                      fontWeight: FontWeight.w700,
+                      color: brandDarkNavy,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            SizedBox(height: 12.h),
+
+            // Row 4: Track Now Button
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: SizedBox(
+                height: 38.h,
+                child: ElevatedButton(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => TrackBusScreen(
+                          reservationId: res.id,
+                          channelId: trip?.channel,
+                          startDate: res.reservationDate ?? trip?.plannedDate,
+                          startTime: res.plannedStartTime,
+                        ),
+                      ),
+                    ).then((_) {
+                      widget.onReturnedFromTracking?.call();
+                    });
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: brandGold,
+                    foregroundColor: _navy,
+                    elevation: 0,
+                    padding: EdgeInsets.symmetric(horizontal: 22.w),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10.r),
+                    ),
+                  ),
+                  child: Text(
+                    isArabic ? 'تتبع الآن' : 'Track Now',
+                    style: TextStyle(
+                      fontSize: 13.sp,
+                      fontWeight: FontWeight.w800,
+                      color: _navy,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
     }
-    final busLicense = bus?.license.trim() ?? '';
-    final rawVehicleType = bus?.vehicleType?.trim();
-    final vehicleType = (rawVehicleType != null && rawVehicleType.isNotEmpty) ? rawVehicleType : null;
 
+    // ─── Trip Not Started: Compact Upcoming Trip Card ──────────────────────
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -791,89 +1404,97 @@ class _UpcomingTripCardState extends State<_UpcomingTripCard> {
         border: Border.all(color: const Color(0xFFE2E8F0), width: 1.2),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF082C69).withOpacity(0.06),
+            color: brandNavy.withOpacity(0.06),
             blurRadius: 14,
             offset: const Offset(0, 4),
           ),
         ],
       ),
-      padding: EdgeInsets.all(16.r),
+      padding: EdgeInsets.all(14.r),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Row 1: Status Badge & Trip Date
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Container(
-                padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
-                decoration: BoxDecoration(
-                  color: _isTripStarted ? const Color(0xFFFEF3C7) : const Color(0xFFE6F7F1),
-                  borderRadius: BorderRadius.circular(8.r),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      _isTripStarted ? Icons.play_circle_fill_rounded : Icons.check_circle_rounded,
-                      color: _isTripStarted ? brandGold : AppTheme.success,
-                      size: 13.sp,
-                    ),
-                    SizedBox(width: 4.w),
-                    Text(
-                      _isTripStarted
-                          ? (isArabic ? 'جارية الآن' : 'Live Now')
-                          : (translation(context)?.confirmed ?? (isArabic ? 'مؤكدة' : 'Confirmed')),
-                      style: TextStyle(
-                        color: _isTripStarted ? const Color(0xFFB45309) : AppTheme.success,
-                        fontSize: 11.sp,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (formattedDate.isNotEmpty)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.calendar_today_rounded, color: const Color(0xFF64748B), size: 13.sp),
-                    SizedBox(width: 4.w),
-                    Text(
-                      formattedDate,
-                      style: TextStyle(
-                        fontSize: 12.sp,
-                        color: const Color(0xFF64748B),
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-            ],
-          ),
-          SizedBox(height: 12.h),
-
-          // Row 2: Route Display (From -> To)
+          // Row 1: Title & View Details
           Row(
             children: [
               Container(
                 padding: EdgeInsets.all(6.r),
                 decoration: BoxDecoration(
                   color: brandNavy.withOpacity(0.08),
-                  shape: BoxShape.circle,
+                  borderRadius: BorderRadius.circular(8.r),
                 ),
-                child: Icon(Icons.directions_bus_rounded, color: brandNavy, size: 16.sp),
+                child: Icon(Icons.event_note_rounded, color: brandNavy, size: 16.sp),
               ),
-              SizedBox(width: 10.w),
+              SizedBox(width: 8.w),
               Expanded(
                 child: Text(
-                  dropoffStop.isNotEmpty
-                      ? '$pickupStop  ${Directionality.of(context) == TextDirection.rtl ? "←" : "→"}  $dropoffStop'
-                      : (trip?.route?.name ?? pickupStop),
+                  isArabic ? 'رحلتك القادمة' : 'Upcoming Trip',
+                  style: TextStyle(
+                    fontSize: 15.sp,
+                    fontWeight: FontWeight.w800,
+                    color: brandDarkNavy,
+                  ),
+                ),
+              ),
+              GestureDetector(
+                onTap: widget.onViewDetails,
+                child: Container(
+                  padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF8EB),
+                    borderRadius: BorderRadius.circular(20.r),
+                    border: Border.all(color: brandGold.withOpacity(0.5)),
+                  ),
+                  child: Text(
+                    isArabic ? 'عرض التفاصيل' : 'View Details',
+                    style: TextStyle(
+                      color: const Color(0xFFB45309),
+                      fontSize: 10.5.sp,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: 12.h),
+
+          // Row 2: Date & Route
+          Row(
+            children: [
+              if (formattedDate.isNotEmpty) ...[
+                Container(
+                  padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(8.r),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.calendar_today_rounded, color: const Color(0xFF64748B), size: 12.sp),
+                      SizedBox(width: 4.w),
+                      Text(
+                        formattedDate,
+                        style: TextStyle(
+                          fontSize: 10.5.sp,
+                          color: brandDarkNavy,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                SizedBox(width: 10.w),
+              ],
+              Expanded(
+                child: Text(
+                  routeText,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 14.5.sp,
+                    fontSize: 14.sp,
                     fontWeight: FontWeight.w800,
                     color: brandDarkNavy,
                     height: 1.25,
@@ -883,330 +1504,87 @@ class _UpcomingTripCardState extends State<_UpcomingTripCard> {
             ],
           ),
           SizedBox(height: 12.h),
+          const Divider(height: 1, color: Color(0xFFF1F5F9)),
+          SizedBox(height: 10.h),
 
-          // Row 3: Pickup Stop Detail
-          Container(
-            padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF8FAFC),
-              borderRadius: BorderRadius.circular(10.r),
-              border: Border.all(color: const Color(0xFFF1F5F9)),
-            ),
+          // Row 3: Departure Time / Pickup Stop / Seats
+          IntrinsicHeight(
             child: Row(
               children: [
-                Icon(Icons.pin_drop_rounded, color: brandGold, size: 15.sp),
-                SizedBox(width: 6.w),
-                Text(
-                  isArabic ? 'محطة الركوب: ' : 'Pickup Stop: ',
-                  style: TextStyle(
-                    fontSize: 12.sp,
-                    fontWeight: FontWeight.w700,
-                    color: brandNavy,
-                  ),
-                ),
                 Expanded(
-                  child: Text(
-                    pickupStop,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12.sp,
-                      fontWeight: FontWeight.w600,
-                      color: const Color(0xFF334155),
-                    ),
+                  child: _buildInfoColumn(
+                    caption: isArabic ? 'موعد الانطلاق' : 'Departure',
+                    value: displayTime,
+                    icon: Icons.access_time_rounded,
+                    iconColor: const Color(0xFF64748B),
+                  ),
+                ),
+                const VerticalDivider(width: 1, color: Color(0xFFE2E8F0)),
+                Expanded(
+                  child: _buildInfoColumn(
+                    caption: isArabic ? 'نقطة الركوب' : 'Pickup Point',
+                    value: pickupStop,
+                    icon: Icons.location_on_rounded,
+                    iconColor: brandGreen,
+                  ),
+                ),
+                const VerticalDivider(width: 1, color: Color(0xFFE2E8F0)),
+                Expanded(
+                  child: _buildInfoColumn(
+                    caption: isArabic ? 'عدد المقاعد' : 'Seats',
+                    value: '${res.seatsCount}',
+                    icon: Icons.person_outline_rounded,
+                    iconColor: const Color(0xFF64748B),
                   ),
                 ),
               ],
             ),
           ),
-          SizedBox(height: 10.h),
+        ],
+      ),
+    );
+  }
 
-          // Row 4: Single Authoritative Applicable Trip Time Box
-          Container(
-            padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 11.h),
-            decoration: BoxDecoration(
-              color: const Color(0xFFEFF6FF),
-              borderRadius: BorderRadius.circular(12.r),
-              border: Border.all(color: const Color(0xFFDBEAFE)),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: EdgeInsets.all(6.r),
-                      decoration: BoxDecoration(
-                        color: brandNavy.withOpacity(0.08),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(Icons.access_time_filled_rounded, color: brandNavy, size: 18.sp),
-                    ),
-                    SizedBox(width: 10.w),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          isArabic ? 'موعد الرحلة المحدد:' : 'Scheduled Trip Time:',
-                          style: TextStyle(
-                            fontSize: 11.sp,
-                            color: const Color(0xFF475569),
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        SizedBox(height: 2.h),
-                        Text(
-                          formattedPickupTime != '--:--' ? formattedPickupTime : formattedOriginTime,
-                          style: TextStyle(
-                            fontSize: 15.5.sp,
-                            fontWeight: FontWeight.w800,
-                            color: brandDarkNavy,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-                if (trip?.route?.name != null)
-                  Container(
-                    padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(8.r),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
-                    ),
-                    child: Text(
-                      trip!.route!.name!,
-                      style: TextStyle(
-                        fontSize: 11.sp,
-                        fontWeight: FontWeight.w700,
-                        color: brandNavy,
-                      ),
-                    ),
-                  ),
-              ],
+  Widget _buildInfoColumn({
+    required String caption,
+    required String value,
+    required IconData icon,
+    required Color iconColor,
+  }) {
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: 6.w),
+      child: Column(
+        children: [
+          Text(
+            caption,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 10.sp,
+              color: const Color(0xFF64748B),
+              fontWeight: FontWeight.w600,
             ),
           ),
-          SizedBox(height: 10.h),
-
-          // Row 5: Countdown Indicator
-          Container(
-            padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
-            decoration: BoxDecoration(
-              color: _isTripStarted ? brandGold.withOpacity(0.12) : const Color(0xFFF1F5F9),
-              borderRadius: BorderRadius.circular(10.r),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  _isTripStarted ? Icons.notifications_active_rounded : Icons.access_time_rounded,
-                  color: _isTripStarted ? brandGold : brandNavy,
-                  size: 15.sp,
-                ),
-                SizedBox(width: 6.w),
-                Flexible(
-                  child: Text(
-                    countdownText,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: _isTripStarted ? const Color(0xFFB45309) : brandNavy,
-                      fontSize: 12.sp,
-                      fontWeight: FontWeight.w700,
-                    ),
+          SizedBox(height: 4.h),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, color: iconColor, size: 13.sp),
+              SizedBox(width: 3.w),
+              Flexible(
+                child: Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5.sp,
+                    fontWeight: FontWeight.w700,
+                    color: const Color(0xFF061B40),
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-          // Row 5.5: Compact Driver & Vehicle Info (Shown ONLY after trip starts)
-          if (_isTripStarted) ...[
-            Container(
-              padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
-                borderRadius: BorderRadius.circular(10.r),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-              ),
-              child: (_isFetchingAuthoritative && _authoritativeReservation == null)
-                  ? Padding(
-                      padding: EdgeInsets.symmetric(vertical: 4.h),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          SizedBox(
-                            width: 13.r,
-                            height: 13.r,
-                            child: const CircularProgressIndicator(strokeWidth: 2, color: brandNavy),
-                          ),
-                          SizedBox(width: 8.w),
-                          Text(
-                            isArabic ? 'جاري تحميل بيانات السائق والمركبة...' : 'Loading driver & vehicle details...',
-                            style: TextStyle(
-                              fontSize: 11.sp,
-                              color: const Color(0xFF64748B),
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    )
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            // Driver info
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.person_rounded, color: brandNavy, size: 15.sp),
-                                SizedBox(width: 5.w),
-                                Text(
-                                  (driverName != null && driverName.isNotEmpty)
-                                      ? driverName
-                                      : (isArabic ? 'سائق بيپ جو' : 'BeepGo Driver'),
-                                  style: TextStyle(
-                                    fontSize: 12.sp,
-                                    fontWeight: FontWeight.w700,
-                                    color: brandDarkNavy,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            // Vehicle plate / number
-                            if (busLicense.isNotEmpty)
-                              Container(
-                                padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 2.h),
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(6.r),
-                                  border: Border.all(color: const Color(0xFFCBD5E1)),
-                                ),
-                                child: Text(
-                                  busLicense,
-                                  style: TextStyle(
-                                    fontSize: 11.sp,
-                                    fontWeight: FontWeight.w700,
-                                    color: brandNavy,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                        SizedBox(height: 6.h),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            // Vehicle Type if available (cleanly omitted if not present)
-                            if (vehicleType != null)
-                              Text(
-                                '${isArabic ? "نوع المركبة: " : "Type: "}$vehicleType',
-                                style: TextStyle(
-                                  fontSize: 11.sp,
-                                  color: const Color(0xFF64748B),
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            // Vehicle Color (Fixed display-only: أبيض / White)
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Container(
-                                  width: 8.r,
-                                  height: 8.r,
-                                  decoration: BoxDecoration(
-                                    color: Colors.white,
-                                    shape: BoxShape.circle,
-                                    border: Border.all(color: const Color(0xFF94A3B8)),
-                                  ),
-                                ),
-                                SizedBox(width: 4.w),
-                                Text(
-                                  isArabic ? 'لون المركبة: أبيض' : 'Vehicle Color: White',
-                                  style: TextStyle(
-                                    fontSize: 11.sp,
-                                    color: const Color(0xFF64748B),
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-            ),
-            SizedBox(height: 12.h),
-          ],
-
-          // Row 6: Live Tracking CTA Button
-          SizedBox(
-            height: 44.h,
-            child: ElevatedButton(
-              onPressed: _isTripStarted
-                  ? () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => TrackBusScreen(
-                            reservationId: res.id,
-                            channelId: trip?.channel,
-                            startDate: res.reservationDate ?? trip?.plannedDate,
-                            startTime: res.plannedStartTime,
-                          ),
-                        ),
-                      ).then((_) {
-                        widget.onReturnedFromTracking?.call();
-                      });
-                    }
-                  : null,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: _isTripStarted ? brandGold : const Color(0xFFE2E8F0),
-                foregroundColor: _isTripStarted ? brandDarkNavy : const Color(0xFF94A3B8),
-                disabledBackgroundColor: const Color(0xFFE2E8F0),
-                disabledForegroundColor: const Color(0xFF94A3B8),
-                elevation: _isTripStarted ? 1 : 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12.r),
-                ),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    Icons.navigation_rounded,
-                    size: 18.sp,
-                    color: _isTripStarted ? brandDarkNavy : const Color(0xFF94A3B8),
-                  ),
-                  SizedBox(width: 6.w),
-                  Text(
-                    isArabic ? 'تتبع الرحلة' : 'Track Ride',
-                    style: TextStyle(
-                      fontSize: 13.5.sp,
-                      fontWeight: FontWeight.w800,
-                      color: _isTripStarted ? brandDarkNavy : const Color(0xFF94A3B8),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          // Subtitle when tracking is disabled
-          if (!_isTripStarted) ...[
-            SizedBox(height: 6.h),
-            Text(
-              isArabic ? 'التتبع متاح بعد بدء الرحلة' : 'Tracking becomes available after trip departs',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 10.5.sp,
-                color: const Color(0xFF94A3B8),
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ],
         ],
       ),
     );
@@ -1494,7 +1872,9 @@ class _SecondaryPromoSliderState extends State<SecondaryPromoSlider> {
 // ─── DestinationSlider Widget ───────────────────────────────────────────────
 
 class DestinationSlider extends StatefulWidget {
-  const DestinationSlider({Key? key}) : super(key: key);
+  final VoidCallback? onShowMap;
+
+  const DestinationSlider({Key? key, this.onShowMap}) : super(key: key);
 
   @override
   State<DestinationSlider> createState() => _DestinationSliderState();
@@ -1533,8 +1913,8 @@ class _DestinationSliderState extends State<DestinationSlider> {
   @override
   Widget build(BuildContext context) {
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
-    final title = isArabic ? "استكشف الوجهات" : "Explore Destinations";
-    final subtitle = isArabic ? "اكتشف أماكن جديدة مع BeepGo" : "Discover new places with BeepGo";
+    final title = isArabic ? "اختر منطقتك" : "Choose Your Area";
+    final subtitle = isArabic ? "ابحث عن خطوط ومواعيد الرحلات المتاحة في منطقتك" : "Find available routes and trip times in your area";
 
     final destinations = [
       {
@@ -1568,225 +1948,196 @@ class _DestinationSliderState extends State<DestinationSlider> {
     ];
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(20.w, 16.h, 20.w, 0),
-      child: Container(
-        padding: EdgeInsets.all(20.r),
-        decoration: BoxDecoration(
-          color: const Color(0xFF061B40), // Dark Navy
-          borderRadius: BorderRadius.circular(24.r),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Header Row
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Row(
-                    children: [
-                      // Gold Compass/Location Icon
-                      Container(
-                        width: 38.w,
-                        height: 38.w,
-                        decoration: const BoxDecoration(
-                          color: Color(0x20F5A114), // Transparent Gold
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          Icons.explore_outlined,
-                          color: const Color(0xFFF5A114), // Gold
-                          size: 20.sp,
-                        ),
+      padding: EdgeInsets.fromLTRB(16.w, 18.h, 16.w, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header Row
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Location Icon
+              Container(
+                width: 34.w,
+                height: 34.w,
+                decoration: BoxDecoration(
+                  color: _navy.withOpacity(0.08),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.location_on_rounded,
+                  color: _navy,
+                  size: 18.sp,
+                ),
+              ),
+              SizedBox(width: 10.w),
+              // Title & Subtitle
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 16.sp,
+                        fontWeight: FontWeight.w800,
+                        color: _txtPrimary,
                       ),
-                      SizedBox(width: 12.w),
-                      // Title & Subtitle
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              title,
-                              style: TextStyle(
-                                fontSize: 16.sp,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
-                              ),
-                            ),
-                            SizedBox(height: 2.h),
-                            Text(
-                              subtitle,
-                              style: TextStyle(
-                                fontSize: 11.sp,
-                                color: Colors.white.withOpacity(0.6),
-                              ),
-                            ),
-                          ],
-                        ),
+                    ),
+                    SizedBox(height: 2.h),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10.sp,
+                        color: _neutral,
                       ),
-                    ],
+                    ),
+                  ],
+                ),
+              ),
+              // Show Map Chip
+              if (widget.onShowMap != null)
+                GestureDetector(
+                  onTap: widget.onShowMap,
+                  child: Container(
+                    padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 5.h),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF8EB),
+                      borderRadius: BorderRadius.circular(20.r),
+                      border: Border.all(color: _gold.withOpacity(0.5)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.map_outlined, color: _gold, size: 13.sp),
+                        SizedBox(width: 4.w),
+                        Text(
+                          isArabic ? "عرض الخريطة" : "View Map",
+                          style: TextStyle(
+                            color: const Color(0xFFB45309),
+                            fontSize: 10.5.sp,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ],
-            ),
-            SizedBox(height: 16.h),
-            // Cards Horizontal List
-            SizedBox(
-              height: 165.h,
-              child: ListView.builder(
-                controller: _scrollController,
-                scrollDirection: Axis.horizontal,
-                physics: const BouncingScrollPhysics(),
-                itemCount: destinations.length,
-                itemBuilder: (context, index) {
-                  final dest = destinations[index];
-                  final bool active = dest['active'] as bool;
-                  final String name = dest['name'] as String;
-                  final String image = dest['image'] as String;
+            ],
+          ),
+          SizedBox(height: 12.h),
+          // Region Cards Horizontal List
+          SizedBox(
+            height: 118.h,
+            child: ListView.builder(
+              controller: _scrollController,
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
+              itemCount: destinations.length,
+              itemBuilder: (context, index) {
+                final dest = destinations[index];
+                final bool active = dest['active'] as bool;
+                final String name = dest['name'] as String;
+                final String image = dest['image'] as String;
 
-                  Widget imageWidget = Image.asset(
-                    image,
-                    fit: BoxFit.cover,
-                    width: 100.w,
-                    height: 165.h,
-                    errorBuilder: (context, error, stackTrace) {
-                      return Container(
-                        width: 100.w,
-                        height: 165.h,
-                        color: Colors.grey[800],
-                        child: const Icon(Icons.image, color: Colors.white54),
-                      );
-                    },
+                // city photo; greyed out while the area isn't open yet
+                Widget imageWidget = Image.asset(
+                  image,
+                  fit: BoxFit.cover,
+                  width: 70.w,
+                  height: 62.h,
+                  cacheWidth: 240,
+                  errorBuilder: (context, error, stackTrace) => Container(
+                    width: 70.w,
+                    height: 62.h,
+                    color: AppTheme.primary,
+                    child: Icon(Icons.location_city_rounded, color: _gold, size: 24.sp),
+                  ),
+                );
+                if (!active) {
+                  imageWidget = ColorFiltered(
+                    colorFilter: const ColorFilter.mode(Colors.grey, BlendMode.saturation),
+                    child: imageWidget,
                   );
+                }
 
-                  if (!active) {
-                    imageWidget = ColorFiltered(
-                      colorFilter: const ColorFilter.mode(
-                        Colors.grey,
-                        BlendMode.saturation,
-                      ),
-                      child: imageWidget,
-                    );
-                  }
-
-                  return GestureDetector(
-                    onTap: active
-                        ? () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => ShuttleDiscoveryScreen(
-                                  areaFilter: dest['filter'] as String?,
-                                  areaTitle: dest['title'] as String?,
-                                ),
-                              ),
-                            );
-                          }
-                        : null,
-                    child: Container(
-                      width: 100.w,
-                      margin: EdgeInsets.only(
-                        left: index == 0 ? 0 : 6.w,
-                        right: index == destinations.length - 1 ? 0 : 6.w,
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(16.r),
-                        child: Stack(
-                          children: [
-                            Positioned.fill(child: imageWidget),
-                            Positioned.fill(
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: [
-                                      Colors.transparent,
-                                      Colors.black.withOpacity(0.1),
-                                      Colors.black.withOpacity(0.8),
-                                    ],
-                                    stops: const [0.0, 0.5, 1.0],
-                                  ),
-                                ),
+                return GestureDetector(
+                  onTap: active
+                      ? () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => ShuttleDiscoveryScreen(
+                                areaFilter: dest['filter'] as String?,
+                                areaTitle: dest['title'] as String?,
                               ),
                             ),
-                            Positioned(
-                              left: 12.w,
-                              right: 12.w,
-                              bottom: 12.h,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    name,
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 12.sp,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  SizedBox(height: 4.h),
-                                  Container(
-                                    width: 16.w,
-                                    height: 2.h,
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFFF5A114),
-                                      borderRadius: BorderRadius.circular(1.r),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            if (!active)
-                              Positioned.fill(
-                                child: Center(
-                                  child: Container(
-                                    padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xCC061B40),
-                                      border: Border.all(color: const Color(0xFFF5A114), width: 1.w),
-                                      borderRadius: BorderRadius.circular(8.r),
-                                    ),
-                                    child: Text(
-                                      isArabic ? "قريبًا" : "SOON",
-                                      style: TextStyle(
-                                        color: const Color(0xFFF5A114),
-                                        fontSize: 9.sp,
-                                        fontWeight: FontWeight.bold,
+                          );
+                        }
+                      : null,
+                  child: Container(
+                    width: 70.w,
+                    margin: EdgeInsetsDirectional.only(
+                      end: index == destinations.length - 1 ? 0 : 8.w,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(14.r),
+                      border: Border.all(color: const Color(0xFFE6EBF2)),
+                    ),
+                    child: Column(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.vertical(top: Radius.circular(14.r)),
+                          child: Stack(
+                            children: [
+                              imageWidget,
+                              if (!active)
+                                Positioned.fill(
+                                  child: Center(
+                                    child: Container(
+                                      padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 2.h),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xCC061B40),
+                                        borderRadius: BorderRadius.circular(6.r),
+                                      ),
+                                      child: Text(
+                                        isArabic ? "قريبًا" : "Soon",
+                                        style: TextStyle(
+                                          color: _gold,
+                                          fontSize: 11.sp,
+                                          fontWeight: FontWeight.bold,
+                                        ),
                                       ),
                                     ),
                                   ),
                                 ),
-                              ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
+                        Padding(
+                          padding: EdgeInsets.symmetric(vertical: 9.h, horizontal: 4.w),
+                          child: Text(
+                            name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: _txtPrimary,
+                              fontSize: 12.5.sp,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  );
-                },
-              ),
-            ),
-            SizedBox(height: 12.h),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: List.generate(
-                destinations.length,
-                (index) => AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  margin: EdgeInsets.symmetric(horizontal: 4.w),
-                  width: _currentPage == index ? 14.w : 6.w,
-                  height: 6.h,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(3.r),
-                    color: _currentPage == index
-                        ? const Color(0xFFF5A114)
-                        : Colors.white.withOpacity(0.2),
                   ),
-                ),
-              ),
+                );
+              },
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

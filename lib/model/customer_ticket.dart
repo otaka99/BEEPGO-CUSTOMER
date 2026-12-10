@@ -39,6 +39,8 @@ class TicketCategoryInfo {
         return Icons.payment_outlined;
       case 'refund_followup':
         return Icons.currency_exchange_outlined;
+      case 'subscription_issue':
+        return Icons.card_membership_outlined;
       case 'trip_service_issue':
         return Icons.directions_bus_outlined;
       case 'driver_complaint':

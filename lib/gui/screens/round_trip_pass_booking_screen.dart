@@ -113,22 +113,22 @@ class _RoundTripPassBookingScreenState
           children: [
             DropdownButtonFormField<_Direction>(
               initialValue: _direction,
-              decoration: const InputDecoration(labelText: 'اتجاه الرحلة'),
+              decoration: InputDecoration(labelText: Directionality.of(context) == TextDirection.rtl ? 'اتجاه الرحلة' : 'Direction'),
               items: [
                 if (canGo)
-                  const DropdownMenuItem(
+                  DropdownMenuItem(
                     value: _Direction.outbound,
-                    child: Text('ذهاب فقط'),
+                    child: Text(Directionality.of(context) == TextDirection.rtl ? 'ذهاب فقط' : 'Outbound only'),
                   ),
                 if (canReturn)
-                  const DropdownMenuItem(
+                  DropdownMenuItem(
                     value: _Direction.returning,
-                    child: Text('عودة فقط'),
+                    child: Text(Directionality.of(context) == TextDirection.rtl ? 'عودة فقط' : 'Return only'),
                   ),
                 if (canGo && canReturn)
-                  const DropdownMenuItem(
+                  DropdownMenuItem(
                     value: _Direction.both,
-                    child: Text('ذهاب وعودة'),
+                    child: Text(Directionality.of(context) == TextDirection.rtl ? 'ذهاب وعودة' : 'Round trip'),
                   ),
               ],
               onChanged: locked ? null : (value) => _changeDirection(value!),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:beepgo_customer/gui/widgets/in_app_banner.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:intl/intl.dart';
@@ -9,7 +10,6 @@ import 'package:beepgo_customer/utils/app_theme.dart';
 import 'package:beepgo_customer/utils/tools.dart';
 import 'package:beepgo_customer/gui/screens/subscription_selection.dart';
 import 'package:beepgo_customer/gui/screens/regular_subscription_pass_screen.dart';
-import 'package:fluttertoast/fluttertoast.dart';
 
 class SubscriptionRideCard extends StatelessWidget {
   final SubscriptionPass pass;
@@ -56,17 +56,19 @@ class SubscriptionRideCard extends StatelessWidget {
     );
   }
 
-  Widget _buildSeatsBox({required bool isArabic, int? remainingRides}) {
+  /// [confirmed]: the "booked, not taken yet" counter (navy) instead of rides left (green).
+  Widget _buildSeatsBox({required bool isArabic, int? remainingRides, bool confirmed = false}) {
     final String valText = remainingRides != null ? "$remainingRides" : "—";
-    final String labelText = isArabic ? "متبقي" : "Left";
+    final String labelText = confirmed ? (isArabic ? "مؤكدة" : "Booked") : (isArabic ? "متبقي" : "Left");
+    final Color fg = confirmed ? AppTheme.primary : const Color(0xFF16A36D);
 
     return Container(
       width: 50.w,
       height: 52.h,
       decoration: BoxDecoration(
-        color: const Color(0xFFF0FDF4),
+        color: confirmed ? const Color(0xFFEEF2FA) : const Color(0xFFF0FDF4),
         borderRadius: BorderRadius.circular(12.r),
-        border: Border.all(color: const Color(0xFF86EFAC), width: 1.2),
+        border: Border.all(color: confirmed ? AppTheme.primary.withOpacity(0.25) : const Color(0xFF86EFAC), width: 1.2),
       ),
       child: FittedBox(
         fit: BoxFit.scaleDown,
@@ -79,7 +81,7 @@ class SubscriptionRideCard extends StatelessWidget {
               Text(
                 valText,
                 style: TextStyle(
-                  color: const Color(0xFF16A36D),
+                  color: fg,
                   fontSize: 18.sp,
                   fontWeight: FontWeight.w900,
                   height: 1.1,
@@ -89,7 +91,7 @@ class SubscriptionRideCard extends StatelessWidget {
               Text(
                 labelText,
                 style: TextStyle(
-                  color: const Color(0xFF16A36D),
+                  color: fg,
                   fontSize: 9.5.sp,
                   fontWeight: FontWeight.w700,
                 ),
@@ -280,7 +282,8 @@ class SubscriptionRideCard extends StatelessWidget {
     final String subscriptionType = pass.subscriptionTypeLabel(isArabic);
     final totalRides = pass.ridesLimit;
     final usedRides = pass.ridesUsed;
-    final remRides = pass.remainingRides ?? (totalRides != null && usedRides != null
+    // left = total − completed (booked rides still count); confirmed shown alongside
+    final remRides = pass.ridesLeftToTake ?? (totalRides != null && usedRides != null
         ? (totalRides - usedRides).clamp(0, totalRides).toInt()
         : null);
 
@@ -331,18 +334,14 @@ class SubscriptionRideCard extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     _buildTopBadge(isArabic: isArabic, status: effectiveStatus),
-                    if (pass.isRoundTrip)
-                      const RoundTripBadge(compact: true),
+                    RoundTripBadge(compact: true, oneWay: !pass.isRoundTrip),
                   ],
                 ),
               ),
               GestureDetector(
                 onTap: () {
                   Clipboard.setData(ClipboardData(text: passRef));
-                  Fluttertoast.showToast(
-                    msg: isArabic ? "تم نسخ رقم الاشتراك" : "Pass reference copied",
-                    toastLength: Toast.LENGTH_SHORT,
-                  );
+                  InAppBanner.show(title: isArabic ? "تم نسخ رقم الاشتراك" : "Pass reference copied", type: InAppBannerType.success);
                 },
                 behavior: HitTestBehavior.opaque,
                 child: Column(
@@ -432,6 +431,10 @@ class SubscriptionRideCard extends StatelessWidget {
                 )
               else
                 _buildSeatsBox(isArabic: isArabic, remainingRides: remRides),
+              if (!pass.isRoundTrip) ...[
+                SizedBox(width: 6.w),
+                _buildSeatsBox(isArabic: isArabic, remainingRides: pass.confirmedRides, confirmed: true),
+              ],
               SizedBox(width: 10.w),
               Expanded(
                 child: Row(

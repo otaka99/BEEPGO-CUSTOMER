@@ -4,7 +4,6 @@ import 'package:beepgo_customer/connection/all_apis.dart';
 import 'package:beepgo_customer/connection/response/trip_search_v2_response.dart';
 import 'package:beepgo_customer/connection/round_trip_api.dart';
 import 'package:beepgo_customer/gui/screens/regular_subscription_pass_screen.dart';
-import 'package:beepgo_customer/gui/screens/regular_subscription_routes_screen.dart';
 import 'package:beepgo_customer/gui/screens/shuttle_date_time_selection_screen.dart';
 import 'package:beepgo_customer/gui/screens/shuttle_stop_selection_screen.dart';
 import 'package:beepgo_customer/gui/screens/subscription_start_occurrence_screen.dart';
@@ -71,6 +70,12 @@ Widget _rtlTestApp(Widget home, {ThisApplicationViewModel? vm}) {
 class _FakeApis extends Fake implements AllApis {}
 
 class _FakeAuth extends Fake implements Auth {}
+
+// The departure picker only offers the next 7 days, so fixtures use tomorrow
+final String _soon = () {
+  final d = DateTime.now().add(const Duration(days: 1));
+  return '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+}();
 
 void main() {
   setUpAll(() {
@@ -140,7 +145,7 @@ void main() {
                     'trip_id': 51,
                     'route_id': 8,
                     'round_trip_group_id': 77,
-                    'planned_date': '2099-09-05',
+                    'planned_date': _soon,
                     'departure_time': '17:30:00',
                     'arrival_time': '18:10:00',
                     'duration_minutes': 40,
@@ -154,7 +159,7 @@ void main() {
                     'trip_id': 51,
                     'route_id': 8,
                     'round_trip_group_id': 77,
-                    'planned_date': '2099-09-05',
+                    'planned_date': _soon,
                     'departure_time': '13:30:00',
                     'arrival_time': '14:10:00',
                     'duration_minutes': 40,
@@ -184,7 +189,7 @@ void main() {
               'planned_trip_id': 101,
               'trip_id': 50,
               'route_id': 7,
-              'planned_date': '2099-09-05',
+              'planned_date': _soon,
               'start_time': '08:30:00',
               'last_stop_time': '09:10:00',
               'available_seats': 6,
@@ -196,7 +201,7 @@ void main() {
               'planned_trip_id': 102,
               'trip_id': 50,
               'route_id': 7,
-              'planned_date': '2099-09-05',
+              'planned_date': _soon,
               'start_time': '14:00:00',
               'last_stop_time': '14:40:00',
               'available_seats': 2,
@@ -240,8 +245,8 @@ void main() {
         );
 
         // Select Outbound 08:30 -> triggers discover-return-departures
-        await tester.ensureVisible(find.text('08:30'));
-        await tester.tap(find.text('08:30'));
+        await tester.ensureVisible(find.text('8:30 ص'));
+        await tester.tap(find.text('8:30 ص'));
         await tester.pumpAndSettle();
 
         expect(
@@ -256,8 +261,8 @@ void main() {
         );
 
         // Both return options (13:30 midday & 17:30 evening) are visible
-        expect(find.text('13:30'), findsOneWidget);
-        expect(find.text('17:30'), findsOneWidget);
+        expect(find.text('1:30 م'), findsOneWidget);
+        expect(find.text('5:30 م'), findsOneWidget);
 
         // Filter Return section to Evening (`المساء`) WITHOUT affecting Outbound (`08:30` morning)
         final eveningChips = find.text('المساء');
@@ -266,13 +271,13 @@ void main() {
         await tester.tap(eveningChips.last);
         await tester.pumpAndSettle();
 
-        expect(find.text('08:30'), findsOneWidget); // Outbound unaffected!
-        expect(find.text('13:30'), findsNothing); // Filtered out of Return!
-        expect(find.text('17:30'), findsOneWidget);
+        expect(find.text('8:30 ص'), findsOneWidget); // Outbound unaffected!
+        expect(find.text('1:30 م'), findsNothing); // Filtered out of Return!
+        expect(find.text('5:30 م'), findsOneWidget);
 
         // Select Return 17:30 -> summary updates to `رحلتان محددتان` with zero prices
-        await tester.ensureVisible(find.text('17:30'));
-        await tester.tap(find.text('17:30'));
+        await tester.ensureVisible(find.text('5:30 م'));
+        await tester.tap(find.text('5:30 م'));
         await tester.pumpAndSettle();
         expect(find.text('رحلتان محددتان'), findsOneWidget);
         expect(find.textContaining('ج.م'), findsNothing);
@@ -380,12 +385,12 @@ void main() {
 
         await tester.tap(find.text('ذهاب وعودة'));
         await tester.pumpAndSettle();
-        await tester.ensureVisible(find.text('07:00'));
-        await tester.tap(find.text('07:00'));
+        await tester.ensureVisible(find.text('7:00 ص'));
+        await tester.tap(find.text('7:00 ص'));
         await tester.pumpAndSettle();
-        expect(find.text('17:00'), findsOneWidget);
-        await tester.ensureVisible(find.text('17:00'));
-        await tester.tap(find.text('17:00'));
+        expect(find.text('5:00 م'), findsOneWidget);
+        await tester.ensureVisible(find.text('5:00 م'));
+        await tester.tap(find.text('5:00 م'));
         await tester.pumpAndSettle();
         expect(find.text('رحلتان محددتان'), findsOneWidget);
       },
@@ -440,7 +445,7 @@ void main() {
 
         await tester.tap(find.text('حاول مرة أخرى'));
         await tester.pumpAndSettle();
-        expect(find.text('18:00'), findsOneWidget);
+        expect(find.text('6:00 م'), findsOneWidget);
         expect(attempts, 2);
       },
     );
@@ -476,8 +481,9 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.byType(RoundTripBadge), findsOneWidget);
+        expect(_roundTripBadges(), findsOneWidget);
         expect(find.text('ذهاب وعودة'), findsOneWidget);
+        expect(find.text('ذهاب فقط'), findsOneWidget);
       },
     );
 
@@ -530,7 +536,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.byType(RoundTripBadge), findsNothing);
+        expect(_roundTripBadges(), findsNothing);
 
         await tester.pumpWidget(
           _rtlTestApp(
@@ -543,7 +549,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.byType(RoundTripBadge), findsOneWidget);
+        expect(_roundTripBadges(), findsOneWidget);
         expect(find.text('ذهاب وعودة'), findsOneWidget);
       },
     );
@@ -605,8 +611,8 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.byType(RoundTripBadge), findsOneWidget);
-        expect(find.text('ذهاب وعودة • الذهاب'), findsOneWidget);
+        expect(_roundTripBadges(), findsOneWidget);
+        expect(find.text('الذهاب'), findsOneWidget);
       },
     );
 
@@ -696,13 +702,13 @@ void main() {
         await tester.pumpAndSettle();
 
         // Select outbound pickup via bottom sheet ListTile
-        await tester.tap(find.text('انقر لاختيار محطة الركوب'));
+        await tester.tap(find.text('اختر محطة').first);
         await tester.pumpAndSettle();
         await tester.tap(find.widgetWithText(ListTile, 'حلوان المحطة'));
         await tester.pumpAndSettle();
 
         // Select compatible outbound dropoff via bottom sheet ListTile
-        await tester.tap(find.text('انقر لاختيار محطة النزول'));
+        await tester.tap(find.text('اختر محطة').first);
         await tester.pumpAndSettle();
         await tester.tap(find.widgetWithText(ListTile, 'المعادي الميدان'));
         await tester.pumpAndSettle();
@@ -734,7 +740,7 @@ void main() {
           findsOneWidget,
         );
         final continueBtn = tester.widget<ElevatedButton>(
-          find.widgetWithText(ElevatedButton, 'متابعة الحجز'),
+          find.widgetWithText(ElevatedButton, 'التالي'),
         );
         expect(continueBtn.onPressed, isNull);
       },
@@ -1049,7 +1055,7 @@ void main() {
           'discount_percent': 15,
         });
 
-        // 1. Listing cards: SubscriptionRouteCard + One-Way & Round-Trip SubscriptionRideCard + Payment Summary
+        // 1. Listing cards: One-Way & Round-Trip SubscriptionRideCard + Payment Summary
         await tester.pumpWidget(
           _rtlTestApp(
             MediaQuery(
@@ -1062,14 +1068,6 @@ void main() {
                   padding: const EdgeInsets.all(12),
                   child: Column(
                     children: [
-                      SubscriptionRouteCard(
-                        route: rtRoute,
-                        index: 0,
-                        isHighlighted: false,
-                        onTap: () {},
-                        selectionState: selState,
-                      ),
-                      const SizedBox(height: 12),
                       SubscriptionPaymentSummaryCard(subscriptionState: selState),
                       const SizedBox(height: 12),
                       SubscriptionRideCard(pass: oneWayPass),
@@ -1085,7 +1083,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('خط المعادي السريع'), findsNWidgets(3));
+        expect(find.text('خط المعادي السريع'), findsNWidgets(2));
         expect(find.text('خط التجمع الرئيسي'), findsOneWidget);
         expect(find.text('مسار العودة: خط العودة المعادي'), findsOneWidget);
         expect(find.text('محطة أول عباس → محطة الجامعة الأمريكية'), findsNothing);
@@ -1093,7 +1091,7 @@ void main() {
         // Pickup & dropoff details, Round Trip badges, pricing, and balances preserved
         expect(find.text('محطة أول عباس'), findsOneWidget);
         expect(find.text('محطة الجامعة الأمريكية'), findsOneWidget);
-        expect(find.byType(RoundTripBadge), findsNWidgets(3));
+        expect(_roundTripBadges(), findsNWidgets(2));
 
         // 2. Pass details screen (Round Trip): Hero card & Route section show Route Making name
         await tester.pumpWidget(
@@ -1114,7 +1112,7 @@ void main() {
         expect(find.text('مسار العودة: خط العودة المعادي'), findsOneWidget);
         expect(find.text('محطة حلوان ← محطة المعادي'), findsNothing);
         expect(find.text('محطة المعادي ← محطة حلوان'), findsOneWidget);
-        expect(find.byType(RoundTripBadge), findsOneWidget);
+        expect(_roundTripBadges(), findsOneWidget);
         expect(find.text('4/5'), findsOneWidget);
         expect(find.text('5/5'), findsOneWidget);
         expect(find.text('15%'), findsOneWidget);
@@ -1122,3 +1120,7 @@ void main() {
     );
   });
 }
+
+/// Round-trip badges only (one-way items carry the same widget in its one-way variant).
+Finder _roundTripBadges() =>
+    find.byWidgetPredicate((w) => w is RoundTripBadge && !w.oneWay);

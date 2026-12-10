@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:beepgo_customer/utils/app_theme.dart';
-import 'package:beepgo_customer/utils/tools.dart';
 import 'package:beepgo_customer/gui/languages/language_constants.dart';
 import 'package:beepgo_customer/gui/widgets/round_trip_badge.dart';
+import 'package:beepgo_customer/gui/widgets/beepgo_departure_screen_widgets.dart';
 import 'subscription_selection.dart';
 import 'regular_subscription_confirm_screen.dart';
 import 'package:provider/provider.dart';
@@ -24,7 +24,6 @@ class RegularSubscriptionDetailsScreen extends StatefulWidget {
 }
 
 class _RegularSubscriptionDetailsScreenState extends State<RegularSubscriptionDetailsScreen> {
-  late String _selectedTime;
   late SubscriptionPlan _selectedPlan;
 
   final Map<String, SubscriptionQuote> _quotesByPlanId = {};
@@ -61,7 +60,6 @@ class _RegularSubscriptionDetailsScreenState extends State<RegularSubscriptionDe
   @override
   void initState() {
     super.initState();
-    _selectedTime = widget.state.selectedTime;
     final initialPlans = widget.state.selectedRoute.plans
         .where((p) => p.isSupportedPeriod)
         .toList();
@@ -89,10 +87,6 @@ class _RegularSubscriptionDetailsScreenState extends State<RegularSubscriptionDe
       }
       _calculateAllQuotes();
     });
-  }
-
-  void _calculateQuote() {
-    _calculateAllQuotes();
   }
 
   void _calculateAllQuotes() {
@@ -216,32 +210,23 @@ class _RegularSubscriptionDetailsScreenState extends State<RegularSubscriptionDe
   Widget build(BuildContext context) {
     final route = widget.state.selectedRoute;
     final isAr = Directionality.of(context) == TextDirection.rtl;
-    final remainingSeats = widget.state.selectedOccurrence?.availableSeats ??
-        route.remainingSeatsPerSchedule[_selectedTime] ??
-        (route.totalSeats > 0 ? route.totalSeats : 12);
 
     return Scaffold(
       backgroundColor: AppTheme.backgroundColor,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          icon: Icon(
-            isAr ? Icons.arrow_forward : Icons.arrow_back,
-            color: AppTheme.primary,
+      body: Column(
+        children: [
+          BeepGoDepartureHeader(
+            title: isAr ? "اختر باقة الاشتراك" : "Choose Your Plan",
+            subtitle: isAr ? "اختر مدة الاشتراك المناسبة لك" : "Pick the subscription period that suits you",
+            currentStep: 4,
+            totalSteps: 4,
+            roundTrip: false,
+            roundTripSupported: false,
+            onModeChanged: (_) {},
+            showModeSelector: false,
           ),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: Text(
-          translation(context)?.customizeSubscription ?? (isAr ? "تفاصيل الاشتراك" : "Customize Subscription"),
-          style: TextStyle(
-            color: AppTheme.primary,
-            fontSize: 20.sp,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-      ),
-      body: SingleChildScrollView(
+          Expanded(
+            child: SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -306,227 +291,14 @@ class _RegularSubscriptionDetailsScreenState extends State<RegularSubscriptionDe
                             ),
                           ),
                         ],
-                        if (route.supportsRoundTrip) ...[
-                          SizedBox(height: 6.h),
-                          const RoundTripBadge(compact: true),
-                        ],
+                        SizedBox(height: 6.h),
+                        RoundTripBadge(compact: true, oneWay: !route.supportsRoundTrip),
                       ],
                     ),
                   ),
                 ],
               ),
             ),
-
-            // ── Stops Timeline Section ────────────────────────────────────────
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
-              child: Row(
-                children: [
-                  Icon(Icons.timeline_rounded, color: AppTheme.primary, size: 20.sp),
-                  SizedBox(width: 8.w),
-                  Text(
-                    translation(context)?.stopsTimeline ?? (isAr ? "محطات المسار" : "Stops Timeline"),
-                    style: TextStyle(
-                      color: AppTheme.darkGrey,
-                      fontSize: 16.sp,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            Container(
-              margin: EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
-              padding: EdgeInsets.all(16.r),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16.r),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.015),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
-                  )
-                ],
-              ),
-              child: ListView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: route.stops.length,
-                itemBuilder: (context, index) {
-                  final stop = route.stops[index];
-                  final isFirst = index == 0;
-                  final isLast = index == route.stops.length - 1;
-                  final isStart = widget.state.startStopId != null ? stop.id == widget.state.startStopId : isFirst;
-                  final isEnd = widget.state.endStopId != null ? stop.id == widget.state.endStopId : isLast;
-
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Column(
-                        children: [
-                          Container(
-                            width: 14.w,
-                            height: 14.h,
-                            decoration: BoxDecoration(
-                              color: isStart
-                                  ? AppTheme.primary
-                                  : (isEnd ? AppTheme.gold : Colors.white),
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: isEnd ? AppTheme.gold : AppTheme.primary,
-                                width: 2.w,
-                              ),
-                            ),
-                          ),
-                          if (!isLast)
-                            Container(
-                              width: 2.w,
-                              height: 35.h,
-                              color: AppTheme.lightGrey,
-                            ),
-                        ],
-                      ),
-                      SizedBox(width: 16.w),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    stop.name,
-                                    style: TextStyle(
-                                      color: AppTheme.darkGrey,
-                                      fontSize: 13.sp,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                                if (stop.timeOffset.isNotEmpty)
-                                  Container(
-                                    padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 2.h),
-                                    decoration: BoxDecoration(
-                                      color: AppTheme.primary.withOpacity(0.06),
-                                      borderRadius: BorderRadius.circular(8.r),
-                                    ),
-                                    child: Text(
-                                      Tools.formatEstimatedTime(getLocalizedValue(context, stop.timeOffset)),
-                                      style: TextStyle(
-                                        color: AppTheme.primary,
-                                        fontSize: 10.sp,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                            if (stop.description.isNotEmpty) ...[
-                              SizedBox(height: 2.h),
-                              Text(
-                                getLocalizedValue(context, stop.description),
-                                style: TextStyle(
-                                  color: AppTheme.normalGrey,
-                                  fontSize: 11.sp,
-                                ),
-                              ),
-                            ],
-                            SizedBox(height: 12.h),
-                          ],
-                        ),
-                      ),
-                    ],
-                  );
-                },
-              ),
-            ),
-
-            // ── Schedule Selector Section ─────────────────────────────────────
-            if (route.schedules.isNotEmpty) ...[
-              Padding(
-                padding: EdgeInsets.fromLTRB(16.w, 16.h, 16.w, 8.h),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      translation(context)?.chooseDepartureTime ?? (isAr ? "موعد التحرك" : "Choose Departure Time"),
-                      style: TextStyle(
-                        color: AppTheme.darkGrey,
-                        fontSize: 16.sp,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Container(
-                      padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
-                      decoration: BoxDecoration(
-                        color: remainingSeats <= 3 ? AppTheme.error.withOpacity(0.12) : AppTheme.success.withOpacity(0.12),
-                        borderRadius: BorderRadius.circular(20.r),
-                      ),
-                      child: Text(
-                        isAr ? "● متبقي $remainingSeats مقاعد" : "● $remainingSeats seats remaining",
-                        style: TextStyle(
-                          color: remainingSeats <= 3 ? AppTheme.error : AppTheme.success,
-                          fontSize: 11.sp,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: 16.w),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: route.schedules.map((time) {
-                    final isTimeSelected = _selectedTime == time;
-                    return Expanded(
-                      child: GestureDetector(
-                        onTap: () {
-                          setState(() {
-                            _selectedTime = time;
-                            widget.state.selectedTime = time;
-                          });
-                          _calculateQuote();
-                        },
-                        child: Container(
-                          margin: EdgeInsets.symmetric(horizontal: 4.w),
-                          padding: EdgeInsets.symmetric(vertical: 14.h),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(12.r),
-                            border: isTimeSelected
-                                ? Border.all(color: AppTheme.gold, width: 2.w)
-                                : Border.all(color: AppTheme.lightGrey, width: 1.w),
-                          ),
-                          child: Column(
-                            children: [
-                              Icon(
-                                Icons.access_time_rounded,
-                                color: isTimeSelected ? AppTheme.gold : AppTheme.normalGrey,
-                                size: 18.sp,
-                              ),
-                              SizedBox(height: 6.h),
-                              Text(
-                                time,
-                                style: TextStyle(
-                                  color: isTimeSelected ? AppTheme.gold : AppTheme.darkGrey,
-                                  fontSize: 13.sp,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-              ),
-            ],
 
             // ── Plans Selector Section ────────────────────────────────────────
             Padding(
@@ -737,8 +509,8 @@ class _RegularSubscriptionDetailsScreenState extends State<RegularSubscriptionDe
                                           spacing: 6.w,
                                           runSpacing: 4.h,
                                           children: [
-                                            if (route.supportsRoundTrip)
                                               RoundTripBadge(
+                                                oneWay: !route.supportsRoundTrip,
                                                 compact: true,
                                                 inverted: isPlanSelected,
                                               ),
@@ -856,8 +628,8 @@ class _RegularSubscriptionDetailsScreenState extends State<RegularSubscriptionDe
                               SizedBox(height: 8.h),
                               Text(
                                 isAr
-                                    ? "تعذر احتساب السعر لهذا المقطع: $cardError"
-                                    : "Could not calculate price: $cardError",
+                                    ? "تعذر احتساب السعر لهذه الباقة حالياً، يرجى المحاولة لاحقاً"
+                                    : "Price is unavailable for this plan right now, please try again later",
                                 style: TextStyle(
                                   color: isPlanSelected ? Colors.amberAccent : AppTheme.error,
                                   fontSize: 11.sp,
@@ -952,6 +724,9 @@ class _RegularSubscriptionDetailsScreenState extends State<RegularSubscriptionDe
             SizedBox(height: 30.h),
           ],
         ),
+      ),
+          ),
+        ],
       ),
     );
   }

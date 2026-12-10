@@ -1,10 +1,8 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:beepgo_customer/gui/widgets/beepgo_app_header.dart';
 import 'package:beepgo_customer/services/service_locator.dart';
 import 'package:beepgo_customer/view_models/this_application_view_model.dart';
 import 'package:flutter_html/flutter_html.dart';
-import 'package:provider/provider.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:beepgo_customer/utils/app_theme.dart';
 
@@ -225,7 +223,7 @@ class TermsConditionsScreenState extends State<TermsConditionsScreen> {
                   isRtl ? "تواصل مع الدعم" : "Contact Support",
                   style: TextStyle(
                     fontSize: 13.sp,
-                    color: AppTheme.gold,
+                    color: AppTheme.primary,
                     fontWeight: FontWeight.bold,
                     decoration: TextDecoration.underline,
                   ),

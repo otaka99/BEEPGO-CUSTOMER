@@ -1,5 +1,6 @@
 
 import 'package:flutter/material.dart';
+import 'package:beepgo_customer/gui/widgets/beepgo_auth_header.dart';
 import 'package:beepgo_customer/gui/screens/forget_password_screen.dart';
 import 'package:beepgo_customer/services/service_locator.dart';
 import 'package:beepgo_customer/utils/keyboard.dart';
@@ -66,42 +67,19 @@ class SignInWithEmailPasswordFormState extends State<SignInWithEmailPasswordForm
         key: _formKey,
         child: SingleChildScrollView(
           physics: const BouncingScrollPhysics(),
-          child: Padding(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              BeepGoAuthHeader(
+                title: translation(context)?.welcomeBack ?? 'Welcome Back',
+                subtitle: translation(context)?.pleaseSignInToContinue ?? "Please sign in to your account to continue.",
+              ),
+              Padding(
             padding: EdgeInsets.symmetric(horizontal: 24.w, vertical: 16.h),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SizedBox(height: 30.h),
-                // Header Logo
-                Center(
-                  child: Image.asset(
-                    'assets/images/beepgo_logo.png',
-                    height: 55.h,
-                    fit: BoxFit.contain,
-                  ),
-                ),
-                SizedBox(height: 24.h),
-                Text(
-                  translation(context)?.welcomeBack ?? 'Welcome Back',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: AppTheme.primary,
-                    fontSize: 26.sp,
-                    
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
                 SizedBox(height: 8.h),
-                Text(
-                  translation(context)?.pleaseSignInToContinue ?? "Please sign in to your account to continue.",
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: AppTheme.normalGrey,
-                    fontSize: 13.sp,
-                    fontWeight: FontWeight.w400,
-                  ),
-                ),
-                SizedBox(height: 32.h),
 
                 // Email field
                 _buildInputField(
@@ -221,7 +199,9 @@ class SignInWithEmailPasswordFormState extends State<SignInWithEmailPasswordForm
                       child: Text(
                         translation(context)?.forgetPassword ?? 'Forgot Password?',
                         style: TextStyle(
-                          color: AppTheme.colorSecondary,
+                          color: AppTheme.primary,
+                          decoration: TextDecoration.underline,
+                          decorationColor: AppTheme.gold,
                           fontSize: 12.sp,
                           fontWeight: FontWeight.w700,
                         ),
@@ -287,7 +267,8 @@ class SignInWithEmailPasswordFormState extends State<SignInWithEmailPasswordForm
                       }
                     },
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.primary,
+                      backgroundColor: AppTheme.gold,
+          foregroundColor: AppTheme.primary,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12.r),
                       ),
@@ -298,14 +279,14 @@ class SignInWithEmailPasswordFormState extends State<SignInWithEmailPasswordForm
                             height: 24.h,
                             width: 24.h,
                             child: const CircularProgressIndicator(
-                              color: Colors.white,
+                              color: AppTheme.primary,
                               strokeWidth: 2.5,
                             ),
                           )
                         : Text(
                             translation(context)?.login ?? 'Sign In',
                             style: TextStyle(
-                              color: Colors.white,
+                              color: AppTheme.primary,
                               fontSize: 16.sp,
                               
                               fontWeight: FontWeight.w700,
@@ -339,7 +320,9 @@ class SignInWithEmailPasswordFormState extends State<SignInWithEmailPasswordForm
                       child: Text(
                         translation(context)?.signUp ?? "Sign Up",
                         style: TextStyle(
-                          color: AppTheme.colorSecondary,
+                          color: AppTheme.primary,
+                          decoration: TextDecoration.underline,
+                          decorationColor: AppTheme.gold,
                           fontSize: 13.sp,
                           
                           fontWeight: FontWeight.w700,
@@ -351,6 +334,8 @@ class SignInWithEmailPasswordFormState extends State<SignInWithEmailPasswordForm
                 SizedBox(height: 20.h),
               ],
             ),
+          ),
+            ],
           ),
         ),
       ),
@@ -433,20 +418,15 @@ class SignInWithEmailPasswordFormState extends State<SignInWithEmailPasswordForm
 
     Future<String?>? result;
 
-    int idx = 0;
 
     switch (provider) {
       case "Google":
-        idx = 0;
         break;
       case "Facebook":
-        idx = 1;
         break;
       case "Twitter":
-        idx = 2;
         break;
       case "Apple":
-        idx = 3;
         break;
     }
 

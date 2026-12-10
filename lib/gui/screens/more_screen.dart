@@ -1,4 +1,6 @@
 
+import 'package:beepgo_customer/gui/widgets/in_app_banner.dart';
+import 'package:beepgo_customer/utils/push_preference.dart';
 import 'dart:io';
 import 'package:beepgo_customer/gui/screens/sign_in_screen.dart';
 import 'package:beepgo_customer/gui/screens/wallet_screen.dart';
@@ -9,7 +11,6 @@ import 'package:beepgo_customer/services/service_locator.dart';
 import 'package:beepgo_customer/utils/app_theme.dart';
 import 'package:beepgo_customer/view_models/this_application_view_model.dart';
 import 'package:provider/provider.dart';
-import 'package:share_extend/share_extend.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -49,6 +50,9 @@ class ProfileScreen extends State<MoreScreen> {
   @override
   void initState() {
     super.initState();
+    PushPreference.isEnabled().then((v) {
+      if (mounted) setState(() => _notificationsEnabled = v);
+    });
   }
 
   @override
@@ -248,16 +252,17 @@ class ProfileScreen extends State<MoreScreen> {
                             color: AppTheme.primary,
                           ),
                         ),
-                        SizedBox(height: 4.h),
-                        Text(
-                          thisApplicationViewModel.isLoggedIn == true
-                              ? (isRtl ? "عضو مميز" : "Premium Member")
-                              : (isRtl ? "سجل الدخول للوصول لجميع الميزات" : "Log in to access all features"),
-                          style: TextStyle(
-                            fontSize: 13.sp,
-                            color: AppTheme.normalGrey,
+                        // signed in: the name alone (no membership tier); guests get the sign-in hint
+                        if (thisApplicationViewModel.isLoggedIn != true) ...[
+                          SizedBox(height: 4.h),
+                          Text(
+                            isRtl ? "سجل الدخول للوصول لجميع الميزات" : "Log in to access all features",
+                            style: TextStyle(
+                              fontSize: 13.sp,
+                              color: AppTheme.normalGrey,
+                            ),
                           ),
-                        ),
+                        ],
                       ],
                     ),
                   ),
@@ -267,7 +272,7 @@ class ProfileScreen extends State<MoreScreen> {
                         goToScreen(context, thisAppModel, const MyProfileScreen());
                       },
                       style: TextButton.styleFrom(
-                        backgroundColor: AppTheme.primary,
+                        backgroundColor: AppTheme.gold,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(15.r),
                         ),
@@ -276,7 +281,7 @@ class ProfileScreen extends State<MoreScreen> {
                       child: Text(
                         isRtl ? "تعديل" : (translation(context)?.myProfile ?? "Edit"),
                         style: TextStyle(
-                          color: Colors.white,
+                          color: AppTheme.primary,
                           fontSize: 12.sp,
                           fontWeight: FontWeight.bold,
                         ),
@@ -378,12 +383,27 @@ class ProfileScreen extends State<MoreScreen> {
                   title: translation(context)?.notifications ?? "Notifications",
                   trailing: Switch(
                     value: _notificationsEnabled,
-                    activeColor: AppTheme.gold,
-                    activeTrackColor: AppTheme.primary.withOpacity(0.2),
-                    onChanged: (val) {
+                    // on = gold track (clearly different from the grey "off" state)
+                    activeColor: Colors.white,
+                    activeTrackColor: AppTheme.gold,
+                    inactiveThumbColor: Colors.white,
+                    inactiveTrackColor: const Color(0xFFCBD5E1),
+                    onChanged: (val) async {
                       setState(() {
                         _notificationsEnabled = val;
                       });
+                      final isRtl = Directionality.of(context) == TextDirection.rtl;
+                      final ok = await PushPreference.setEnabled(val, thisAppModel.apiToken);
+                      InAppBanner.show(
+                        title: ok
+                            ? (val
+                                ? (isRtl ? 'تم تفعيل الإشعارات' : 'Notifications turned on')
+                                : (isRtl ? 'تم إيقاف الإشعارات' : 'Notifications turned off'))
+                            : (isRtl
+                                ? 'تم حفظ اختيارك على هذا الجهاز، وتعذّر تحديثه على الخادم الآن.'
+                                : 'Saved on this device; the server could not be updated right now.'),
+                        type: ok ? InAppBannerType.success : InAppBannerType.info,
+                      );
                     },
                   ),
                   onTap: () {},
@@ -484,10 +504,10 @@ class ProfileScreen extends State<MoreScreen> {
                     style: ElevatedButton.styleFrom(
                       backgroundColor: thisApplicationViewModel.isLoggedIn == true
                           ? const Color(0xFFFEE2E2)
-                          : AppTheme.primary,
+                          : AppTheme.gold,
                       foregroundColor: thisApplicationViewModel.isLoggedIn == true
                           ? Colors.red
-                          : Colors.white,
+                          : AppTheme.primary,
                       elevation: 0,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16.r),
@@ -664,10 +684,6 @@ class ProfileScreen extends State<MoreScreen> {
     );
   }
 
-  void _shareContent() {
-    ShareExtend.share(Config.shareText, "text");
-  }
-
   void goToScreen(BuildContext context, ThisApplicationViewModel thisAppModel, Widget screen) {
     if(thisAppModel.isLoggedIn == true) {
       Navigator.push(
@@ -684,34 +700,21 @@ class ProfileScreen extends State<MoreScreen> {
   }
 
   void showAlertDeleteDialog(BuildContext context, ThisApplicationViewModel thisApplicationViewModel) {
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16.r),
-          ),
-          title: Text(translation(context)?.deleteAccount ?? "Delete Account"),
-          content: Text(translation(context)?.deleteAccountConfirmMessage ?? "Are you sure you want to delete your account? This action cannot be undone."),
-          actions: <Widget>[
-            TextButton(
-              child: Text(translation(context)?.cancel ?? "Cancel"),
-              onPressed: () {
-                Navigator.of(context).pop();
-              },
-            ),
-            TextButton(
-              child: Text(translation(context)?.delete ?? "Delete", style: const TextStyle(color: Colors.red)),
-              onPressed: () {
-                thisApplicationViewModel.requestDeleteAccountEndpoint();
-                Navigator.of(context).pop();
-              },
-            ),
-          ],
-        );
-      },
-    );
+    showBeepGoActionSheet(
+      context,
+      icon: Icons.delete_forever_rounded,
+      title: translation(context)?.deleteAccount ?? "Delete Account",
+      message: translation(context)?.deleteAccountConfirmMessage ?? "Are you sure you want to delete your account? This action cannot be undone.",
+      confirmText: translation(context)?.delete ?? "Delete",
+      cancelText: translation(context)?.cancel ?? "Cancel",
+      destructive: true,
+    ).then((confirmed) {
+      if (confirmed == true) {
+        thisApplicationViewModel.requestDeleteAccountEndpoint();
+      }
+    });
   }
+
 }
 
 

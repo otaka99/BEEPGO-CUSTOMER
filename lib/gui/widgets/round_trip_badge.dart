@@ -13,65 +13,102 @@ class RoundTripBadge extends StatelessWidget {
   final String? legLabel;
   final bool compact;
   final bool inverted;
+  /// One-way variant ("ذهاب فقط" / "One way"): white pill, navy outline, so every
+  /// route or trip carries one of the two labels.
+  final bool oneWay;
 
   const RoundTripBadge({
     super.key,
     this.legLabel,
     this.compact = false,
     this.inverted = false,
+    this.oneWay = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final isRtl = Directionality.of(context) == TextDirection.rtl ||
-        Localizations.maybeLocaleOf(context)?.languageCode == 'ar';
-    final baseLabel = isRtl ? 'ذهاب وعودة' : 'ذهاب وعودة';
-    final text = (legLabel != null && legLabel!.trim().isNotEmpty)
-        ? '$baseLabel • ${legLabel!.trim()}'
-        : baseLabel;
+    final leg = legLabel?.trim() ?? '';
+    // Arabic or English, following the app language
+    final bool ar = Localizations.maybeLocaleOf(context)?.languageCode == 'ar' ||
+        (Localizations.maybeLocaleOf(context) == null && Directionality.of(context) == TextDirection.rtl);
+    final String label = oneWay ? (ar ? 'ذهاب فقط' : 'One way') : (ar ? 'ذهاب وعودة' : 'Round trip');
+    // round trip: navy pill, gold two-way icon, white label; on navy surfaces it flips to gold.
+    // one way: white pill with navy outline and text (on navy surfaces: translucent white).
+    final Color pillBg = oneWay
+        ? (inverted ? Colors.white.withValues(alpha: 0.14) : Colors.white)
+        : (inverted ? AppTheme.gold : AppTheme.primary);
+    final Color labelFg = oneWay
+        ? (inverted ? Colors.white : AppTheme.primary)
+        : (inverted ? AppTheme.primary : Colors.white);
+    final Color iconFg = oneWay
+        ? AppTheme.gold
+        : (inverted ? AppTheme.primary : AppTheme.gold);
+    final double fs = compact ? 11.sp : 12.sp;
 
-    final bgColor = inverted
-        ? Colors.white.withValues(alpha: 0.16)
-        : const Color(0xFFEFF6FF);
-    final borderColor = inverted
-        ? Colors.white.withValues(alpha: 0.35)
-        : AppTheme.primary.withValues(alpha: 0.22);
-    final fgColor = inverted ? Colors.white : AppTheme.primary;
-    final iconColor = inverted ? const Color(0xFFFBBF24) : const Color(0xFFF58216);
-
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: compact ? 8.w : 10.w,
-        vertical: compact ? 3.5.h : 5.h,
-      ),
-      decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: BorderRadius.circular(20.r),
-        border: Border.all(color: borderColor, width: 1),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.swap_horiz_rounded,
-            size: compact ? 13.sp : 15.sp,
-            color: iconColor,
-          ),
-          SizedBox(width: 4.w),
-          Flexible(
-            child: Text(
-              text,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: compact ? 10.5.sp : 11.5.sp,
-                fontWeight: FontWeight.w800,
-                color: fgColor,
-                height: 1.15,
-              ),
+    return Semantics(
+      label: oneWay
+          ? (ar ? 'رحلة ذهاب فقط' : 'One-way trip')
+          : ar
+              ? (leg.isEmpty ? 'رحلة ذهاب وعودة' : 'رحلة ذهاب وعودة، $leg')
+              : (leg.isEmpty ? 'Round trip' : 'Round trip, $leg'),
+      // in tight cards the whole pill scales down rather than cutting the words
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: AlignmentDirectional.centerStart,
+        child: Container(
+        padding: EdgeInsetsDirectional.fromSTEB(
+          compact ? 8.w : 10.w,
+          compact ? 3.h : 4.h,
+          leg.isEmpty ? (compact ? 9.w : 11.w) : 3.w,
+          compact ? 3.h : 4.h,
+        ),
+        decoration: BoxDecoration(
+          color: pillBg,
+          borderRadius: BorderRadius.circular(20.r),
+          border: oneWay
+              ? Border.all(color: inverted ? Colors.white.withValues(alpha: 0.5) : AppTheme.primary.withValues(alpha: 0.35))
+              : null,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              oneWay
+                  ? (Directionality.of(context) == TextDirection.rtl ? Icons.arrow_back_rounded : Icons.arrow_forward_rounded)
+                  : Icons.sync_alt_rounded,
+              size: compact ? 13.sp : 15.sp,
+              color: iconFg,
             ),
-          ),
-        ],
+            SizedBox(width: 5.w),
+            Text(
+              label,
+              maxLines: 1,
+              style: TextStyle(fontSize: fs, fontWeight: FontWeight.w800, color: labelFg, height: 1.15),
+            ),
+            if (leg.isNotEmpty && !oneWay) ...[
+              SizedBox(width: 6.w),
+              Container(
+                  padding: EdgeInsets.symmetric(horizontal: 7.w, vertical: 1.5.h),
+                  decoration: BoxDecoration(
+                    color: inverted ? AppTheme.primary : AppTheme.gold,
+                    borderRadius: BorderRadius.circular(20.r),
+                  ),
+                  child: Text(
+                    leg,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: fs,
+                      fontWeight: FontWeight.w800,
+                      color: inverted ? Colors.white : AppTheme.primary,
+                      height: 1.15,
+                    ),
+                  ),
+              ),
+            ],
+          ],
+        ),
+      ),
       ),
     );
   }

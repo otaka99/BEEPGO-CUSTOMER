@@ -16,7 +16,6 @@ import 'package:beepgo_customer/model/constant.dart';
 import 'package:beepgo_customer/model/driver_rating_status.dart';
 import 'package:beepgo_customer/model/reservation.dart';
 import 'package:beepgo_customer/model/route_details.dart';
-import 'package:beepgo_customer/model/trip.dart';
 import 'package:beepgo_customer/model/user.dart';
 import 'package:http/http.dart';
 import 'package:http/http.dart' as http;
@@ -26,11 +25,7 @@ import '../model/seat.dart';
 import '../utils/config.dart';
 import 'response/payments_response.dart';
 import 'package:beepgo_customer/model/subscription_pass.dart';
-import 'package:beepgo_customer/model/private_car_type.dart';
-import 'package:beepgo_customer/model/private_car.dart';
-import 'package:beepgo_customer/model/private_car_request.dart';
 import 'package:beepgo_customer/model/refund_request.dart';
-
 
 class AllApis {
     static bool quoteCalled = false;
@@ -262,6 +257,9 @@ class AllApis {
             var body = jsonDecode(resp.body);
             if (resp.statusCode == 200) {
                 return AuthResponse.fromJson(body);
+            } else if (resp.statusCode == 401 || resp.statusCode == 403) {
+                // the server rejected the saved login: callers may sign out
+                throw Exception("unauthenticated");
             } else {
                 var error = body["errors"]["authentication"][0];
                 // If the server did not return a 200 OK response,
@@ -399,7 +397,6 @@ class AllApis {
         }
     }
 
-
     Future<DevicesResponse> getAllDevices(String token) async { // get all devices of user including current device
         final uri = getFullUrl('api/users/devices');
 
@@ -522,7 +519,6 @@ class AllApis {
             throw Exception(e.toString());
         });
 
-
         if (resp.statusCode == 200) {
             // then parse the JSON.
             //get avatar_url
@@ -569,7 +565,6 @@ class AllApis {
         ).catchError((e) {
             throw Exception(e.toString());
         });
-
 
         if (resp.statusCode == 200) {
             // then parse the JSON.
@@ -727,51 +722,6 @@ class AllApis {
         }
     }
 
-    // getTripDetails
-    Future<Trip> getPlannedTripDetails(String token, int? id) async {
-
-        final uri = getFullUrl('api/planned-trips/$id');
-
-        if(localTest) {
-            await Future.delayed(const Duration(seconds: 1));
-        }
-
-        Response resp = await http.get(uri,
-            headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json',
-                'Authorization': 'Bearer $token',
-            }).timeout(Duration(seconds: Constant.timeOut),
-            onTimeout: () {
-                // time has run out, do what you wanted to do
-                throw Exception('Time out. Please try again later');
-            },
-        );
-        try{
-            var body = jsonDecode(resp.body);
-
-            if (resp.statusCode == 200) {
-                // If the server did return a 200 OK response,
-                var trip = body["trip"];
-                // then parse the JSON.
-                return Trip.fromJson(trip);
-            }
-            else
-            if (resp.statusCode == 401 && resp.reasonPhrase == "Unauthorized") {
-                throw Exception("unauthenticated");
-            }
-            else {
-                var error = body["errors"];
-                // If the server did not return a 200 OK response,
-                // then throw an exception.
-                throw Exception(error.toString());
-            }
-        }
-        catch(e){
-            throw Exception(e.toString());
-        }
-    }
-
     Future<PrepareBookingResponse> prepareBookingFromPlannedTrip(
       String token,
       int plannedTripId, {
@@ -853,8 +803,9 @@ class AllApis {
           headers['Authorization'] = 'Bearer $token';
         }
 
+        // the week-wide route search is the heaviest query, so it gets twice the usual wait
         Response resp = await http.get(uri,
-            headers: headers).timeout(Duration(seconds: Constant.timeOut),
+            headers: headers).timeout(Duration(seconds: Constant.timeOut * 2),
             onTimeout: () {
                 throw Exception('Time out. Please try again later');
             },
@@ -933,10 +884,10 @@ class AllApis {
             if (seat.seatNumber != null && seat.seatNumber != -1) {
                 params['seat_number'] = seat.seatNumber.toString();
             }
-            if (seat.row != null && seat.row != -1) {
+            if (seat.row != -1) {
                 params['row'] = seat.row.toString();
             }
-            if (seat.column != null && seat.column != -1) {
+            if (seat.column != -1) {
                 params['column'] = seat.column.toString();
             }
         }
@@ -1012,215 +963,6 @@ class AllApis {
         }
     }
 
-    Future<PaymentsResponse> sendNonceForTrip(String token, String nonce, String amount) async {
-        final params = {
-            'nonce': nonce,
-            'amount': amount,
-        };
-
-        final uri = getFullUrl('api/users/nonce');
-
-        if(localTest) {
-            await Future.delayed(const Duration(seconds: 1));
-        }
-
-        Response resp = await http.post(uri,
-            headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json',
-                'Authorization': 'Bearer $token',
-            },
-            body: jsonEncode(params))
-            .timeout(Duration(seconds: Constant.timeOut),
-            onTimeout: () {
-                // time has run out, do what you wanted to do
-                throw Exception('Time out. Please try again later');
-            },
-        ).catchError((e) {
-            throw Exception(e.toString());
-        });
-
-        try{
-            var body = jsonDecode(resp.body);
-
-            if (resp.statusCode == 200) {
-                // If the server did return a 200 OK response,
-                var details = body;
-                // then parse the JSON.
-                return PaymentsResponse.fromJson(details);
-            }
-            else
-            if (resp.statusCode == 401 && resp.reasonPhrase == "Unauthorized") {
-                throw Exception("unauthenticated");
-            }
-            else {
-                var error = body["message"];
-                // If the server did not return a 200 OK response,
-                // then throw an exception.
-                throw Exception(error.toString());
-            }
-        }
-        catch(e){
-            throw Exception(e.toString());
-        }
-    }
-
-    Future<PaymentsResponse> sendRazorPayPaymentID(String token, String? paymentID) async {
-        final params = {
-            'paymentId': paymentID,
-        };
-
-        final uri = getFullUrl('api/users/capture-razorpay-payment');
-
-        if(localTest) {
-            await Future.delayed(const Duration(seconds: 1));
-        }
-
-        Response resp = await http.post(uri,
-            headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json',
-                'Authorization': 'Bearer $token',
-            },
-            body: jsonEncode(params))
-            .timeout(Duration(seconds: Constant.timeOut),
-            onTimeout: () {
-                // time has run out, do what you wanted to do
-                throw Exception('Time out. Please try again later');
-            },
-        ).catchError((e) {
-            throw Exception(e.toString());
-        });
-
-        try{
-            var body = jsonDecode(resp.body);
-
-            if (resp.statusCode == 200) {
-                // If the server did return a 200 OK response,
-                var details = body;
-                // then parse the JSON.
-                return PaymentsResponse.fromJson(details);
-            }
-            else
-            if (resp.statusCode == 401 && resp.reasonPhrase == "Unauthorized") {
-                throw Exception("unauthenticated");
-            }
-            else {
-                var error = body["message"];
-                // If the server did not return a 200 OK response,
-                // then throw an exception.
-                throw Exception(error.toString());
-            }
-        }
-        catch(e){
-            throw Exception(e.toString());
-        }
-    }
-
-    Future<PaymentsResponse> sendPaytabsTransRef(String token, String? tranRef) async {
-        final params = {
-            'tran_ref': tranRef,
-        };
-
-        final uri = getFullUrl('api/users/capture-paytabs-payment');
-
-        if(localTest) {
-            await Future.delayed(const Duration(seconds: 1));
-        }
-
-        Response resp = await http.post(uri,
-            headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json',
-                'Authorization': 'Bearer $token',
-            },
-            body: jsonEncode(params))
-            .timeout(Duration(seconds: Constant.timeOut),
-            onTimeout: () {
-                // time has run out, do what you wanted to do
-                throw Exception('Time out. Please try again later');
-            },
-        ).catchError((e) {
-            throw Exception(e.toString());
-        });
-
-        try{
-            var body = jsonDecode(resp.body);
-
-            if (resp.statusCode == 200) {
-                // If the server did return a 200 OK response,
-                var details = body;
-                // then parse the JSON.
-                return PaymentsResponse.fromJson(details);
-            }
-            else
-            if (resp.statusCode == 401 && resp.reasonPhrase == "Unauthorized") {
-                throw Exception("unauthenticated");
-            }
-            else {
-                var error = body["message"];
-                // If the server did not return a 200 OK response,
-                // then throw an exception.
-                throw Exception(error.toString());
-            }
-        }
-        catch(e){
-            throw Exception(e.toString());
-        }
-    }
-
-    Future<PaymentsResponse> sendFlutterwaveTransactionID(String token, String? transactionID) async {
-        final params = {
-            'transactionId': transactionID,
-        };
-
-        final uri = getFullUrl('api/users/verify-transaction');
-
-        if(localTest) {
-            await Future.delayed(const Duration(seconds: 1));
-        }
-
-        Response resp = await http.post(uri,
-            headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json',
-                'Authorization': 'Bearer $token',
-            },
-            body: jsonEncode(params))
-            .timeout(Duration(seconds: Constant.timeOut),
-            onTimeout: () {
-                // time has run out, do what you wanted to do
-                throw Exception('Time out. Please try again later');
-            },
-        ).catchError((e) {
-            throw Exception(e.toString());
-        });
-
-        try{
-            var body = jsonDecode(resp.body);
-
-            if (resp.statusCode == 200) {
-                // If the server did return a 200 OK response,
-                var details = body;
-                // then parse the JSON.
-                return PaymentsResponse.fromJson(details);
-            }
-            else
-            if (resp.statusCode == 401 && resp.reasonPhrase == "Unauthorized") {
-                throw Exception("unauthenticated");
-            }
-            else {
-                var error = body["message"];
-                // If the server did not return a 200 OK response,
-                // then throw an exception.
-                throw Exception(error.toString());
-            }
-        }
-        catch(e){
-            throw Exception(e.toString());
-        }
-    }
-
     //apply promo code
     Future<double> applyPromoCode(String? token, String? promoCode, {int? tripSearchResultID, int? plannedTripID, double? price}) async {
         final uri = getFullUrl('api/coupons/apply-coupon');
@@ -1256,7 +998,6 @@ class AllApis {
             throw Exception(e.toString());
         });
 
-
         if (resp.statusCode == 200) {
             // If the server did return a 200 OK response,
             var body = jsonDecode(resp.body);
@@ -1277,7 +1018,6 @@ class AllApis {
             }
         }
     }
-
 
     Future<String> requestDeleteAccount(String token) async {
         final uri = getFullUrl('api/users/request-delete-driver');
@@ -1488,7 +1228,6 @@ class AllApis {
             throw Exception(e.toString());
         });
 
-
         if (resp.statusCode == 200) {
             // then parse the JSON.
             var body = jsonDecode(resp.body);
@@ -1611,7 +1350,6 @@ class AllApis {
         ).catchError((e) {
             throw Exception(e.toString());
         });
-
 
         if (resp.statusCode == 200) {
             var body = jsonDecode(resp.body);
@@ -2061,14 +1799,20 @@ class AllApis {
         required String endStopId,
         required String startDate,
         required String paymentMethod,
+        String? tripId,
+        bool policyAccepted = false,
     }) async {
         final uri = getFullUrl('api/route-subscription-passes/purchase');
         final bodyParams = {
             'plan_id': int.tryParse(planId) ?? planId,
-            'planned_trip_id': int.tryParse(plannedTripId) ?? plannedTripId,
+            // an alternative departure picked on the availability screen is sent as its parent trip
+            if (tripId != null) 'trip_id': int.tryParse(tripId) ?? tripId
+            else 'planned_trip_id': int.tryParse(plannedTripId) ?? plannedTripId,
             'pickup_stop_id': int.tryParse(startStopId) ?? startStopId,
             'dropoff_stop_id': int.tryParse(endStopId) ?? endStopId,
             'starts_at': startDate,
+            // the customer ticked "I read the cancellation and compensation policy"
+            if (policyAccepted) 'policy_accepted': true,
             'payment_method': paymentMethod,
         };
         if (kDebugMode) {
@@ -2274,200 +2018,6 @@ class AllApis {
             throw Exception("unauthenticated");
         } else {
             var error = body is Map ? (body["errors"] ?? body["message"]) : "Failed to fetch pass available trips";
-            throw Exception(error.toString());
-        }
-    }
-
-    Future<List<PrivateCarType>> getPrivateCarTypes(String token) async {
-        final uri = getFullUrl('api/private-cars/types');
-        Response resp = await http.get(uri, headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-            'Authorization': 'Bearer $token',
-        }).timeout(Duration(seconds: Constant.timeOut));
-
-        var body = jsonDecode(resp.body);
-        if (resp.statusCode == 200) {
-            dynamic data = body is Map ? (body['types'] ?? body['data'] ?? body) : body;
-            if (data is List) {
-                return data.map((x) {
-                  if (x is Map<String, dynamic>) {
-                    return PrivateCarType.fromJson(x);
-                  } else if (x is Map) {
-                    return PrivateCarType.fromJson(Map<String, dynamic>.from(x));
-                  }
-                  return PrivateCarType.fromJson({});
-                }).toList();
-            }
-            return [];
-        } else if (resp.statusCode == 401 && resp.reasonPhrase == "Unauthorized") {
-            throw Exception("unauthenticated");
-        } else {
-            var error = body is Map ? (body["errors"] ?? body["message"]) : "Failed to fetch car types";
-            throw Exception(error.toString());
-        }
-    }
-
-    Future<List<PrivateCar>> getPrivateCarsByType(String token, int carTypeId) async {
-        final uri = getFullUrl('api/private-cars/cars/by-type/$carTypeId');
-        Response resp = await http.get(uri, headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-            'Authorization': 'Bearer $token',
-        }).timeout(Duration(seconds: Constant.timeOut));
-
-        var body = jsonDecode(resp.body);
-        if (resp.statusCode == 200) {
-            dynamic data = body is Map ? (body['cars'] ?? body['data'] ?? body) : body;
-            if (data is List) {
-                return data.map((x) {
-                  Map<String, dynamic> jsonMap;
-                  if (x is Map<String, dynamic>) {
-                    jsonMap = x;
-                  } else if (x is Map) {
-                    jsonMap = Map<String, dynamic>.from(x);
-                  } else {
-                    jsonMap = {};
-                  }
-                  final car = PrivateCar.fromJson(jsonMap);
-                  debugPrint('PrivateCar ID: ${car.id}');
-                  debugPrint('  - raw image field: ${jsonMap['image']}');
-                  debugPrint('  - raw image_url field: ${jsonMap['image_url']}');
-                  debugPrint('  - raw photo field: ${jsonMap['photo']}');
-                  debugPrint('  - raw path field: ${jsonMap['path']}');
-                  debugPrint('  - raw filename field: ${jsonMap['filename']}');
-                  debugPrint('  - final resolvedImageUrl: ${car.resolvedImageUrl}');
-                  return car;
-                }).toList();
-            }
-            return [];
-        } else if (resp.statusCode == 401 && resp.reasonPhrase == "Unauthorized") {
-            throw Exception("unauthenticated");
-        } else {
-            var error = body is Map ? (body["errors"] ?? body["message"]) : "Failed to fetch cars by type";
-            throw Exception(error.toString());
-        }
-    }
-
-    Future<bool> submitPrivateTripRequest(String token, Map<String, dynamic> payload) async {
-        final uri = getFullUrl('api/private-cars/requests/trip');
-        Response resp = await http.post(
-            uri,
-            headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json',
-                'Authorization': 'Bearer $token',
-            },
-            body: jsonEncode(payload),
-        ).timeout(Duration(seconds: Constant.timeOut));
-
-        var body = jsonDecode(resp.body);
-        if (resp.statusCode == 200 || resp.statusCode == 201) {
-            return body['success'] == true;
-        } else if (resp.statusCode == 401 && resp.reasonPhrase == "Unauthorized") {
-            throw Exception("unauthenticated");
-        } else {
-            var error = body is Map ? (body["errors"] ?? body["message"] ?? body["error"]) : "Failed to submit trip request";
-            throw Exception(error.toString());
-        }
-    }
-
-    Future<bool> submitPrivateCarContractRequest(String token, Map<String, dynamic> payload) async {
-        final uri = getFullUrl('api/private-cars/requests/contract');
-        Response resp = await http.post(
-            uri,
-            headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json',
-                'Authorization': 'Bearer $token',
-            },
-            body: jsonEncode(payload),
-        ).timeout(Duration(seconds: Constant.timeOut));
-
-        var body = jsonDecode(resp.body);
-        if (resp.statusCode == 200 || resp.statusCode == 201) {
-            return body['success'] == true;
-        } else if (resp.statusCode == 401 && resp.reasonPhrase == "Unauthorized") {
-            throw Exception("unauthenticated");
-        } else {
-            var error = body is Map ? (body["errors"] ?? body["message"] ?? body["error"]) : "Failed to submit contract request";
-            throw Exception(error.toString());
-        }
-    }
-
-    Future<List<PrivateCarRequest>> getMyPrivateCarRequests(String token) async {
-        final uri = getFullUrl('api/private-cars/requests/my-requests');
-        Response resp = await http.get(uri, headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-            'Authorization': 'Bearer $token',
-        }).timeout(Duration(seconds: Constant.timeOut));
-
-        var body = jsonDecode(resp.body);
-        if (resp.statusCode == 200) {
-            if (body is List) {
-                return body.map((x) {
-                  if (x is Map<String, dynamic>) {
-                    return PrivateCarRequest.fromJson(x);
-                  } else if (x is Map) {
-                    return PrivateCarRequest.fromJson(Map<String, dynamic>.from(x));
-                  }
-                  return PrivateCarRequest.fromJson({});
-                }).toList();
-            }
-            return [];
-        } else if (resp.statusCode == 401 && resp.reasonPhrase == "Unauthorized") {
-            throw Exception("unauthenticated");
-        } else {
-            var error = body is Map ? (body["errors"] ?? body["message"]) : "Failed to fetch requests";
-            throw Exception(error.toString());
-        }
-    }
-
-    Future<PrivateCarRequest> getPrivateCarRequestDetails(String token, int id) async {
-        final uri = getFullUrl('api/private-cars/requests/$id');
-        Response resp = await http.get(uri, headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-            'Authorization': 'Bearer $token',
-        }).timeout(Duration(seconds: Constant.timeOut));
-
-        var body = jsonDecode(resp.body);
-        if (resp.statusCode == 200) {
-            if (body is Map<String, dynamic>) {
-                return PrivateCarRequest.fromJson(body);
-            } else if (body is Map) {
-                return PrivateCarRequest.fromJson(Map<String, dynamic>.from(body));
-            }
-            throw Exception("Invalid details response format");
-        } else if (resp.statusCode == 401 && resp.reasonPhrase == "Unauthorized") {
-            throw Exception("unauthenticated");
-        } else {
-            var error = body is Map ? (body["errors"] ?? body["message"]) : "Failed to fetch request details";
-            throw Exception(error.toString());
-        }
-    }
-
-    Future<Map<String, dynamic>> payPrivateCarRequest(String token, int id) async {
-        final uri = getFullUrl('api/private-cars/requests/$id/pay');
-        Response resp = await http.post(uri, headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-            'Authorization': 'Bearer $token',
-        }).timeout(Duration(seconds: Constant.timeOut));
-
-        var body = jsonDecode(resp.body);
-        if (resp.statusCode == 200) {
-            if (body is Map<String, dynamic>) {
-                return body;
-            } else if (body is Map) {
-                return Map<String, dynamic>.from(body);
-            }
-            return {'success': true};
-        } else if (resp.statusCode == 401 && resp.reasonPhrase == "Unauthorized") {
-            throw Exception("unauthenticated");
-        } else {
-            var error = body is Map ? (body["message"] ?? body["errors"]) : "Payment failed";
             throw Exception(error.toString());
         }
     }

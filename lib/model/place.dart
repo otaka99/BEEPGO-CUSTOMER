@@ -34,14 +34,15 @@ class Place{
 
     static Place fromJson(json) {
         return Place(
-            id: json['id'],
+            id: json['id'] is int ? json['id'] : int.tryParse('${json['id']}'),
             name: json['name'],
-            lastUsedAt: json['last_used_at']!=null? DateFormat('yyyy-MM-dd hh:mm aa').format(DateTime.parse(json['last_used_at']).toLocal()).toString():"",
+            lastUsedAt: DateTime.tryParse('${json['last_used_at'] ?? ''}') != null ? DateFormat('yyyy-MM-dd hh:mm aa').format(DateTime.parse('${json['last_used_at']}').toLocal()).toString() : "",
             address: json['address'],
-            latitude: json['latitude'] != null ? double.parse(json['latitude'].toString()) : 0,
-            longitude: json['longitude'] != null ? double.parse(json['longitude'].toString()) : 0,
-            type: json['type'],
-            favorite: json['favorite'],
+            latitude: double.tryParse('${json['latitude']}') ?? 0,
+            longitude: double.tryParse('${json['longitude']}') ?? 0,
+            // the server may send numbers as text ("1"), so parse leniently
+            type: int.tryParse('${json['type']}') ?? 0,
+            favorite: json['favorite'] == true ? 1 : (int.tryParse('${json['favorite']}') ?? 0),
         );
     }
 

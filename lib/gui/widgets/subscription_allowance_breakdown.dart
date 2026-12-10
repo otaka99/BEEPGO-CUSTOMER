@@ -182,7 +182,7 @@ class SubscriptionAllowanceSummaryPanel extends StatelessWidget {
               icon: isRtl
                   ? Icons.arrow_forward_rounded
                   : Icons.arrow_back_rounded,
-              accentColor: const Color(0xFFF58216),
+              accentColor: const Color(0xFFF5A114),
               limit: pass.returnRidesLimit ??
                   (total != null ? total - (total ~/ 2) : null),
               usedOrConsumed: hasBreakdown

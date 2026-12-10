@@ -1,10 +1,11 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:beepgo_customer/gui/widgets/beepgo_auth_header.dart';
+import 'package:beepgo_customer/gui/widgets/in_app_banner.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:pin_code_fields/pin_code_fields.dart';
 import 'package:beepgo_customer/gui/screens/sign_up_screen.dart';
-import 'package:beepgo_customer/gui/widgets/app_bar.dart';
 import 'package:beepgo_customer/services/service_locator.dart';
 import 'package:beepgo_customer/utils/app_theme.dart';
 import 'package:beepgo_customer/utils/keyboard.dart';
@@ -86,16 +87,7 @@ class _CustomerPhoneOtpScreenState extends State<CustomerPhoneOtpScreen> {
 
     if (result != null && result['success'] == true) {
       _startResendTimer();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            Directionality.of(context) == TextDirection.rtl
-                ? "تم إعادة إرسال رمز التحقق عبر واتساب"
-                : "Verification code resent via WhatsApp",
-          ),
-          backgroundColor: Colors.green,
-        ),
-      );
+      InAppBanner.show(title: Directionality.of(context) == TextDirection.rtl ? "تم إعادة إرسال رمز التحقق عبر واتساب" : "Verification code resent via WhatsApp", type: InAppBannerType.success);
     } else {
       setState(() {
         _errorMessage = _viewModel.sendPhoneOtpLoadingState.error ??
@@ -163,43 +155,24 @@ class _CustomerPhoneOtpScreenState extends State<CustomerPhoneOtpScreen> {
 
     return Scaffold(
       backgroundColor: AppTheme.backgroundColor,
-      appBar: buildAppBar(context, isRtl ? "تأكيد الرمز" : "Confirm Code"),
-      body: SafeArea(
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          BeepGoAuthHeader(
+            showBack: true,
+            icon: Icons.chat_bubble_outline_rounded,
+            title: isRtl ? "أدخل رمز التحقق" : "Enter Verification Code",
+          ),
+          Expanded(
+            child: SafeArea(
+              top: false,
         child: SingleChildScrollView(
           physics: const BouncingScrollPhysics(),
           padding: EdgeInsets.symmetric(horizontal: 24.w, vertical: 16.h),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SizedBox(height: 20.h),
-              Center(
-                child: Container(
-                  width: 70.w,
-                  height: 70.w,
-                  decoration: BoxDecoration(
-                    color: Colors.green.withValues(alpha: 0.1),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    Icons.chat_bubble_outline_rounded,
-                    color: Colors.green.shade700,
-                    size: 36.sp,
-                  ),
-                ),
-              ),
-              SizedBox(height: 24.h),
-
-              Text(
-                isRtl ? "أدخل رمز التحقق" : "Enter Verification Code",
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: AppTheme.primary,
-                  fontSize: 24.sp,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              SizedBox(height: 10.h),
-
+              SizedBox(height: 8.h),
               RichText(
                 textAlign: TextAlign.center,
                 text: TextSpan(
@@ -305,7 +278,8 @@ class _CustomerPhoneOtpScreenState extends State<CustomerPhoneOtpScreen> {
                 child: ElevatedButton(
                   onPressed: _isLoading ? null : _verifyOtp,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.primary,
+                    backgroundColor: AppTheme.gold,
+          foregroundColor: AppTheme.primary,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12.r),
                     ),
@@ -316,14 +290,14 @@ class _CustomerPhoneOtpScreenState extends State<CustomerPhoneOtpScreen> {
                           height: 24.h,
                           width: 24.h,
                           child: const CircularProgressIndicator(
-                            color: Colors.white,
+                            color: AppTheme.primary,
                             strokeWidth: 2.5,
                           ),
                         )
                       : Text(
                           isRtl ? "تأكيد الرمز والمتابعة" : "Verify & Continue",
                           style: TextStyle(
-                            color: Colors.white,
+                            color: AppTheme.primary,
                             fontSize: 16.sp,
                             fontWeight: FontWeight.w700,
                           ),
@@ -360,7 +334,7 @@ class _CustomerPhoneOtpScreenState extends State<CustomerPhoneOtpScreen> {
                                 height: 14.w,
                                 child: const CircularProgressIndicator(strokeWidth: 2),
                               )
-                            : Icon(Icons.refresh_rounded, size: 18.sp, color: AppTheme.primary),
+                            : Icon(Icons.refresh_rounded, size: 18.sp, color: AppTheme.gold),
                         label: Text(
                           isRtl ? "إعادة إرسال رمز التحقق" : "Resend Verification Code",
                           style: TextStyle(
@@ -374,6 +348,9 @@ class _CustomerPhoneOtpScreenState extends State<CustomerPhoneOtpScreen> {
             ],
           ),
         ),
+      ),
+          ),
+        ],
       ),
     );
   }

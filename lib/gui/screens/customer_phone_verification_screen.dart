@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:beepgo_customer/gui/widgets/beepgo_auth_header.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:beepgo_customer/gui/screens/customer_phone_otp_screen.dart';
-import 'package:beepgo_customer/gui/widgets/app_bar.dart';
 import 'package:beepgo_customer/services/service_locator.dart';
 import 'package:beepgo_customer/utils/app_theme.dart';
 import 'package:beepgo_customer/utils/keyboard.dart';
@@ -83,8 +83,20 @@ class _CustomerPhoneVerificationScreenState extends State<CustomerPhoneVerificat
 
     return Scaffold(
       backgroundColor: AppTheme.backgroundColor,
-      appBar: buildAppBar(context, isRtl ? "التحقق من الهاتف" : "Phone Verification"),
-      body: SafeArea(
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          BeepGoAuthHeader(
+            showBack: true,
+            icon: Icons.phone_android_rounded,
+            title: isRtl ? "تحقق من رقم الموبايل" : "Verify Mobile Number",
+            subtitle: isRtl
+                ? "أدخل رقم الموبايل لتلقي رمز التحقق عبر واتساب لإكمال إنشاء الحساب."
+                : "Enter your mobile number to receive a verification code via WhatsApp to complete sign up.",
+          ),
+          Expanded(
+            child: SafeArea(
+              top: false,
         child: SingleChildScrollView(
           physics: const BouncingScrollPhysics(),
           padding: EdgeInsets.symmetric(horizontal: 24.w, vertical: 16.h),
@@ -93,48 +105,7 @@ class _CustomerPhoneVerificationScreenState extends State<CustomerPhoneVerificat
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SizedBox(height: 20.h),
-                // Logo & Header Icon
-                Center(
-                  child: Container(
-                    width: 70.w,
-                    height: 70.w,
-                    decoration: BoxDecoration(
-                      color: AppTheme.primary.withValues(alpha: 0.08),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      Icons.phone_android_rounded,
-                      color: AppTheme.primary,
-                      size: 36.sp,
-                    ),
-                  ),
-                ),
-                SizedBox(height: 24.h),
-
-                Text(
-                  isRtl ? "تحقق من رقم الموبايل" : "Verify Mobile Number",
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: AppTheme.primary,
-                    fontSize: 24.sp,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
                 SizedBox(height: 8.h),
-
-                Text(
-                  isRtl
-                      ? "أدخل رقم الموبايل لتلقي رمز التحقق عبر واتساب لإكمال إنشاء الحساب."
-                      : "Enter your mobile number to receive a verification code via WhatsApp to complete sign up.",
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: AppTheme.normalGrey,
-                    fontSize: 13.sp,
-                    height: 1.4,
-                  ),
-                ),
-                SizedBox(height: 32.h),
 
                 // Phone Input Card
                 Column(
@@ -253,7 +224,8 @@ class _CustomerPhoneVerificationScreenState extends State<CustomerPhoneVerificat
                   child: ElevatedButton(
                     onPressed: _isLoading ? null : _sendOtp,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.primary,
+                      backgroundColor: AppTheme.gold,
+          foregroundColor: AppTheme.primary,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12.r),
                       ),
@@ -264,7 +236,7 @@ class _CustomerPhoneVerificationScreenState extends State<CustomerPhoneVerificat
                             height: 24.h,
                             width: 24.h,
                             child: const CircularProgressIndicator(
-                              color: Colors.white,
+                              color: AppTheme.primary,
                               strokeWidth: 2.5,
                             ),
                           )
@@ -274,7 +246,7 @@ class _CustomerPhoneVerificationScreenState extends State<CustomerPhoneVerificat
                               Text(
                                 isRtl ? "إرسال رمز التحقق" : "Send Verification Code",
                                 style: TextStyle(
-                                  color: Colors.white,
+                                  color: AppTheme.primary,
                                   fontSize: 16.sp,
                                   fontWeight: FontWeight.w700,
                                 ),
@@ -282,7 +254,7 @@ class _CustomerPhoneVerificationScreenState extends State<CustomerPhoneVerificat
                               SizedBox(width: 8.w),
                               Icon(
                                 isRtl ? Icons.arrow_back_rounded : Icons.arrow_forward_rounded,
-                                color: Colors.white,
+                                color: AppTheme.primary,
                                 size: 18.sp,
                               ),
                             ],
@@ -293,6 +265,9 @@ class _CustomerPhoneVerificationScreenState extends State<CustomerPhoneVerificat
             ),
           ),
         ),
+      ),
+          ),
+        ],
       ),
     );
   }

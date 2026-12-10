@@ -668,21 +668,6 @@ class SubscriptionRoute {
     }
     return t;
   }
-
-  String? getEstimatedTimeForStop(String? stopId) {
-    if (stopId == null) return null;
-    for (var stop in stops) {
-      if (stop.id == stopId) {
-        if (stop.plannedTime != null && stop.plannedTime!.isNotEmpty) {
-          return stop.plannedTime;
-        }
-        if (stop.timeOffset.isNotEmpty) {
-          return stop.timeOffset;
-        }
-      }
-    }
-    return null;
-  }
 }
 
 class SubscriptionSelectionState {
@@ -825,6 +810,8 @@ class SubscriptionPass {
   final bool hasAuthoritativeConsumptionBreakdown;
   final int? ridesConsumed;
   final int? ridesReserved;
+  /// Trips the company cancelled during this pass (journey PDF: used / left / cancelled).
+  final int companyCancelledTrips;
   final int? unconsumedRidesRemaining;
   final int? availableRidesForBooking;
   final String? returnPickupName;
@@ -848,6 +835,23 @@ class SubscriptionPass {
   final String startDate;
   final String? expiryDate;
   final int? remainingRides;
+
+  /// Rides still to be taken: total minus completed. A booked (confirmed) ride that
+  /// hasn't happened yet still counts as left, so a new 10-ride pass shows 10/10.
+  int? get ridesLeftToTake {
+    if (unconsumedRidesRemaining != null) return unconsumedRidesRemaining;
+    if (ridesLimit != null && ridesConsumed != null) {
+      return (ridesLimit! - ridesConsumed!).clamp(0, ridesLimit!);
+    }
+    if (remainingRides != null && ridesReserved != null) {
+      final left = remainingRides! + ridesReserved!;
+      return ridesLimit != null ? left.clamp(0, ridesLimit!) : left;
+    }
+    return remainingRides;
+  }
+
+  /// Upcoming rides already booked on this pass.
+  int get confirmedRides => ridesReserved ?? 0;
   final int? ridesUsed;
   final int? remainingDays;
 
@@ -891,6 +895,7 @@ class SubscriptionPass {
     this.hasAuthoritativeConsumptionBreakdown = false,
     this.ridesConsumed,
     this.ridesReserved,
+    this.companyCancelledTrips = 0,
     this.unconsumedRidesRemaining,
     this.availableRidesForBooking,
     this.returnPickupName,
@@ -1040,6 +1045,7 @@ class SubscriptionPass {
           hasAuthoritativeConsumptionBreakdown,
       ridesConsumed: ridesConsumed,
       ridesReserved: ridesReserved,
+      companyCancelledTrips: companyCancelledTrips,
       unconsumedRidesRemaining: unconsumedRidesRemaining,
       availableRidesForBooking:
           remainingRides ?? availableRidesForBooking,
@@ -1406,6 +1412,7 @@ class SubscriptionPass {
       hasAuthoritativeConsumptionBreakdown: hasAuthoritativeBreakdown,
       ridesConsumed: explicitConsumed,
       ridesReserved: explicitReserved,
+      companyCancelledTrips: int.tryParse('${json['company_cancelled_trips'] ?? 0}') ?? 0,
       unconsumedRidesRemaining: computedUnconsumed,
       availableRidesForBooking: computedAvailForBooking,
       returnPickupName: (json['return_pickup_stop'] as Map?)?['name']?.toString(),

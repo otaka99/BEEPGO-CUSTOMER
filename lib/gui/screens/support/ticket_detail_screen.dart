@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:beepgo_customer/gui/widgets/in_app_banner.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
@@ -128,9 +129,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     final extension = file.path.split('.').last.toLowerCase();
     const allowed = ['jpg', 'jpeg', 'png', 'pdf', 'webp'];
     if (!allowed.contains(extension)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('نوع الملف غير مدعوم. المسموح: PDF, JPG, PNG, WEBP.')),
-      );
+      InAppBanner.show(title: 'نوع الملف غير مدعوم. المسموح: PDF, JPG, PNG, WEBP.', type: InAppBannerType.warning);
       return;
     }
     setState(() {
@@ -152,9 +151,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
       message: text.isNotEmpty ? text : 'تم إرفاق ملف من العميل',
       attachments: _pendingAttachments.isNotEmpty ? List.from(_pendingAttachments) : null,
       onError: (err) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(err), backgroundColor: Colors.red),
-        );
+        InAppBanner.show(title: err, type: InAppBannerType.error);
       },
     );
 
@@ -201,8 +198,9 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                           SizedBox(height: 16.h),
                           ElevatedButton(
                             onPressed: _loadData,
-                            style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primary),
-                            child: const Text('إعادة المحاولة', style: TextStyle(color: Colors.white)),
+                            style: ElevatedButton.styleFrom(backgroundColor: AppTheme.gold,
+          foregroundColor: AppTheme.primary),
+                            child: const Text('إعادة المحاولة', style: TextStyle(color: AppTheme.primary)),
                           ),
                         ],
                       ),

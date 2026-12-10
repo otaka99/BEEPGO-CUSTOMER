@@ -1,23 +1,58 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:intl/intl.dart' as intl;
 import 'package:beepgo_customer/gui/widgets/round_trip_badge.dart';
 import 'package:beepgo_customer/utils/app_theme.dart';
+import 'package:beepgo_customer/utils/tools.dart';
 
 const _navy = AppTheme.primary;          // #082C69
 const _gold = AppTheme.colorSecondary;   // #F5A114
 const _txtPrimary = AppTheme.darkGrey;  // #081A38
 const _neutral = AppTheme.normalGrey;    // #64748B
 
+/// ISO weekdays (1 = Mon … 7 = Sun) found in a list of `yyyy-MM-dd…` dates.
+Set<int> weekdaysFromDates(Iterable<String> dates) {
+  final result = <int>{};
+  for (final d in dates) {
+    final dt = DateTime.tryParse(d.trim().split(' ').first);
+    if (dt != null) result.add(dt.weekday);
+  }
+  return result;
+}
+
+/// "يومياً", a range like "الأحد - الخميس" when the days are consecutive in the
+/// Egyptian week (Sat → Fri), otherwise the days listed in that order.
+String operatingDaysLabel(Set<int> weekdays, {required bool isArabic}) {
+  const order = [6, 7, 1, 2, 3, 4, 5];
+  const ar = {6: 'السبت', 7: 'الأحد', 1: 'الإثنين', 2: 'الثلاثاء', 3: 'الأربعاء', 4: 'الخميس', 5: 'الجمعة'};
+  const en = {6: 'Sat', 7: 'Sun', 1: 'Mon', 2: 'Tue', 3: 'Wed', 4: 'Thu', 5: 'Fri'};
+  final names = isArabic ? ar : en;
+  if (weekdays.length >= 7) return isArabic ? 'يومياً' : 'Daily';
+  final days = order.where(weekdays.contains).toList();
+  if (days.isEmpty) return '';
+  if (days.length == 1) return names[days.first]!;
+  final first = order.indexOf(days.first);
+  final consecutive = days.length == order.indexOf(days.last) - first + 1;
+  if (consecutive && days.length > 2) return '${names[days.first]} - ${names[days.last]}';
+  return days.map((d) => names[d]!).join(isArabic ? '، ' : ', ');
+}
+
 class DiscoveryRoutePreviewCard extends StatelessWidget {
   final String routeTitle;
   final String? routeSubtitle;
   final List<String> previewDates;
   final VoidCallback onTap;
-  final ValueChanged<String>? onDateTap;
-  final Widget? badge;
   final bool supportsRoundTrip;
+  /// false while it isn't known yet whether the route offers round trips: no label then.
+  final bool tripTypeKnown;
   final IconData icon;
+  final String? nearestStop;
+  /// ISO weekdays the route runs on. Falls back to the weekdays of [previewDates].
+  final Set<int>? operatingWeekdays;
+  final String? originName;
+  final String? destinationName;
+  final bool isNearest;
+  /// Soonest upcoming departure as "yyyy-MM-dd HH:mm".
+  final String? nextDeparture;
 
   const DiscoveryRoutePreviewCard({
     super.key,
@@ -25,305 +60,325 @@ class DiscoveryRoutePreviewCard extends StatelessWidget {
     this.routeSubtitle,
     required this.previewDates,
     required this.onTap,
-    this.onDateTap,
-    this.badge,
     this.supportsRoundTrip = false,
+    this.tripTypeKnown = true,
     this.icon = Icons.directions_bus_rounded,
+    this.nearestStop,
+    this.operatingWeekdays,
+    this.originName,
+    this.destinationName,
+    this.isNearest = false,
+    this.nextDeparture,
   });
 
-  bool _isToday(String dateStr) {
-    try {
-      final normalized = dateStr.trim().split(' ').first;
-      final dt = DateTime.parse(normalized);
-      final now = DateTime.now();
-      return dt.year == now.year && dt.month == now.month && dt.day == now.day;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  String _getDayName(String dateStr, BuildContext context) {
-    try {
-      final normalized = dateStr.trim().split(' ').first;
-      final dt = DateTime.parse(normalized);
-      final now = DateTime.now();
-      final today = DateTime(now.year, now.month, now.day);
-      final target = DateTime(dt.year, dt.month, dt.day);
-      final diff = target.difference(today).inDays;
-      final isArabic = Localizations.localeOf(context).languageCode == 'ar';
-
-      if (diff == 0) return isArabic ? 'اليوم' : 'Today';
-      if (diff == 1) return isArabic ? 'غداً' : 'Tomorrow';
-      final formatter = intl.DateFormat('EEEE', isArabic ? 'ar' : 'en');
-      return formatter.format(dt);
-    } catch (_) {
-      return dateStr;
-    }
-  }
-
-  String _getDateFormatted(String dateStr, BuildContext context) {
-    try {
-      final normalized = dateStr.trim().split(' ').first;
-      final dt = DateTime.parse(normalized);
-      final isArabic = Localizations.localeOf(context).languageCode == 'ar';
-      final formatter = intl.DateFormat('d MMMM', isArabic ? 'ar' : 'en');
-      return formatter.format(dt);
-    } catch (_) {
-      return dateStr;
-    }
-  }
+  Set<int> get _weekdays => (operatingWeekdays != null && operatingWeekdays!.isNotEmpty)
+      ? operatingWeekdays!
+      : weekdaysFromDates(previewDates);
 
   @override
   Widget build(BuildContext context) {
     final isRtl = Directionality.of(context) == TextDirection.rtl;
+    final hasEndpoints = (originName != null && originName!.isNotEmpty) &&
+        (destinationName != null && destinationName!.isNotEmpty);
+    final weekdays = _weekdays;
 
     return Container(
-      margin: EdgeInsets.only(bottom: 16.h),
+      margin: EdgeInsets.only(bottom: 14.h),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20.r),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF082C69).withValues(alpha: 0.06),
-            blurRadius: 16,
-            offset: const Offset(0, 4),
+            color: _navy.withValues(alpha: 0.08),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
           ),
         ],
-        border: Border.all(color: const Color(0xFFE2E8F0)),
       ),
+      clipBehavior: Clip.antiAlias,
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(20.r),
           onTap: onTap,
-          child: Padding(
-            padding: EdgeInsets.all(18.w),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Top Header Row: Icon, Route Title & Subtitle, Chevron
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildBanner(isRtl),
+              Padding(
+                padding: EdgeInsets.fromLTRB(14.w, 12.h, 14.w, 14.h),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Container(
-                      width: 44.r,
-                      height: 44.r,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFFF7ED),
-                        shape: BoxShape.circle,
-                        border: Border.all(color: const Color(0xFFFFEDD5)),
+                    // Route line: origin -> destination
+                    if (hasEndpoints) ...[
+                      _buildEndpointRow(
+                        name: originName!,
+                        caption: isRtl ? 'من' : 'From',
+                        dotColor: const Color(0xFF16A34A),
+                        filled: false,
                       ),
-                      child: Center(
-                        child: Icon(
-                          icon,
-                          color: _navy,
-                          size: 22.sp,
+                      Padding(
+                        padding: EdgeInsetsDirectional.only(start: 4.5.w),
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Container(
+                            width: 1.5,
+                            height: 12.h,
+                            color: const Color(0xFFCBD5E1),
+                          ),
                         ),
                       ),
-                    ),
-                    SizedBox(width: 12.w),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      _buildEndpointRow(
+                        name: destinationName!,
+                        caption: isRtl ? 'إلى' : 'To',
+                        dotColor: _navy,
+                        filled: true,
+                      ),
+                      SizedBox(height: 12.h),
+                    ],
+
+                    // Operating days as one line: "أيام التشغيل: الأحد - الخميس"
+                    if (weekdays.isNotEmpty)
+                      Row(
                         children: [
+                          Icon(Icons.event_available_rounded, size: 15.sp, color: _navy),
+                          SizedBox(width: 6.w),
                           Text(
-                            routeTitle,
+                            isRtl ? 'أيام التشغيل: ' : 'Operating days: ',
                             style: TextStyle(
-                              fontSize: 16.sp,
-                              fontWeight: FontWeight.bold,
-                              color: _txtPrimary,
-                            ),
-                          ),
-                          if (routeSubtitle != null && routeSubtitle!.isNotEmpty) ...[
-                            SizedBox(height: 3.h),
-                            Text(
-                              routeSubtitle!,
-                              style: TextStyle(
-                                fontSize: 12.5.sp,
-                                color: _neutral,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                          if (supportsRoundTrip) ...[
-                            SizedBox(height: 6.h),
-                            const RoundTripBadge(compact: true),
-                          ],
-                        ],
-                      ),
-                    ),
-                    Container(
-                      width: 34.r,
-                      height: 34.r,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFFF1F5F9),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Center(
-                        child: Icon(
-                          isRtl ? Icons.chevron_left_rounded : Icons.chevron_right_rounded,
-                          size: 18.sp,
-                          color: _navy,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-
-                // Optional Proximity / Matched badge
-                if (badge != null) ...[
-                  SizedBox(height: 10.h),
-                  badge!,
-                ],
-
-                Padding(
-                  padding: EdgeInsets.symmetric(vertical: 14.h),
-                  child: const Divider(height: 1, color: Color(0xFFF1F5F9)),
-                ),
-
-                // Date Preview Section Header
-                Row(
-                  children: [
-                    Container(
-                      padding: EdgeInsets.all(6.r),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFFF7ED),
-                        borderRadius: BorderRadius.circular(8.r),
-                      ),
-                      child: Icon(
-                        Icons.calendar_month_rounded,
-                        size: 16.sp,
-                        color: const Color(0xFFD97706),
-                      ),
-                    ),
-                    SizedBox(width: 8.w),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            isRtl ? 'التواريخ المتاحة' : 'Available Dates',
-                            style: TextStyle(
-                              fontSize: 13.5.sp,
-                              fontWeight: FontWeight.bold,
-                              color: _txtPrimary,
-                            ),
-                          ),
-                          Text(
-                            isRtl ? 'الأيام القادمة المتاحة لهذا الخط' : 'Upcoming dates available for this route',
-                            style: TextStyle(
-                              fontSize: 11.sp,
+                              fontSize: 12.5.sp,
+                              fontWeight: FontWeight.w600,
                               color: _neutral,
                             ),
                           ),
+                          Expanded(
+                            child: Text(
+                              operatingDaysLabel(weekdays, isArabic: isRtl),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12.5.sp,
+                                fontWeight: FontWeight.w800,
+                                color: _txtPrimary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+
+                    if ((nearestStop != null && nearestStop!.isNotEmpty) ||
+                        _nextDepartureLabel(isRtl) != null) ...[
+                      SizedBox(height: 10.h),
+                      Wrap(
+                        spacing: 6.w,
+                        runSpacing: 6.h,
+                        children: [
+                          if (_nextDepartureLabel(isRtl) != null)
+                            _buildFactChip(Icons.schedule_rounded, _nextDepartureLabel(isRtl)!, navy: true),
+                          if (nearestStop != null && nearestStop!.isNotEmpty)
+                            _buildFactChip(Icons.location_on_outlined, nearestStop!),
+                        ],
+                      ),
+                    ],
+                    SizedBox(height: 14.h),
+
+                    // CTA
+                    Container(
+                      height: 42.h,
+                      decoration: BoxDecoration(
+                        color: _gold,
+                        borderRadius: BorderRadius.circular(12.r),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            isRtl ? 'اختر الموعد واحجز' : 'Choose a time & book',
+                            style: TextStyle(
+                              fontSize: 13.5.sp,
+                              fontWeight: FontWeight.w800,
+                              color: AppTheme.primary,
+                            ),
+                          ),
+                          SizedBox(width: 6.w),
+                          Icon(Icons.arrow_forward_rounded, size: 16.sp, color: AppTheme.primary),
                         ],
                       ),
                     ),
                   ],
                 ),
-                SizedBox(height: 12.h),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
-                // 2-Column Responsive Grid of Date Preview Tiles (Interactive)
-                if (previewDates.isNotEmpty)
-                  GridView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      mainAxisSpacing: 10.h,
-                      crossAxisSpacing: 10.w,
-                      mainAxisExtent: 68.h,
+  /// Plain header: icon tile + route name, then the labels (round trip, nearest).
+  Widget _buildBanner(bool isRtl) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(14.w, 14.h, 14.w, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 38.r,
+                height: 38.r,
+                decoration: BoxDecoration(
+                  color: _navy,
+                  borderRadius: BorderRadius.circular(11.r),
+                ),
+                child: Icon(icon, color: _gold, size: 20.sp),
+              ),
+              SizedBox(width: 10.w),
+              Expanded(
+                child: Text(
+                  routeTitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 15.5.sp,
+                    fontWeight: FontWeight.w800,
+                    color: _txtPrimary,
+                    height: 1.25,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          ...[
+            SizedBox(height: 10.h),
+            Wrap(
+              spacing: 6.w,
+              runSpacing: 6.h,
+              children: [
+                if (tripTypeKnown) RoundTripBadge(oneWay: !supportsRoundTrip),
+                if (isNearest)
+                  Container(
+                    padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEAF7EF),
+                      borderRadius: BorderRadius.circular(20.r),
                     ),
-                    itemCount: previewDates.length,
-                    itemBuilder: (context, idx) {
-                      final dateStr = previewDates[idx];
-                      final isToday = _isToday(dateStr);
-                      final dayName = _getDayName(dateStr, context);
-                      final dateFormatted = _getDateFormatted(dateStr, context);
-
-                      return Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          onTap: () => onDateTap != null ? onDateTap!(dateStr) : onTap(),
-                          borderRadius: BorderRadius.circular(14.r),
-                          child: Ink(
-                            padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 8.h),
-                            decoration: BoxDecoration(
-                              color: isToday ? const Color(0xFFFFFBEB) : const Color(0xFFF8FAFC),
-                              borderRadius: BorderRadius.circular(14.r),
-                              border: Border.all(
-                                color: isToday ? const Color(0xFFFDE68A) : const Color(0xFFE2E8F0),
-                                width: isToday ? 1.4 : 1.0,
-                              ),
-                            ),
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Text(
-                                    dayName,
-                                    style: TextStyle(
-                                      fontSize: 13.5.sp,
-                                      fontWeight: FontWeight.bold,
-                                      color: isToday ? const Color(0xFFB45309) : _txtPrimary,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  SizedBox(height: 3.h),
-                                  Text(
-                                    dateFormatted,
-                                    style: TextStyle(
-                                      fontSize: 11.sp,
-                                      fontWeight: FontWeight.w500,
-                                      color: isToday ? const Color(0xFFD97706) : _neutral,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ],
-                              ),
-                            ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.near_me_rounded, size: 13.sp, color: const Color(0xFF15803D)),
+                        SizedBox(width: 4.w),
+                        Text(
+                          isRtl ? 'الأقرب إليك' : 'Nearest',
+                          style: TextStyle(
+                            fontSize: 11.5.sp,
+                            fontWeight: FontWeight.w800,
+                            color: const Color(0xFF15803D),
                           ),
                         ),
-                      );
-                    },
-                  )
-                else
-                  Text(
-                    isRtl ? 'لا توجد رحلات قادمة حالياً' : 'No upcoming trips currently',
-                    style: TextStyle(
-                      fontSize: 12.sp,
-                      color: _neutral,
-                      fontStyle: FontStyle.italic,
+                      ],
                     ),
                   ),
-
-                // Footer Clickable Hint Row
-                SizedBox(height: 14.h),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      isRtl ? 'استعرض الأيام والمواعيد' : 'View days and times',
-                      style: TextStyle(
-                        fontSize: 13.sp,
-                        fontWeight: FontWeight.bold,
-                        color: _navy,
-                      ),
-                    ),
-                    Icon(
-                      isRtl ? Icons.chevron_left_rounded : Icons.chevron_right_rounded,
-                      size: 18.sp,
-                      color: _gold,
-                    ),
-                  ],
-                ),
               ],
             ),
+          ],
+          SizedBox(height: 12.h),
+          Divider(height: 1, thickness: 1, color: _navy.withValues(alpha: 0.08)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEndpointRow({
+    required String name,
+    required String caption,
+    required Color dotColor,
+    required bool filled,
+  }) {
+    return Row(
+      children: [
+        Container(
+          width: 11.r,
+          height: 11.r,
+          decoration: BoxDecoration(
+            color: filled ? dotColor : Colors.white,
+            shape: BoxShape.circle,
+            border: Border.all(color: dotColor, width: 2.5),
           ),
+        ),
+        SizedBox(width: 10.w),
+        SizedBox(
+          width: 40.w, // fits "From" / "من" on one line
+          child: Text(
+            caption,
+            style: TextStyle(fontSize: 11.sp, color: _neutral),
+          ),
+        ),
+        Expanded(
+          child: Text(
+            name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 13.5.sp,
+              fontWeight: FontWeight.w700,
+              color: _txtPrimary,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // "أقرب رحلة: اليوم 06:00" / "Next trip: Wed 06:00"
+  String? _nextDepartureLabel(bool isRtl) {
+    final key = nextDeparture;
+    if (key == null || key.length < 16) return null;
+    final dt = DateTime.tryParse(key.substring(0, 10));
+    if (dt == null) return null;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final diff = dt.difference(today).inDays;
+    const ar = {1: 'الإثنين', 2: 'الثلاثاء', 3: 'الأربعاء', 4: 'الخميس', 5: 'الجمعة', 6: 'السبت', 7: 'الأحد'};
+    const en = {1: 'Mon', 2: 'Tue', 3: 'Wed', 4: 'Thu', 5: 'Fri', 6: 'Sat', 7: 'Sun'};
+    final day = diff == 0
+        ? (isRtl ? 'اليوم' : 'Today')
+        : diff == 1
+            ? (isRtl ? 'بكرة' : 'Tomorrow')
+            : (isRtl ? ar : en)[dt.weekday]!;
+    return '${isRtl ? 'أقرب رحلة' : 'Next trip'}: $day ${Tools.to12h(key.substring(11, 16), isRtl ? 'ar' : 'en')}';
+  }
+
+  Widget _buildFactChip(IconData icon, String label, {bool navy = false}) {
+    final Color bg = navy ? const Color(0xFFEEF4FF) : const Color(0xFFF0FDF4);
+    final Color fg = navy ? _navy : const Color(0xFF15803D);
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      widthFactor: 1,
+      child: Container(
+        padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 5.h),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(20.r),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 13.sp, color: navy ? _navy : const Color(0xFF16A34A)),
+            SizedBox(width: 4.w),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11.5.sp,
+                  fontWeight: FontWeight.w700,
+                  color: fg,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

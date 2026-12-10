@@ -11,9 +11,9 @@ import 'package:beepgo_customer/model/route_details.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:beepgo_customer/gui/widgets/in_app_banner.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:fluttertoast/fluttertoast.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:intl/intl.dart';
@@ -26,9 +26,6 @@ import 'package:beepgo_customer/model/device.dart';
 import 'package:beepgo_customer/model/driver_rating_status.dart';
 import 'package:beepgo_customer/model/loading_state.dart';
 import 'package:beepgo_customer/model/subscription_pass.dart';
-import 'package:beepgo_customer/model/private_car_type.dart';
-import 'package:beepgo_customer/model/private_car.dart';
-import 'package:beepgo_customer/model/private_car_request.dart';
 import 'package:beepgo_customer/model/refund_request.dart';
 import 'package:beepgo_customer/model/customer_ticket.dart';
 import 'package:beepgo_customer/model/my_notification.dart';
@@ -38,7 +35,6 @@ import 'package:beepgo_customer/model/trip.dart';
 import 'package:beepgo_customer/model/user.dart';
 import 'package:beepgo_customer/gui/languages/language_constants.dart';
 import 'package:beepgo_customer/services/service_locator.dart';
-import 'package:beepgo_customer/utils/app_theme.dart';
 import 'package:beepgo_customer/utils/auth.dart';
 import 'package:beepgo_customer/utils/twitter_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -46,6 +42,7 @@ import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:socket_io_client/socket_io_client.dart' as IO;
 
 import '../gui/screens/reservations_screen.dart';
+import '../gui/screens/booking_confirmation_screen.dart';
 import '../model/payment_info.dart';
 import '../model/place.dart';
 import '../model/reservation.dart';
@@ -62,7 +59,6 @@ class MapData{
   LatLng? get currentLatLng => _latLng;
   String? get currentAddress => _address;
   String? get currentDisplayName => _displayName;
-
 
   set currentLatLng(LatLng? latLng) {
     _latLng = latLng;
@@ -91,18 +87,6 @@ class ThisApplicationViewModel extends ChangeNotifier {
   List<SubscriptionPlan> subscriptionPlans = [];
   SubscriptionQuote? subscriptionQuote;
   List<SubscriptionPass> mySubscriptionPasses = [];
-
-  // Private Car Booking properties
-  List<PrivateCarType> privateCarTypes = [];
-  List<PrivateCar> privateCars = [];
-  LoadingState privateCarTypesLoadingState = LoadingState();
-  LoadingState privateCarsLoadingState = LoadingState();
-
-  // Private Car Requests
-  List<PrivateCarRequest> privateCarRequests = [];
-  LoadingState privateCarRequestsLoadingState = LoadingState();
-  LoadingState privateCarRequestDetailsLoadingState = LoadingState();
-  LoadingState payPrivateCarRequestLoadingState = LoadingState();
 
   LoadingState subscriptionRoutesLoadingState = LoadingState();
   LoadingState subscriptionPlansLoadingState = LoadingState();
@@ -140,8 +124,6 @@ class ThisApplicationViewModel extends ChangeNotifier {
   bool? isLoggedIn;
   String? apiToken;
   DbUser? currentUser;
-
-
 
   IO.Socket? _trackingSocket;
   String? _trackingChannel;
@@ -273,7 +255,6 @@ class ThisApplicationViewModel extends ChangeNotifier {
     }
   }
 
-
   LoadingState? signInLoadingState = LoadingState();
   LoadingState? signOutLoadingState = LoadingState();
   LoadingState? signUpLoadingState = LoadingState();
@@ -354,6 +335,10 @@ class ThisApplicationViewModel extends ChangeNotifier {
     String? t = await getApiToken();
     bool isUserLoggedIn = (t != null);
     if(isUserLoggedIn == true) {
+      // A saved login counts as signed in right away. Startup only waits a few seconds
+      // for this check, so on a slow server the app used to show the sign-in screen
+      // although the login was still valid. A real rejection (401/403) signs out below.
+      isLoggedIn = true;
       try {
         AuthResponse? resp = await _apiService.verifyUser(
             apiToken!, deviceData["model"]);
@@ -373,7 +358,10 @@ class ThisApplicationViewModel extends ChangeNotifier {
         if (kDebugMode) {
           print(e);
         }
-        signOut();
+        // only a rejected login signs out; a slow or unreachable server keeps the saved session
+        if (e.toString().contains('unauthenticated')) {
+          signOut();
+        }
       }
     }
     //check if otp is required
@@ -560,13 +548,7 @@ class ThisApplicationViewModel extends ChangeNotifier {
     resetPasswordLoadingState.setLoadingStatus(ScreenState.LOADING, this);
     auth.sendPasswordResetEmail(email).then((value) {
       resetPasswordLoadingState.setError(null);
-      Fluttertoast.showToast(
-          msg:
-          'Password reset link sent to your email successfully.',
-          toastLength: Toast.LENGTH_LONG,
-          gravity: ToastGravity.BOTTOM,
-          backgroundColor: AppTheme.normalGrey,
-          textColor: Colors.white);
+      InAppBanner.show(title: 'Password reset link sent to your email successfully.', type: InAppBannerType.success);
 
       Future.delayed(const Duration(milliseconds: 50), () {
         Navigator.pop(context);
@@ -845,8 +827,6 @@ class ThisApplicationViewModel extends ChangeNotifier {
     });
   }
 
-
-
   //////////////////////////// Complaints //////////////////////////////////////
   LoadingState createComplaintLoadingState = LoadingState();
 
@@ -1098,53 +1078,6 @@ class ThisApplicationViewModel extends ChangeNotifier {
 
   List<TripSearchV2Item> tripSearchV2Results = [];
   TripSearchV2Response? tripSearchV2Response;
-
-  void getTripSearchV2Endpoint(
-      String? startAddress,
-      String? destinationAddress,
-      double? startLat,
-      double? startLng,
-      double? endLat,
-      double? endLng,
-      DateTime? date) async {
-    String? token = await getApiToken();
-    tripSearchV2Results = [];
-    tripSearchV2Response = null;
-    final int currentToken = ++_searchToken;
-    tripSearchLoadingState.setLoadingStatus(ScreenState.LOADING, this);
-
-    callEndpoint(
-        _apiService.getTripSearchResultsV2(
-            token,
-            startAddress,
-            destinationAddress,
-            startLat,
-            startLng,
-            endLat,
-            endLng,
-            date),
-        tripSearchLoadingState,
-        this, (resp) {
-      if (currentToken != _searchToken) {
-        if (kDebugMode) {
-          print(
-              "[Search Token V2] Ignored response for outdated token $currentToken (latest is $_searchToken)");
-        }
-        return;
-      }
-
-      final v2Resp = resp as TripSearchV2Response;
-      tripSearchV2Response = v2Resp;
-      tripSearchV2Results = v2Resp.results ?? [];
-
-      if (v2Resp.meta?.currencyCode != null && v2Resp.meta!.currencyCode!.isNotEmpty) {
-        settings ??= Setting();
-        settings?.currencyCode = v2Resp.meta!.currencyCode;
-      }
-
-      tripSearchLoadingState.setError(null);
-    });
-  }
 
   //getTripDetailsEndpoint
   LoadingState plannedTripDetailsLoadingState = LoadingState();
@@ -1466,7 +1399,6 @@ class ThisApplicationViewModel extends ChangeNotifier {
           });
     });
 
-
   }
 
   /////////////////////Pay//////////////////////////////////////
@@ -1487,6 +1419,7 @@ class ThisApplicationViewModel extends ChangeNotifier {
     double? endPointLat,
     double? endPointLng,
     int? seatsCount,
+    BookingConfirmationData? confirmationData,
   }) { // Pay for a trip
     if (apiToken == null) return;
 
@@ -1521,12 +1454,13 @@ class ThisApplicationViewModel extends ChangeNotifier {
                 Navigator.of(context).popUntil((route) => route.isFirst);
               });
               Future.delayed(const Duration(milliseconds: 50), () {
-                //push reservation screen
+                //push booking confirmation screen (or reservation screen when no booking details are given)
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                      builder: (context) =>
-                          const ReservationsScreen(showBar: true,)
+                      builder: (context) => confirmationData != null
+                          ? BookingConfirmationScreen(data: confirmationData, reservationId: resp.reservationId)
+                          : const ReservationsScreen(showBar: true,)
                   ),
                 );
               });
@@ -1534,184 +1468,6 @@ class ThisApplicationViewModel extends ChangeNotifier {
           }
           else {
             payForTripLoadingState.setError(resp.message);
-          }
-        });
-  }
-
-  Future<bool> submitPrivateTrip(Map<String, dynamic> payload) async {
-    if (apiToken == null) {
-      await isUserLoggedIn();
-    }
-    if (apiToken == null) {
-      throw Exception("unauthenticated");
-    }
-    return await _apiService.submitPrivateTripRequest(apiToken!, payload);
-  }
-
-  Future<bool> submitPrivateCarContract(Map<String, dynamic> payload) async {
-    if (apiToken == null) {
-      await isUserLoggedIn();
-    }
-    if (apiToken == null) {
-      throw Exception("unauthenticated");
-    }
-    return await _apiService.submitPrivateCarContractRequest(apiToken!, payload);
-  }
-
-  Future<void> fetchPrivateCarRequests() async {
-    privateCarRequestsLoadingState.setLoadingStatus(ScreenState.LOADING, this);
-    try {
-      if (apiToken == null) {
-        await isUserLoggedIn();
-      }
-      if (apiToken != null) {
-        privateCarRequests = await _apiService.getMyPrivateCarRequests(apiToken!);
-        privateCarRequestsLoadingState.loadError = 0;
-        privateCarRequestsLoadingState.setLoadingStatus(ScreenState.FINISH, this);
-      } else {
-        throw Exception("Not logged in");
-      }
-    } catch (e) {
-      privateCarRequestsLoadingState.loadError = 1;
-      privateCarRequestsLoadingState.error = e.toString();
-      privateCarRequestsLoadingState.setLoadingStatus(ScreenState.FINISH, this);
-    }
-  }
-
-  Future<PrivateCarRequest> fetchPrivateCarRequestDetails(int id) async {
-    privateCarRequestDetailsLoadingState.setLoadingStatus(ScreenState.LOADING, this);
-    try {
-      if (apiToken == null) {
-        await isUserLoggedIn();
-      }
-      if (apiToken != null) {
-        final details = await _apiService.getPrivateCarRequestDetails(apiToken!, id);
-        privateCarRequestDetailsLoadingState.loadError = 0;
-        privateCarRequestDetailsLoadingState.setLoadingStatus(ScreenState.FINISH, this);
-        return details;
-      } else {
-        throw Exception("Not logged in");
-      }
-    } catch (e) {
-      privateCarRequestDetailsLoadingState.loadError = 1;
-      privateCarRequestDetailsLoadingState.error = e.toString();
-      privateCarRequestDetailsLoadingState.setLoadingStatus(ScreenState.FINISH, this);
-      rethrow;
-    }
-  }
-
-  Future<Map<String, dynamic>> payPrivateCarRequest(int id) async {
-    payPrivateCarRequestLoadingState.setLoadingStatus(ScreenState.LOADING, this);
-    try {
-      if (apiToken == null) {
-        await isUserLoggedIn();
-      }
-      if (apiToken != null) {
-        final result = await _apiService.payPrivateCarRequest(apiToken!, id);
-        if (result['success'] == true && result['data'] != null) {
-          final data = result['data'];
-          if (data['new_wallet_balance'] != null) {
-            currentUser!.wallet = double.tryParse(data['new_wallet_balance'].toString()) ?? currentUser!.wallet;
-          }
-        }
-        payPrivateCarRequestLoadingState.loadError = 0;
-        payPrivateCarRequestLoadingState.setLoadingStatus(ScreenState.FINISH, this);
-        return result;
-      } else {
-        throw Exception("Not logged in");
-      }
-    } catch (e) {
-      payPrivateCarRequestLoadingState.loadError = 1;
-      payPrivateCarRequestLoadingState.error = e.toString();
-      payPrivateCarRequestLoadingState.setLoadingStatus(ScreenState.FINISH, this);
-      rethrow;
-    }
-  }
-
-  //sendNonceForTrip
-  LoadingState sendNonceForTripLoadingState = LoadingState();
-  void sendNonceForTripEndpoint(String nonce, String amount) { // Send invoice to server
-    if (apiToken == null) return;
-
-    callEndpoint(_apiService.sendNonceForTrip(apiToken!, nonce, amount),
-        sendNonceForTripLoadingState, this,
-            (resp) {
-          if (resp.success) {
-            settings ??= Setting();
-            settings?.currencyCode = resp.currencyCode;
-            settings?.paymentMethod = resp.paymentMethod;
-            currentUser!.wallet = resp.walletBalance;
-            payments = resp.items;
-            sendNonceForTripLoadingState.setError(null);
-          }
-          else {
-            sendNonceForTripLoadingState.setError(resp.message);
-          }
-        });
-  }
-
-  //sendPaymentID for RazorPay
-  LoadingState sendRazorPayPaymentIDLoadingState = LoadingState();
-  void sendRazorPayPaymentIDEndpoint(String? paymentID) { // Send payment id to server
-    if (apiToken == null) return;
-
-    callEndpoint(_apiService.sendRazorPayPaymentID(apiToken!, paymentID),
-        sendRazorPayPaymentIDLoadingState, this,
-            (resp) {
-          if (resp.success) {
-            settings ??= Setting();
-            settings?.currencyCode = resp.currencyCode;
-            settings?.paymentMethod = resp.paymentMethod;
-            currentUser!.wallet = resp.walletBalance;
-            payments = resp.items;
-            sendRazorPayPaymentIDLoadingState.setError(null);
-          }
-          else {
-            sendRazorPayPaymentIDLoadingState.setError(resp.message);
-          }
-        });
-  }
-
-  //send transactionId for Flutterwave
-  LoadingState sendFlutterwaveTransactionIDLoadingState = LoadingState();
-  void sendFlutterwaveTransactionIDEndpoint(String? transactionID) { // Send transaction id to server
-    if (apiToken == null) return;
-
-    callEndpoint(_apiService.sendFlutterwaveTransactionID(apiToken!, transactionID),
-        sendFlutterwaveTransactionIDLoadingState, this,
-            (resp) {
-          if (resp.success) {
-            settings ??= Setting();
-            settings?.currencyCode = resp.currencyCode;
-            settings?.paymentMethod = resp.paymentMethod;
-            currentUser!.wallet = resp.walletBalance;
-            payments = resp.items;
-            sendFlutterwaveTransactionIDLoadingState.setError(null);
-          }
-          else {
-            sendFlutterwaveTransactionIDLoadingState.setError(resp.message);
-          }
-        });
-  }
-
-  //sendTranRef for Paytabs
-  LoadingState sendPaytabsTransRefLoadingState = LoadingState();
-  void sendPaytabsTransRefEndpoint(String? tranRef) { // Send TranRef to server
-    if (apiToken == null) return;
-
-    callEndpoint(_apiService.sendPaytabsTransRef(apiToken!, tranRef),
-        sendPaytabsTransRefLoadingState, this,
-            (resp) {
-          if (resp.success) {
-            settings ??= Setting();
-            settings?.currencyCode = resp.currencyCode;
-            settings?.paymentMethod = resp.paymentMethod;
-            currentUser!.wallet = resp.walletBalance;
-            payments = resp.items;
-            sendPaytabsTransRefLoadingState.setError(null);
-          }
-          else {
-            sendPaytabsTransRefLoadingState.setError(resp.message);
           }
         });
   }
@@ -1749,12 +1505,7 @@ class ThisApplicationViewModel extends ChangeNotifier {
     callEndpoint(_apiService.requestDeleteAccount(apiToken!),
         requestDeleteAccountLoadingState, this, (_) {
           requestDeleteAccountLoadingState.setError(null);
-          Fluttertoast.showToast(
-              msg: 'Request sent successfully.',
-              toastLength: Toast.LENGTH_LONG,
-              gravity: ToastGravity.BOTTOM,
-              backgroundColor: AppTheme.normalGrey,
-              textColor: Colors.white);
+          InAppBanner.show(title: 'Request sent successfully.', type: InAppBannerType.success);
           signOut();
         });
   }
@@ -1772,15 +1523,9 @@ class ThisApplicationViewModel extends ChangeNotifier {
       promoCodeDiscount = resp;
       //round to 2 decimal places
       promoCodeDiscount = double.parse((promoCodeDiscount!).toStringAsFixed(2));
-      Fluttertoast.showToast(
-          msg: 'Promo code applied successfully.',
-          toastLength: Toast.LENGTH_LONG,
-          gravity: ToastGravity.BOTTOM,
-          backgroundColor: AppTheme.normalGrey,
-          textColor: Colors.white);
+      InAppBanner.show(title: 'Promo code applied successfully.', type: InAppBannerType.success);
     });
   }
-
 
 /////////////////////////////UserPublicProfile///////////////////////////////
 
@@ -1893,12 +1638,7 @@ class ThisApplicationViewModel extends ChangeNotifier {
             successMsg = translation(context)?.locationSavedSuccessfully ?? 'Location saved successfully';
           }
 
-          Fluttertoast.showToast(
-              msg: successMsg,
-              toastLength: Toast.LENGTH_LONG,
-              gravity: ToastGravity.BOTTOM,
-              backgroundColor: AppTheme.normalGrey,
-              textColor: Colors.white);
+          InAppBanner.show(title: successMsg, type: InAppBannerType.success);
         }, context: context);
   }
 
@@ -2042,6 +1782,8 @@ class ThisApplicationViewModel extends ChangeNotifier {
     required String endStopId,
     required String startDate,
     required String paymentMethod,
+    String? tripId,
+    bool policyAccepted = false,
   }) async {
     if (apiToken == null) throw Exception("unauthenticated");
     return await _apiService.purchaseSubscriptionPass(
@@ -2052,6 +1794,8 @@ class ThisApplicationViewModel extends ChangeNotifier {
       endStopId: endStopId,
       startDate: startDate,
       paymentMethod: paymentMethod,
+      tripId: tripId,
+      policyAccepted: policyAccepted,
     );
   }
 
@@ -2074,47 +1818,6 @@ class ThisApplicationViewModel extends ChangeNotifier {
       startStopId: startStopId,
       endStopId: endStopId,
     );
-  }
-
-  Future<void> fetchPrivateCarTypes() async {
-    privateCarTypesLoadingState.setLoadingStatus(ScreenState.LOADING, this);
-    try {
-      if (apiToken == null) {
-        await isUserLoggedIn();
-      }
-      if (apiToken != null) {
-        privateCarTypes = await _apiService.getPrivateCarTypes(apiToken!);
-        privateCarTypes.sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
-        privateCarTypesLoadingState.loadError = 0;
-        privateCarTypesLoadingState.setLoadingStatus(ScreenState.FINISH, this);
-      } else {
-        throw Exception("Not logged in");
-      }
-    } catch (e) {
-      privateCarTypesLoadingState.loadError = 1;
-      privateCarTypesLoadingState.error = e.toString();
-      privateCarTypesLoadingState.setLoadingStatus(ScreenState.FINISH, this);
-    }
-  }
-
-  Future<void> fetchPrivateCarsByType(int carTypeId) async {
-    privateCarsLoadingState.setLoadingStatus(ScreenState.LOADING, this);
-    try {
-      if (apiToken == null) {
-        await isUserLoggedIn();
-      }
-      if (apiToken != null) {
-        privateCars = await _apiService.getPrivateCarsByType(apiToken!, carTypeId);
-        privateCarsLoadingState.loadError = 0;
-        privateCarsLoadingState.setLoadingStatus(ScreenState.FINISH, this);
-      } else {
-        throw Exception("Not logged in");
-      }
-    } catch (e) {
-      privateCarsLoadingState.loadError = 1;
-      privateCarsLoadingState.error = e.toString();
-      privateCarsLoadingState.setLoadingStatus(ScreenState.FINISH, this);
-    }
   }
 
   ///////////////////// Refund Requests ///////////////////////////

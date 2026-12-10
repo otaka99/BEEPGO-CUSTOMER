@@ -1,13 +1,21 @@
 import 'dart:async';
+import 'package:beepgo_customer/utils/saved_location.dart';
+import 'package:beepgo_customer/gui/widgets/trip_type_filter.dart';
+import 'package:beepgo_customer/utils/tools.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:intl/intl.dart' as intl;
+import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:beepgo_customer/connection/all_apis.dart';
 import 'package:beepgo_customer/connection/round_trip_api.dart';
+import 'package:beepgo_customer/connection/response/trip_search_v2_response.dart';
 import 'package:beepgo_customer/gui/languages/language_constants.dart';
 import 'package:beepgo_customer/gui/screens/shuttle_date_time_selection_screen.dart';
+import 'package:beepgo_customer/gui/screens/set_location_on_map_screen.dart';
+import 'package:beepgo_customer/model/place.dart';
 import 'package:beepgo_customer/gui/widgets/discovery_route_preview_card.dart';
 import 'package:beepgo_customer/utils/app_theme.dart';
 import 'package:beepgo_customer/view_models/this_application_view_model.dart';
@@ -23,10 +31,14 @@ class ShuttleDiscoveryScreen extends StatefulWidget {
   final String? areaFilter;
   final String? areaTitle;
 
+  /// Opened from the home search bar: focus the search field right away.
+  final bool focusSearch;
+
   const ShuttleDiscoveryScreen({
     Key? key,
     this.areaFilter,
     this.areaTitle,
+    this.focusSearch = false,
   }) : super(key: key);
 
   @override
@@ -42,18 +54,25 @@ class _ShuttleDiscoveryScreenState extends State<ShuttleDiscoveryScreen> {
   bool _isLoading = true;
   String _errorMessage = '';
   List<Map<String, dynamic>> _tripsList = [];
+  TripTypeFilterValue _tripType = TripTypeFilterValue.all;
   Set<int> _roundTripEligibleRouteIds = <int>{};
+  // false while the per-route round-trip check is still running (labels/filter wait for it)
+  bool _roundTripChecked = false;
   LatLng? _userLocation;
   String? _activeAreaFilter;
   String? _activeAreaTitle;
+  String? _userAreaName;
+  int _sortTab = 0; // 0: nearest, 1: all routes, 2: next departure
 
   @override
   void initState() {
     super.initState();
     _activeAreaFilter = widget.areaFilter;
     _activeAreaTitle = widget.areaTitle;
-    _initUserLocation();
-    _fetchDiscoveryTrips();
+    // location first (saved choice, else GPS), then the routes, so "Nearest" uses it
+    _initUserLocation().whenComplete(() {
+      if (mounted) _fetchDiscoveryTrips();
+    });
   }
 
   @override
@@ -64,6 +83,16 @@ class _ShuttleDiscoveryScreenState extends State<ShuttleDiscoveryScreen> {
   }
 
   Future<void> _initUserLocation() async {
+    final saved = await SavedLocation.load();
+    if (saved != null) {
+      if (!mounted) return;
+      setState(() {
+        _userLocation = LatLng(saved.latitude, saved.longitude);
+        _userAreaName = saved.label;
+      });
+      if (saved.label == null) _resolveUserAreaName();
+      return;
+    }
     try {
       bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (serviceEnabled) {
@@ -77,10 +106,46 @@ class _ShuttleDiscoveryScreenState extends State<ShuttleDiscoveryScreen> {
             setState(() {
               _userLocation = LatLng(position.latitude, position.longitude);
             });
+            _resolveUserAreaName();
           }
         }
       }
     } catch (_) {}
+  }
+
+  Future<void> _resolveUserAreaName() async {
+    if (_userLocation == null) return;
+    try {
+      final placeMarks = await placemarkFromCoordinates(
+          _userLocation!.latitude, _userLocation!.longitude);
+      if (!mounted || placeMarks.isEmpty) return;
+      final p = placeMarks.first;
+      final name = [p.subLocality, p.locality, p.subAdministrativeArea]
+          .firstWhere((s) => s != null && s.trim().isNotEmpty, orElse: () => null);
+      if (name != null) {
+        setState(() {
+          _userAreaName = name;
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _changeLocation() async {
+    Place? result = await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const SetLocationOnMapScreen(action: "SetAddress"),
+      ),
+    );
+    if (result == null || result.latitude == null || result.longitude == null || !mounted) return;
+    setState(() {
+      _userLocation = LatLng(result.latitude!, result.longitude!);
+      _userAreaName = result.address;
+      _sortTab = 0;
+    });
+    // remembered for next time (both route lists)
+    SavedLocation.save(result.latitude!, result.longitude!, result.address);
+    _fetchDiscoveryTrips(_searchController.text);
   }
 
   Future<void> _fetchDiscoveryTrips([String? query]) async {
@@ -105,21 +170,47 @@ class _ShuttleDiscoveryScreenState extends State<ShuttleDiscoveryScreen> {
         params['place_lng'] = _userLocation!.longitude.toString();
       }
 
-      final res = await _api.getTripSearchResultsV2(
-        token,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        extraParams: params,
-      );
+      // The server returns 4 days per request (the given date + 3), so ask for
+      // a second window starting 4 days ahead to cover the whole week. The
+      // second window is best effort: if it fails we still show the first.
+      final secondStart = intl.DateFormat('yyyy-MM-dd')
+          .format(DateTime.now().add(const Duration(days: 4)));
+      final results = await Future.wait([
+        _api.getTripSearchResultsV2(
+          token,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          extraParams: params,
+        ),
+        _api
+            .getTripSearchResultsV2(
+              token,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              extraParams: {...params, 'date': secondStart},
+            )
+            .then<TripSearchV2Response?>((r) => r)
+            .catchError((_) => null),
+      ]);
+      final res = results[0]!;
+      final laterWeek = results[1];
       if (!mounted) return;
 
       if (res.trips != null) {
-        final rawTrips = List<Map<String, dynamic>>.from(res.trips!);
+        final rawTrips = <Map<String, dynamic>>[
+          ...List<Map<String, dynamic>>.from(res.trips!),
+          ...List<Map<String, dynamic>>.from(laterWeek?.trips ?? const []),
+        ];
         final Map<int, Map<String, dynamic>> groupedByRoute = {};
 
         for (var trip in rawTrips) {
@@ -139,6 +230,15 @@ class _ShuttleDiscoveryScreenState extends State<ShuttleDiscoveryScreen> {
               trip['trip_type']?.toString() == 'round_trip') {
             groupedByRoute[rId]!['is_round_trip'] = true;
           }
+
+          // Union of the operating weekdays of every trip on this route
+          final weekdays = <int>{
+            ...((groupedByRoute[rId]!['operating_weekdays_set'] as Set<int>?) ?? const <int>{}),
+            ...((trip['operating_weekdays'] as List?) ?? const [])
+                .map((d) => int.tryParse(d.toString()))
+                .whereType<int>(),
+          };
+          groupedByRoute[rId]!['operating_weekdays_set'] = weekdays;
 
           final existingOccurrences = groupedByRoute[rId]!['occurrences'] as List<Map<String, dynamic>>;
           final newOccurrences = List<Map<String, dynamic>>.from(trip['occurrences'] ?? []);
@@ -167,6 +267,7 @@ class _ShuttleDiscoveryScreenState extends State<ShuttleDiscoveryScreen> {
         setState(() {
           _tripsList = groupedByRoute.values.toList();
           _isLoading = false;
+          _roundTripChecked = false;
         });
         _probeRoundTripRoutes(groupedByRoute.keys.where((k) => k > 0).toList());
       } else {
@@ -179,14 +280,17 @@ class _ShuttleDiscoveryScreenState extends State<ShuttleDiscoveryScreen> {
       if (!mounted) return;
       setState(() {
         _isLoading = false;
-        _errorMessage = e.toString();
+        _errorMessage = Tools.friendlyError(e);
       });
     }
   }
 
   Future<void> _probeRoundTripRoutes(List<int> routeIds) async {
     final token = thisAppModel.apiToken;
-    if (token == null || token.isEmpty || routeIds.isEmpty) return;
+    if (token == null || token.isEmpty || routeIds.isEmpty) {
+      if (mounted) setState(() => _roundTripChecked = true);
+      return;
+    }
     final api = RoundTripApi(token);
     final eligibleRoutes = <int>{..._roundTripEligibleRouteIds};
     await Future.wait(
@@ -202,6 +306,7 @@ class _ShuttleDiscoveryScreenState extends State<ShuttleDiscoveryScreen> {
     if (!mounted) return;
     setState(() {
       _roundTripEligibleRouteIds = eligibleRoutes;
+      _roundTripChecked = true;
     });
   }
 
@@ -219,48 +324,90 @@ class _ShuttleDiscoveryScreenState extends State<ShuttleDiscoveryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: _bg,
-      appBar: AppBar(
-        backgroundColor: _navy,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: Text(
-          translation(context)?.shuttleTrips ?? 'رحلات شاتل',
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 20.sp,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        centerTitle: true,
-      ),
-      body: SafeArea(
-        child: Column(
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
+    final areaName = _activeAreaTitle ?? _activeAreaFilter;
+    final hasArea = areaName != null && areaName.isNotEmpty;
+    final sortedTrips = _getSortedTrips();
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        backgroundColor: _bg,
+        body: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Top Hero Header + Search Bar
             Container(
-              decoration: const BoxDecoration(
-                color: _navy,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF082C69), // Navy primary
+                    Color(0xFF061B40), // Dark navy
+                  ],
+                ),
                 borderRadius: BorderRadius.only(
-                  bottomLeft: Radius.circular(24),
-                  bottomRight: Radius.circular(24),
+                  bottomLeft: Radius.circular(28.r),
+                  bottomRight: Radius.circular(28.r),
                 ),
               ),
-              padding: EdgeInsets.fromLTRB(20.w, 10.h, 20.w, 24.h),
+              padding: EdgeInsets.fromLTRB(
+                  16.w, MediaQuery.of(context).padding.top + 10.h, 16.w, 20.h),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // Row 1: Back Button & Logo
+                  Row(
+                    children: [
+                      // back on the leading side (right in Arabic), logo at the end
+                      GestureDetector(
+                        onTap: () => Navigator.pop(context),
+                        child: Container(
+                          padding: EdgeInsets.all(7.r),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white.withOpacity(0.5)),
+                          ),
+                          child: Icon(
+                            Icons.arrow_back_ios_new_rounded,
+                            color: Colors.white,
+                            size: 17.sp,
+                          ),
+                        ),
+                      ),
+                      const Spacer(),
+                      Image.asset(
+                        'assets/images/beepgo_logo.png',
+                        height: 32.h,
+                        fit: BoxFit.contain,
+                        color: Colors.white,
+                        colorBlendMode: BlendMode.srcIn,
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: 14.h),
+                  // Row 2: Title & Subtitle
                   Text(
-                    translation(context)?.searchAreaOrStop ?? 'اختر رحلتك أو ابحث عن منطقة قريبة منك',
+                    hasArea
+                        ? (isRtl ? 'خطوط $areaName' : '$areaName Routes')
+                        : (translation(context)?.shuttleTrips ?? 'رحلات شاتل'),
                     style: TextStyle(
-                      color: Colors.white.withOpacity(0.9),
-                      fontSize: 14.sp,
-                      fontWeight: FontWeight.w500,
+                      color: Colors.white,
+                      fontSize: 22.sp,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  SizedBox(height: 2.h),
+                  Text(
+                    hasArea
+                        ? (isRtl
+                            ? 'اعرض الخطوط المتاحة داخل $areaName وابحث عن الأقرب إليك'
+                            : 'View available routes in $areaName and find the nearest to you')
+                        : (translation(context)?.searchAreaOrStop ?? 'اختر رحلتك أو ابحث عن منطقة قريبة منك'),
+                    style: TextStyle(
+                      color: Colors.white.withOpacity(0.75),
+                      fontSize: 12.sp,
                     ),
                   ),
                   SizedBox(height: 14.h),
@@ -268,109 +415,131 @@ class _ShuttleDiscoveryScreenState extends State<ShuttleDiscoveryScreen> {
                   Container(
                     decoration: BoxDecoration(
                       color: Colors.white,
-                      borderRadius: BorderRadius.circular(16.r),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.08),
-                          blurRadius: 12,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
+                      borderRadius: BorderRadius.circular(14.r),
                     ),
                     child: TextField(
                       controller: _searchController,
+                      autofocus: widget.focusSearch,
                       onChanged: _onSearchChanged,
-                      style: TextStyle(fontSize: 15.sp, color: _txtPrimary),
+                      style: TextStyle(fontSize: 14.sp, color: _txtPrimary),
                       decoration: InputDecoration(
-                        hintText: translation(context)?.searchAreaPlaceholder ?? 'ابحث عن منطقة أو محطة...',
-                        hintStyle: TextStyle(color: _neutral.withOpacity(0.7), fontSize: 14.sp),
-                        prefixIcon: const Icon(Icons.search_rounded, color: _navy),
+                        hintText: isRtl ? 'ابحث عن خط أو منطقة' : 'Search for a route or area',
+                        hintStyle: TextStyle(color: _neutral.withOpacity(0.7), fontSize: 13.sp),
                         suffixIcon: _searchController.text.isNotEmpty
                             ? IconButton(
                                 icon: const Icon(Icons.close_rounded, color: _neutral),
                                 onPressed: _clearSearch,
                               )
-                            : null,
+                            : const Icon(Icons.search_rounded, color: _txtPrimary),
                         border: InputBorder.none,
-                        contentPadding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        contentPadding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 13.h),
                       ),
                     ),
                   ),
                 ],
               ),
             ),
-            if (_activeAreaFilter != null && _activeAreaFilter!.isNotEmpty)
-              Container(
-                margin: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 0),
-                padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 8.h),
-                decoration: BoxDecoration(
-                  color: _navy.withOpacity(0.06),
-                  borderRadius: BorderRadius.circular(12.r),
-                  border: Border.all(color: _gold.withOpacity(0.8), width: 1.2),
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.location_on_rounded, color: _gold, size: 18.sp),
-                    SizedBox(width: 8.w),
-                    Expanded(
-                      child: Text(
-                        Directionality.of(context) == TextDirection.rtl
-                            ? 'رحلات داخل نطاق ${_activeAreaTitle ?? _activeAreaFilter}'
-                            : 'Trips in ${_activeAreaTitle ?? _activeAreaFilter} area',
-                        style: TextStyle(
-                          color: _navy,
-                          fontSize: 13.sp,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    GestureDetector(
-                      onTap: () {
-                        setState(() {
-                          _activeAreaFilter = null;
-                          _activeAreaTitle = null;
-                        });
-                        _fetchDiscoveryTrips(_searchController.text);
-                      },
-                      child: Container(
-                        padding: EdgeInsets.all(4.r),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(0.08),
-                              blurRadius: 4,
-                              offset: const Offset(0, 1),
-                            )
-                          ],
-                        ),
-                        child: Icon(Icons.close_rounded, size: 14.sp, color: _navy),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
 
-            SizedBox(height: 14.h),
+            // Current Location Row
+            Padding(
+              padding: EdgeInsets.fromLTRB(16.w, 14.h, 16.w, 0),
+              child: Row(
+                children: [
+                  Container(
+                    padding: EdgeInsets.all(5.r),
+                    decoration: BoxDecoration(
+                      color: _navy.withOpacity(0.08),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(Icons.location_on_rounded, color: _navy, size: 15.sp),
+                  ),
+                  SizedBox(width: 8.w),
+                  Expanded(
+                    child: Text.rich(
+                      TextSpan(
+                        text: isRtl ? 'موقعك الحالي: ' : 'Your location: ',
+                        style: TextStyle(fontSize: 12.5.sp, color: _neutral),
+                        children: [
+                          TextSpan(
+                            text: Tools.cleanAddress(_userAreaName) ?? (isRtl ? 'غير محدد' : 'Not set'),
+                            style: TextStyle(
+                              fontSize: 12.5.sp,
+                              fontWeight: FontWeight.w800,
+                              color: _txtPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  GestureDetector(
+                    onTap: _changeLocation,
+                    child: Container(
+                      padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 4.h),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(20.r),
+                        border: Border.all(color: _gold),
+                      ),
+                      child: Text(
+                        isRtl ? 'تغيير' : 'Change',
+                        style: TextStyle(
+                          fontSize: 11.5.sp,
+                          fontWeight: FontWeight.w700,
+                          color: const Color(0xFFB45309),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            // Sort Tabs: Nearest / All Routes / Most Frequent
+            Padding(
+              padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 4.h),
+              child: Row(
+                children: [
+                  _buildSortTab(0, Icons.location_on_rounded, isRtl ? 'الأقرب إليك' : 'Nearest'),
+                  SizedBox(width: 8.w),
+                  _buildSortTab(1, Icons.directions_bus_rounded, isRtl ? 'كل الخطوط' : 'All Routes'),
+                  SizedBox(width: 8.w),
+                  _buildSortTab(2, Icons.schedule_rounded, isRtl ? 'أقرب موعد' : 'Next departure'),
+                ],
+              ),
+            ),
+            // One way / round trip filter
+            Padding(
+              padding: EdgeInsets.fromLTRB(16.w, 6.h, 16.w, 2.h),
+              child: TripTypeFilter(
+                value: _tripType,
+                onChanged: (v) => setState(() => _tripType = v),
+              ),
+            ),
 
             // Content List
             Expanded(
-              child: _isLoading
+              child: (_isLoading || (!_roundTripChecked && _tripType != TripTypeFilterValue.all))
                   ? const Center(child: CircularProgressIndicator(color: _navy))
                   : _errorMessage.isNotEmpty
                       ? _buildErrorView()
-                      : _tripsList.isEmpty
+                      : sortedTrips.isEmpty
                           ? _buildEmptyState()
                           : RefreshIndicator(
                               color: _navy,
                               onRefresh: () => _fetchDiscoveryTrips(_searchController.text),
                               child: ListView.builder(
-                                padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
-                                itemCount: _tripsList.length,
+                                padding: EdgeInsets.fromLTRB(16.w, 8.h, 16.w,
+                                    16.h + MediaQuery.of(context).padding.bottom),
+                                itemCount: sortedTrips.length,
                                 itemBuilder: (context, index) {
-                                  final tripData = _tripsList[index];
-                                  return _buildTripCard(tripData);
+                                  final tripData = sortedTrips[index];
+                                  return _buildTripCard(tripData,
+                                      isNearest: _sortTab == 0 && index == 0 && tripData['matched_stop'] != null);
                                 },
                               ),
                             ),
@@ -381,56 +550,102 @@ class _ShuttleDiscoveryScreenState extends State<ShuttleDiscoveryScreen> {
     );
   }
 
-  Widget _buildEmptyState() {
-    return Center(
-      child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: 32.w),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.directions_bus_rounded, size: 72.r, color: _neutral.withOpacity(0.4)),
-            SizedBox(height: 16.h),
-            Text(
-              _searchController.text.isNotEmpty
-                  ? (translation(context)?.noNearbyTrips ?? 'لا توجد رحلات تمر بالقرب من هذا المكان')
-                  : (translation(context)?.noAvailableTrips ?? 'لا توجد رحلات متاحة حالياً'),
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 16.sp, fontWeight: FontWeight.bold, color: _txtPrimary),
-            ),
-            SizedBox(height: 20.h),
-            if (_searchController.text.isNotEmpty)
-              ElevatedButton.icon(
-                onPressed: _clearSearch,
-                icon: const Icon(Icons.refresh_rounded),
-                label: Text(translation(context)?.browseAllTrips ?? 'عرض كل الرحلات المتاحة'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _navy,
-                  foregroundColor: Colors.white,
-                  padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 12.h),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
+  Widget _buildSortTab(int tab, IconData icon, String label) {
+    final isSelected = _sortTab == tab;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () {
+          setState(() {
+            _sortTab = tab;
+          });
+        },
+        child: Container(
+          height: 38.h,
+          decoration: BoxDecoration(
+            color: isSelected ? _gold : Colors.white,
+            borderRadius: BorderRadius.circular(12.r),
+            border: Border.all(color: isSelected ? _gold : const Color(0xFFE2E8F0)),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 15.sp, color: isSelected ? Colors.white : _navy),
+              SizedBox(width: 4.w),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5.sp,
+                    fontWeight: FontWeight.w700,
+                    color: isSelected ? Colors.white : _txtPrimary,
+                  ),
                 ),
               ),
-          ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+  Widget _buildEmptyState() {
+    return SingleChildScrollView(
+      padding: EdgeInsets.symmetric(vertical: 32.h),
+      child: Center(
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: 32.w),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.directions_bus_rounded, size: 72.r, color: _neutral.withOpacity(0.4)),
+              SizedBox(height: 16.h),
+              Text(
+                _searchController.text.isNotEmpty
+                    ? (translation(context)?.noNearbyTrips ?? 'لا توجد رحلات تمر بالقرب من هذا المكان')
+                    : (translation(context)?.noAvailableTrips ?? 'لا توجد رحلات متاحة حالياً'),
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 16.sp, fontWeight: FontWeight.bold, color: _txtPrimary),
+              ),
+              SizedBox(height: 20.h),
+              if (_searchController.text.isNotEmpty)
+                ElevatedButton.icon(
+                  onPressed: _clearSearch,
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: Text(translation(context)?.browseAllTrips ?? 'عرض كل الرحلات المتاحة'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.gold,
+                    foregroundColor: AppTheme.primary,
+                    padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 12.h),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
   }
 
   Widget _buildErrorView() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.error_outline_rounded, size: 48.r, color: Colors.redAccent),
-          SizedBox(height: 12.h),
-          Text(_errorMessage, style: TextStyle(color: Colors.redAccent, fontSize: 14.sp)),
-          SizedBox(height: 16.h),
-          ElevatedButton(
-            onPressed: () => _fetchDiscoveryTrips(_searchController.text),
-            style: ElevatedButton.styleFrom(backgroundColor: _navy),
-            child: Text(translation(context)?.retry ?? 'إعادة المحاولة', style: const TextStyle(color: Colors.white)),
-          ),
-        ],
+    return SingleChildScrollView(
+      padding: EdgeInsets.symmetric(vertical: 32.h),
+      child: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.error_outline_rounded, size: 48.r, color: Colors.redAccent),
+            SizedBox(height: 12.h),
+            Text(_errorMessage, style: TextStyle(color: Colors.redAccent, fontSize: 14.sp)),
+            SizedBox(height: 16.h),
+            ElevatedButton(
+              onPressed: () => _fetchDiscoveryTrips(_searchController.text),
+              style: ElevatedButton.styleFrom(backgroundColor: AppTheme.gold,
+          foregroundColor: AppTheme.primary),
+              child: Text(translation(context)?.retry ?? 'إعادة المحاولة', style: const TextStyle(color: AppTheme.primary)),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -469,7 +684,65 @@ class _ShuttleDiscoveryScreenState extends State<ShuttleDiscoveryScreen> {
     return sortedDates.take(4).toList();
   }
 
-  Widget _buildTripCard(Map<String, dynamic> tripData) {
+  // Earliest departure that hasn't left yet, as a comparable "yyyy-MM-dd HH:mm" key
+  String? _nextDepartureKey(List<Map<String, dynamic>> occurrences) {
+    final now = DateTime.now();
+    String two(int v) => v.toString().padLeft(2, '0');
+    final nowKey = '${now.year}-${two(now.month)}-${two(now.day)} ${two(now.hour)}:${two(now.minute)}';
+    String? best;
+    for (var occ in occurrences) {
+      final day = (occ['planned_date'] ?? '').toString().trim().split(' ').first;
+      final t = (occ['start_time'] ?? occ['first_stop_time'] ?? '').toString().trim();
+      if (day.isEmpty || t.length < 5) continue;
+      final key = '$day ${t.substring(0, 5)}';
+      if (key.compareTo(nowKey) <= 0) continue;
+      if (best == null || key.compareTo(best) < 0) best = key;
+    }
+    return best;
+  }
+
+  // Operating days derived from the weekdays of the upcoming occurrences
+  /// Whether a route offers round trips (route flag, eligible-route list or any occurrence).
+  bool _routeSupportsRoundTrip(Map<String, dynamic> tripData) {
+    final occurrences = List<Map<String, dynamic>>.from(tripData['occurrences'] ?? []);
+    final rId = int.tryParse(tripData['route_id']?.toString() ?? '');
+    return tripData['is_round_trip'] == true ||
+        tripData['trip_type']?.toString() == 'round_trip' ||
+        (rId != null && _roundTripEligibleRouteIds.contains(rId)) ||
+        occurrences.any(
+          (o) =>
+              o['is_round_trip'] == true ||
+              o['trip_type']?.toString() == 'round_trip',
+        );
+  }
+
+  List<Map<String, dynamic>> _getSortedTrips() {
+    final trips = _tripsList.where((t) => _tripType.accepts(_routeSupportsRoundTrip(t))).toList();
+    if (_sortTab == 0) {
+      // Nearest: by matched stop distance (routes without a match go last)
+      trips.sort((a, b) {
+        final dA = double.tryParse(a['matched_stop']?['distance_meters']?.toString() ?? '');
+        final dB = double.tryParse(b['matched_stop']?['distance_meters']?.toString() ?? '');
+        if (dA == null && dB == null) return 0;
+        if (dA == null) return 1;
+        if (dB == null) return -1;
+        return dA.compareTo(dB);
+      });
+    } else if (_sortTab == 2) {
+      // Next departure: the route leaving soonest first, routes with nothing upcoming last
+      trips.sort((a, b) {
+        final kA = _nextDepartureKey(List<Map<String, dynamic>>.from(a['occurrences'] ?? []));
+        final kB = _nextDepartureKey(List<Map<String, dynamic>>.from(b['occurrences'] ?? []));
+        if (kA == null && kB == null) return 0;
+        if (kA == null) return 1;
+        if (kB == null) return -1;
+        return kA.compareTo(kB);
+      });
+    }
+    return trips;
+  }
+
+  Widget _buildTripCard(Map<String, dynamic> tripData, {bool isNearest = false}) {
     final routeName = tripData['route_name'] ?? tripData['trip_title'] ?? '';
     final occurrences = List<Map<String, dynamic>>.from(tripData['occurrences'] ?? []);
     final stops = List<Map<String, dynamic>>.from(tripData['stops'] ?? []);
@@ -484,57 +757,25 @@ class _ShuttleDiscoveryScreenState extends State<ShuttleDiscoveryScreen> {
 
     final previewDates = _getPreviewDates(occurrences);
 
-    Widget? proximityBadge;
-    if (matchedStop != null && matchedStop['stop_name'] != null) {
-      proximityBadge = Container(
-        padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 5.h),
-        decoration: BoxDecoration(
-          color: const Color(0xFFFEF3C7),
-          borderRadius: BorderRadius.circular(8.r),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.near_me_rounded, size: 13.sp, color: const Color(0xFFD97706)),
-            SizedBox(width: 6.w),
-            Flexible(
-              child: Text(
-                matchedStop['distance_meters'] != null
-                    ? (isRtl
-                        ? 'أقرب محطة: ${matchedStop['stop_name']} — ${matchedStop['distance_meters']} م'
-                        : 'Nearest stop: ${matchedStop['stop_name']} — ${matchedStop['distance_meters']} m')
-                    : (isRtl
-                        ? 'رحلات تمر بالمحطة: ${matchedStop['stop_name']}'
-                        : 'Passes by: ${matchedStop['stop_name']}'),
-                style: TextStyle(
-                  fontSize: 11.sp,
-                  fontWeight: FontWeight.bold,
-                  color: const Color(0xFFB45309),
-                ),
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ),
-      );
-    }
+    // Nearest pickup: matched stop when location is known, otherwise the route's first stop
+    final String? nearestStop = (matchedStop != null && matchedStop['stop_name'] != null)
+        ? matchedStop['stop_name'].toString()
+        : null;
 
-    final rId = int.tryParse(tripData['route_id']?.toString() ?? '');
-    final supportsRoundTrip = tripData['is_round_trip'] == true ||
-        tripData['trip_type']?.toString() == 'round_trip' ||
-        (rId != null && _roundTripEligibleRouteIds.contains(rId)) ||
-        occurrences.any(
-          (o) =>
-              o['is_round_trip'] == true ||
-              o['trip_type']?.toString() == 'round_trip',
-        );
+    final supportsRoundTrip = _routeSupportsRoundTrip(tripData);
 
     return DiscoveryRoutePreviewCard(
       routeTitle: routeName,
       routeSubtitle: subtitle,
       previewDates: previewDates,
-      badge: proximityBadge,
       supportsRoundTrip: supportsRoundTrip,
+      tripTypeKnown: supportsRoundTrip || _roundTripChecked,
+      nearestStop: nearestStop,
+      operatingWeekdays: tripData['operating_weekdays_set'] as Set<int>?,
+      nextDeparture: _nextDepartureKey(occurrences),
+      originName: firstStopName,
+      destinationName: lastStopName,
+      isNearest: isNearest,
       onTap: () {
         Navigator.push(
           context,
@@ -544,20 +785,6 @@ class _ShuttleDiscoveryScreenState extends State<ShuttleDiscoveryScreen> {
                   ? {...tripData, 'is_round_trip': true}
                   : tripData,
               userLocation: _userLocation,
-            ),
-          ),
-        );
-      },
-      onDateTap: (date) {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => ShuttleDateTimeSelectionScreen(
-              tripData: supportsRoundTrip
-                  ? {...tripData, 'is_round_trip': true}
-                  : tripData,
-              userLocation: _userLocation,
-              initialDate: date,
             ),
           ),
         );

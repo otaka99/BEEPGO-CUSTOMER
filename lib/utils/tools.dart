@@ -4,18 +4,9 @@ import 'package:flutter/cupertino.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:beepgo_customer/model/stop.dart';
 import 'package:beepgo_customer/utils/time_utils.dart';
 
-
 class Tools {
-
-  static double getScreenWidth(BuildContext context) {
-    return MediaQuery
-        .of(context)
-        .size
-        .width;
-  }
 
   static double getScreenHeight(BuildContext context) {
     return MediaQuery
@@ -59,11 +50,6 @@ class Tools {
             (1 - c((lon2 - lon1) * p))/2;
     return 12742 * asin(sqrt(a));
   }
-  
-  static String formatDouble(double? n, {int fractionDigits=1}) {
-    if(n == null) return "";
-    return n.toStringAsFixed(n.truncateToDouble() == n ? 0 : fractionDigits);
-  }
 
   static LatLngBounds createBounds(List<LatLng> positions) {
     final southwestLat = positions.map((p) => p.latitude).reduce((value, element) => value < element ? value : element); // smallest
@@ -76,9 +62,57 @@ class Tools {
     );
   }
 
+  /// Customer-facing text for a failed request: no raw "Exception: ..." chains,
+  /// timeouts and lost connections get their own plain message.
+  static String friendlyError(Object e, [String? localeCode]) {
+    final ar = (localeCode ?? displayLocale) == 'ar';
+    final raw = e.toString().replaceAll('Exception: ', '').trim();
+    final low = raw.toLowerCase();
+    if (low.contains('time out') || low.contains('timeout') || low.contains('timed out')) {
+      return ar ? 'الخادم يستغرق وقتاً أطول من المعتاد. حاول مرة أخرى بعد قليل.' : 'The server is taking longer than usual. Please try again shortly.';
+    }
+    if (low.contains('socketexception') || low.contains('failed host lookup') || low.contains('connection')) {
+      return ar ? 'تعذّر الاتصال. تأكد من اتصالك بالإنترنت وحاول مرة أخرى.' : 'Could not connect. Check your internet connection and try again.';
+    }
+    final hasArabic = RegExp(r'[؀-ۿ]').hasMatch(raw);
+    if (raw.isEmpty || (ar && !hasArabic) || raw.length > 160) {
+      return ar ? 'حدث خطأ غير متوقع. حاول مرة أخرى.' : 'Something went wrong. Please try again.';
+    }
+    return raw;
+  }
+
+  /// Address for display: drops Google plus codes ("32HV+W8Q، ") and postal codes at the end.
+  static String? cleanAddress(String? address) {
+    if (address == null) return null;
+    var s = address.trim();
+    // plus codes anywhere in the text, then postal codes, then leftover separators
+    s = s.replaceAll(RegExp(r'[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3}'), '');
+    s = s.replaceAll(RegExp(r'\b\d{5,7}\b'), '');
+    s = s.replaceAll(RegExp(r'(\s*[،,]\s*)+'), '، ');
+    s = s.replaceAll(RegExp(r'^[،,\s]+|[،,\s]+$'), '');
+    return s.isEmpty ? null : s;
+  }
+
+  /// Display language for helpers that have no BuildContext (kept in sync by MainApp).
+  static String displayLocale = 'ar';
+
+  /// Any "HH:mm[:ss]" — alone or after a date — as a 12-hour time ("4:50 م" / "4:50 PM").
+  /// Text that is already 12-hour is returned unchanged.
+  static String to12h(dynamic value, [String? localeCode]) {
+    if (value == null) return '';
+    final s = value.toString().trim();
+    if (s.isEmpty) return '';
+    if (RegExp(r'\d\s*(AM|PM|am|pm|ص|م)(?!\S)').hasMatch(s)) return s;
+    final m = RegExp(r'(\d{1,2}):(\d{2})').firstMatch(s);
+    if (m == null) return s;
+    final prefix = s.substring(0, m.start).trim();
+    final t = formatTimeLocalized('${m.group(1)}:${m.group(2)}', localeCode ?? displayLocale);
+    return prefix.isEmpty ? t : '$prefix $t';
+  }
+
   static String formatEstimatedTime(dynamic timeValue) {
     if (timeValue == null) return "";
-    String s = timeValue.toString().trim();
+    String s = to12h(timeValue);
     if (s.isEmpty) return "";
     if (s.endsWith('~')) {
       final cleaned = s.substring(0, s.length - 1).trim();
@@ -173,7 +207,8 @@ class Tools {
       return null;
     }
 
-    final String formattedValue = price.toStringAsFixed(2);
+    // thousands separators (8,948,995.62); small amounts unchanged (80.00)
+    final String formattedValue = NumberFormat('#,##0.00', 'en').format(price);
     if (activeLocale == 'ar') {
       return toLatinDigits("$formattedValue جنيه");
     } else {
@@ -181,38 +216,10 @@ class Tools {
     }
   }
 
-  static String getStopName(dynamic stop) {
-    if (stop == null) return '';
-    if (stop is Stop) return stop.name ?? '';
-    if (stop is Map) return stop['name']?.toString() ?? '';
-    return '';
-  }
-
-  static String getStopAddress(dynamic stop) {
-    if (stop == null) return '';
-    if (stop is Stop) return stop.address ?? '';
-    if (stop is Map) return stop['address']?.toString() ?? '';
-    return '';
-  }
-
   static double? parseLatLng(dynamic value) {
     if (value == null) return null;
     if (value is num) return value.toDouble();
     return double.tryParse(value.toString());
-  }
-
-  static double? getStopLat(dynamic stop) {
-    if (stop == null) return null;
-    if (stop is Stop) return parseLatLng(stop.lat);
-    if (stop is Map) return parseLatLng(stop['lat']);
-    return null;
-  }
-
-  static double? getStopLng(dynamic stop) {
-    if (stop == null) return null;
-    if (stop is Stop) return parseLatLng(stop.lng);
-    if (stop is Map) return parseLatLng(stop['lng']);
-    return null;
   }
 
   static int? parseInt(dynamic value) {

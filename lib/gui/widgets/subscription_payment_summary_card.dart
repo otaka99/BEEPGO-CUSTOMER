@@ -115,10 +115,8 @@ class SubscriptionPaymentSummaryCard extends StatelessWidget {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    if (route.supportsRoundTrip) ...[
-                      SizedBox(height: 6.h),
-                      const RoundTripBadge(compact: true),
-                    ],
+                    SizedBox(height: 6.h),
+                    RoundTripBadge(compact: true, oneWay: !route.supportsRoundTrip),
                   ],
                 ),
               ),

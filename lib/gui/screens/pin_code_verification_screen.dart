@@ -209,7 +209,7 @@ class _PinCodeVerificationScreenState extends State<PinCodeVerificationScreen> {
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12.r),
                             ),
-                            side: BorderSide(color: AppTheme.primary.withOpacity(0.4), width: 1.5),
+                            side: BorderSide(color: AppTheme.gold.withOpacity(0.4), width: 1.5),
                           ),
                           child: Text(
                             translation(context)?.back ?? 'Back',
@@ -258,7 +258,8 @@ class _PinCodeVerificationScreenState extends State<PinCodeVerificationScreen> {
                             }
                           },
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: AppTheme.primary,
+                            backgroundColor: AppTheme.gold,
+          foregroundColor: AppTheme.primary,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12.r),
                             ),
@@ -270,7 +271,7 @@ class _PinCodeVerificationScreenState extends State<PinCodeVerificationScreen> {
                               Text(
                                 translation(context)?.verify ?? 'Verify',
                                 style: TextStyle(
-                                  color: Colors.white,
+                                  color: AppTheme.primary,
                                   fontSize: 16.sp,
                                   
                                   fontWeight: FontWeight.w700,
@@ -282,7 +283,7 @@ class _PinCodeVerificationScreenState extends State<PinCodeVerificationScreen> {
                                   height: 18.h,
                                   width: 18.h,
                                   child: const CircularProgressIndicator(
-                                    color: Colors.white,
+                                    color: AppTheme.primary,
                                     strokeWidth: 2,
                                   ),
                                 ),

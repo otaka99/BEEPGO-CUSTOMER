@@ -58,7 +58,7 @@ class _RefundRequestsListScreenState extends State<RefundRequestsListScreen> {
       case RefundRequest.statusSubmitted:
         return const Color(0xFFC2410C);
       case RefundRequest.statusCustomerServiceReview:
-        return const Color(0xFF1D4ED8);
+        return const Color(0xFF082C69);
       case RefundRequest.statusSentToFinance:
         return const Color(0xFF4338CA);
       case RefundRequest.statusFinanceApproved:
@@ -329,7 +329,7 @@ class _RefundRequestsListScreenState extends State<RefundRequestsListScreen> {
                           style: TextStyle(
                             fontSize: 12.sp,
                             fontWeight: FontWeight.bold,
-                            color: AppTheme.colorSecondary,
+                            color: AppTheme.primary,
                           ),
                         ),
                         SizedBox(width: 4.w),
@@ -439,14 +439,15 @@ class _RefundRequestsListScreenState extends State<RefundRequestsListScreen> {
                           ElevatedButton(
                             onPressed: _refresh,
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: AppTheme.primary,
+                              backgroundColor: AppTheme.gold,
+          foregroundColor: AppTheme.primary,
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(10.r),
                               ),
                             ),
                             child: Text(
                               isArabic ? 'إعادة المحاولة' : 'Try Again',
-                              style: const TextStyle(color: Colors.white),
+                              style: const TextStyle(color: AppTheme.primary),
                             ),
                           ),
                         ],

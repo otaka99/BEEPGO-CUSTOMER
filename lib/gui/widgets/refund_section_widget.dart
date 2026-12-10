@@ -120,7 +120,7 @@ class _RefundSectionWidgetState extends State<RefundSectionWidget> {
       case RefundRequest.statusSubmitted:
         return const Color(0xFFC2410C);
       case RefundRequest.statusCustomerServiceReview:
-        return const Color(0xFF1D4ED8);
+        return const Color(0xFF082C69);
       case RefundRequest.statusSentToFinance:
         return const Color(0xFF4338CA);
       case RefundRequest.statusFinanceApproved:
@@ -283,13 +283,13 @@ class _RefundSectionWidgetState extends State<RefundSectionWidget> {
                     ),
                   );
                 },
-                icon: Icon(Icons.arrow_forward_rounded, size: 16.sp, color: Colors.white),
+                icon: Icon(Icons.arrow_forward_rounded, size: 16.sp, color: AppTheme.primary),
                 label: Text(
                   isArabic ? 'متابعة طلب الاسترداد' : 'Track Refund Request',
-                  style: TextStyle(fontSize: 13.sp, fontWeight: FontWeight.bold, color: Colors.white),
+                  style: TextStyle(fontSize: 13.sp, fontWeight: FontWeight.bold, color: AppTheme.primary),
                 ),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFD97706),
+                  backgroundColor: AppTheme.gold,
                   elevation: 0,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10.r),
@@ -550,17 +550,18 @@ class _RefundSectionWidgetState extends State<RefundSectionWidget> {
                   );
                   _checkStatus();
                 },
-                icon: Icon(Icons.assignment_return_outlined, size: 18.sp, color: Colors.white),
+                icon: Icon(Icons.assignment_return_outlined, size: 18.sp, color: AppTheme.primary),
                 label: Text(
                   translation(context)?.requestRefund ?? (isArabic ? 'طلب استرداد' : 'Request Refund'),
                   style: TextStyle(
                     fontSize: 14.sp,
                     fontWeight: FontWeight.bold,
-                    color: Colors.white,
+                    color: AppTheme.primary,
                   ),
                 ),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.primary,
+                  backgroundColor: AppTheme.gold,
+          foregroundColor: AppTheme.primary,
                   elevation: 0,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12.r),

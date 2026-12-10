@@ -80,7 +80,7 @@ class _RefundRequestDetailsScreenState extends State<RefundRequestDetailsScreen>
       case RefundRequest.statusSubmitted:
         return const Color(0xFFC2410C);
       case RefundRequest.statusCustomerServiceReview:
-        return const Color(0xFF1D4ED8);
+        return const Color(0xFF082C69);
       case RefundRequest.statusSentToFinance:
         return const Color(0xFF4338CA);
       case RefundRequest.statusFinanceApproved:
@@ -434,7 +434,7 @@ class _RefundRequestDetailsScreenState extends State<RefundRequestDetailsScreen>
                               isArabic ? 'الطلب في هذه المرحلة حالياً' : 'Currently at this stage',
                               style: TextStyle(
                                 fontSize: 11.sp,
-                                color: AppTheme.colorSecondary,
+                                color: AppTheme.primary,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),

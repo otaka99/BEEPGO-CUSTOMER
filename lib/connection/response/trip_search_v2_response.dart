@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 
 double? parseDouble(dynamic value) {
   if (value == null) return null;

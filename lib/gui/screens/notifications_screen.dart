@@ -1,4 +1,5 @@
 
+import 'package:beepgo_customer/utils/tools.dart';
 import 'package:flutter/material.dart';
 import 'package:beepgo_customer/gui/widgets/form_error.dart';
 import 'package:beepgo_customer/model/constant.dart';
@@ -7,11 +8,12 @@ import 'package:beepgo_customer/services/service_locator.dart';
 import 'package:beepgo_customer/utils/app_theme.dart';
 import 'package:beepgo_customer/view_models/this_application_view_model.dart';
 import 'package:provider/provider.dart';
+import 'package:intl/intl.dart' hide TextDirection;
 
 import '../../widgets.dart';
+import '../widgets/in_app_banner.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
-import '../languages/language_constants.dart';
 import '../../model/reservation.dart';
 import 'reservation_dialog.dart';
 import 'reservations_screen.dart';
@@ -52,7 +54,6 @@ class NotificationsScreenState extends State<NotificationsScreen> {
     });
   }
 
-
   Widget displayAllNotifications() {
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
     final unseenCount = thisAppModel.unseenNotificationsCount;
@@ -67,7 +68,7 @@ class NotificationsScreenState extends State<NotificationsScreen> {
               16.w,
               MediaQuery.of(context).padding.top + 8.h,
               16.w,
-              16.h,
+              22.h,
             ),
             decoration: const BoxDecoration(
               gradient: LinearGradient(
@@ -76,91 +77,123 @@ class NotificationsScreenState extends State<NotificationsScreen> {
                 end: Alignment.bottomRight,
               ),
             ),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Back Button
-                Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    onTap: () => Navigator.pop(context),
-                    borderRadius: BorderRadius.circular(12.r),
-                    child: Container(
-                      width: 40.r,
-                      height: 40.r,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(12.r),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.14),
-                          width: 1,
-                        ),
-                      ),
-                      child: Center(
-                        child: Icon(
-                          isArabic
-                              ? Icons.arrow_forward_ios_rounded
-                              : Icons.arrow_back_ios_new_rounded,
-                          color: Colors.white,
-                          size: 16.sp,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                SizedBox(width: 12.w),
-                // Large Page Title
-                Expanded(
-                  child: Text(
-                    isArabic ? 'الإشعارات' : 'Notifications',
-                    style: TextStyle(
+                Row(
+                  children: [
+                    // Logo
+                    Image.asset(
+                      'assets/images/beepgo_logo.png',
+                      height: 32.h,
+                      fit: BoxFit.contain,
                       color: Colors.white,
-                      fontSize: 19.sp,
-                      fontWeight: FontWeight.w800,
+                      colorBlendMode: BlendMode.srcIn,
                     ),
-                  ),
-                ),
-                // Mark All Read Action
-                if (unseenCount > 0)
-                  Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      onTap: () => showAlertDialog(context, thisAppModel),
-                      borderRadius: BorderRadius.circular(20.r),
-                      child: Container(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: 10.w,
-                          vertical: 6.h,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF5A114).withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(20.r),
-                          border: Border.all(
-                            color: const Color(0xFFF5A114).withValues(alpha: 0.4),
-                            width: 1,
+                    const Spacer(),
+                    // Back Button
+                    Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: () => Navigator.pop(context),
+                        borderRadius: BorderRadius.circular(12.r),
+                        child: Container(
+                          width: 40.r,
+                          height: 40.r,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.08),
+                            borderRadius: BorderRadius.circular(12.r),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.14),
+                              width: 1,
+                            ),
+                          ),
+                          child: Center(
+                            child: Icon(
+                              isArabic
+                                  ? Icons.arrow_forward_ios_rounded
+                                  : Icons.arrow_back_ios_new_rounded,
+                              color: Colors.white,
+                              size: 16.sp,
+                            ),
                           ),
                         ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.done_all_rounded,
-                              color: const Color(0xFFF5A114),
-                              size: 14.sp,
-                            ),
-                            SizedBox(width: 4.w),
-                            Text(
-                              isArabic ? 'تحديد الكل' : 'Mark all',
-                              style: TextStyle(
-                                color: const Color(0xFFF5A114),
-                                fontSize: 11.sp,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
                       ),
                     ),
-                  ),
+                  ],
+                ),
+                SizedBox(height: 16.h),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    // Large Page Title & Subtitle
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            isArabic ? 'الإشعارات' : 'Notifications',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 24.sp,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          SizedBox(height: 2.h),
+                          Text(
+                            isArabic ? 'ابق على اطلاع بكل ما يهمك' : 'Stay up to date with everything that matters',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.75),
+                              fontSize: 12.5.sp,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    // Mark All Read Action
+                    if (unseenCount > 0)
+                      Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          onTap: () => showAlertDialog(context, thisAppModel),
+                          borderRadius: BorderRadius.circular(20.r),
+                          child: Container(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 10.w,
+                              vertical: 6.h,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF5A114).withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(20.r),
+                              border: Border.all(
+                                color: const Color(0xFFF5A114).withValues(alpha: 0.4),
+                                width: 1,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.done_all_rounded,
+                                  color: const Color(0xFFF5A114),
+                                  size: 14.sp,
+                                ),
+                                SizedBox(width: 4.w),
+                                Text(
+                                  isArabic ? 'تحديد الكل' : 'Mark all',
+                                  style: TextStyle(
+                                    color: const Color(0xFFF5A114),
+                                    fontSize: 11.sp,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -255,7 +288,7 @@ class NotificationsScreenState extends State<NotificationsScreen> {
       cardBg = isUnseen ? const Color(0xFFF0F7FF) : Colors.white;
       borderColor = isUnseen ? const Color(0xFF93C5FD) : const Color(0xFFE2E8F0);
       iconData = Icons.support_agent_rounded;
-      iconColor = const Color(0xFF2563EB);
+      iconColor = const Color(0xFF082C69);
       iconBg = const Color(0xFFEFF6FF);
     } else if (notification.isRefund) {
       cardBg = isUnseen ? const Color(0xFFF0FDF4) : Colors.white;
@@ -276,7 +309,7 @@ class NotificationsScreenState extends State<NotificationsScreen> {
           msg.contains('الحافلة') ||
           msg.contains('تقترب')) {
         iconData = Icons.directions_bus_rounded;
-        iconColor = const Color(0xFFEA580C);
+        iconColor = const Color(0xFFF5A114);
         iconBg = const Color(0xFFFFF7ED);
       } else if (msg.contains('success') ||
           msg.contains('paid') ||
@@ -296,7 +329,7 @@ class NotificationsScreenState extends State<NotificationsScreen> {
           msg.contains('حجز') ||
           msg.contains('تأكيد')) {
         iconData = Icons.confirmation_number_rounded;
-        iconColor = const Color(0xFF2563EB);
+        iconColor = const Color(0xFF082C69);
         iconBg = const Color(0xFFEFF6FF);
       } else if (msg.contains('route') ||
           msg.contains('path') ||
@@ -315,16 +348,158 @@ class NotificationsScreenState extends State<NotificationsScreen> {
       }
     }
 
+    final String relativeTime = _formatRelativeTime(time, isArabic);
+    void onTapItem() {
+      if (isUnseen && notification.id != null) {
+        thisAppModel.markNotificationEndpoint(index, notification.id!);
+      }
+      _handleNotificationTap(notification, isArabic);
+    }
+
+    // ─── Emergency trip end: prominent alert card ───
+    if (isEmergency) {
+      return Container(
+        decoration: BoxDecoration(
+          color: cardBg,
+          borderRadius: BorderRadius.circular(16.r),
+          border: Border.all(color: borderColor, width: 1.1),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFFE11D48).withValues(alpha: 0.08),
+              blurRadius: 14,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16.r),
+            onTap: onTapItem,
+            child: Padding(
+              padding: EdgeInsets.all(14.r),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 56.r,
+                        height: 56.r,
+                        decoration: BoxDecoration(
+                          color: iconBg,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(iconData, color: iconColor, size: 30.sp),
+                      ),
+                      SizedBox(width: 12.w),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              title,
+                              style: TextStyle(
+                                fontSize: 15.sp,
+                                fontWeight: FontWeight.w800,
+                                color: const Color(0xFFDC2626),
+                              ),
+                            ),
+                            SizedBox(height: 4.h),
+                            Text(
+                              body,
+                              style: TextStyle(
+                                fontSize: 12.sp,
+                                height: 1.5,
+                                fontWeight: FontWeight.w500,
+                                color: const Color(0xFF4C0519),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      SizedBox(width: 8.w),
+                      // Urgent Badge
+                      Container(
+                        padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(20.r),
+                          border: Border.all(color: const Color(0xFFFECDD3)),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 6.r,
+                              height: 6.r,
+                              decoration: const BoxDecoration(
+                                color: Color(0xFFE11D48),
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            SizedBox(width: 4.w),
+                            Text(
+                              isArabic ? 'عاجل' : 'Urgent',
+                              style: TextStyle(
+                                fontSize: 10.sp,
+                                fontWeight: FontWeight.w800,
+                                color: const Color(0xFFE11D48),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  Padding(
+                    padding: EdgeInsets.symmetric(vertical: 10.h),
+                    child: const Divider(height: 1, color: Color(0xFFFECDD3)),
+                  ),
+                  // Footer: Time & View Details
+                  Row(
+                    children: [
+                      Icon(Icons.access_time_rounded, size: 13.sp, color: const Color(0xFF9F1239)),
+                      SizedBox(width: 4.w),
+                      Text(
+                        relativeTime,
+                        style: TextStyle(
+                          fontSize: 11.sp,
+                          fontWeight: FontWeight.w600,
+                          color: const Color(0xFF9F1239),
+                        ),
+                      ),
+                      const Spacer(),
+                      Icon(Icons.info_outline_rounded, size: 14.sp, color: const Color(0xFF082C69)),
+                      SizedBox(width: 4.w),
+                      Text(
+                        isArabic ? 'عرض التفاصيل' : 'View Details',
+                        style: TextStyle(
+                          fontSize: 11.5.sp,
+                          fontWeight: FontWeight.w800,
+                          color: const Color(0xFF082C69),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    // ─── Regular notification card ───
     return Container(
       decoration: BoxDecoration(
-        color: cardBg,
+        color: Colors.white,
         borderRadius: BorderRadius.circular(16.r),
-        border: Border.all(color: borderColor, width: 1.1),
+        border: Border.all(color: const Color(0xFFEEF2F6), width: 1.1),
         boxShadow: [
           BoxShadow(
-            color: isEmergency
-                ? const Color(0xFFE11D48).withValues(alpha: 0.06)
-                : const Color(0xFF082C69).withValues(alpha: 0.03),
+            color: const Color(0xFF082C69).withValues(alpha: 0.04),
             blurRadius: 10,
             offset: const Offset(0, 2),
           ),
@@ -334,12 +509,7 @@ class NotificationsScreenState extends State<NotificationsScreen> {
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(16.r),
-          onTap: () {
-            if (isUnseen && notification.id != null) {
-              thisAppModel.markNotificationEndpoint(index, notification.id!);
-            }
-            _handleNotificationTap(notification, isArabic);
-          },
+          onTap: onTapItem,
           child: Padding(
             padding: EdgeInsets.all(14.r),
             child: Row(
@@ -347,16 +517,16 @@ class NotificationsScreenState extends State<NotificationsScreen> {
               children: [
                 // Icon Box
                 Container(
-                  width: 42.r,
-                  height: 42.r,
+                  width: 46.r,
+                  height: 46.r,
                   decoration: BoxDecoration(
                     color: iconBg,
-                    shape: BoxShape.circle,
+                    borderRadius: BorderRadius.circular(14.r),
                   ),
                   child: Icon(
                     iconData,
                     color: iconColor,
-                    size: 21.sp,
+                    size: 22.sp,
                   ),
                 ),
                 SizedBox(width: 12.w),
@@ -365,99 +535,52 @@ class NotificationsScreenState extends State<NotificationsScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Header Row: Title + Urgent Badge / Unread Dot
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 13.5.sp,
-                                fontWeight: (isUnseen || isEmergency)
-                                    ? FontWeight.w800
-                                    : FontWeight.w700,
-                                color: isEmergency
-                                    ? const Color(0xFF9F1239)
-                                    : const Color(0xFF0F172A),
-                              ),
-                            ),
-                          ),
-                          if (isEmergency) ...[
-                            SizedBox(width: 6.w),
-                            Container(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: 6.w,
-                                vertical: 2.h,
-                              ),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFE11D48),
-                                borderRadius: BorderRadius.circular(6.r),
-                              ),
-                              child: Text(
-                                isArabic ? 'عاجل' : 'Urgent',
-                                style: TextStyle(
-                                  fontSize: 9.5.sp,
-                                  fontWeight: FontWeight.w800,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ),
-                          ],
-                          if (isUnseen) ...[
-                            SizedBox(width: 6.w),
-                            Container(
-                              width: 8.r,
-                              height: 8.r,
-                              decoration: const BoxDecoration(
-                                color: Color(0xFFF5A114), // BeepGo Gold
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                          ],
-                        ],
+                      Text(
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14.sp,
+                          fontWeight: isUnseen ? FontWeight.w800 : FontWeight.w700,
+                          color: const Color(0xFF0F172A),
+                        ),
                       ),
-                      SizedBox(height: 5.h),
-                      // Body
+                      SizedBox(height: 4.h),
                       Text(
                         body,
                         style: TextStyle(
                           fontSize: 12.sp,
                           height: 1.45,
                           fontWeight: FontWeight.w500,
-                          color: isEmergency
-                              ? const Color(0xFF4C0519)
-                              : const Color(0xFF475569),
+                          color: const Color(0xFF475569),
                         ),
                       ),
-                      SizedBox(height: 8.h),
-                      // Time Row
-                      if (time.isNotEmpty)
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.access_time_rounded,
-                              size: 11.5.sp,
-                              color: isEmergency
-                                  ? const Color(0xFF9F1239).withValues(alpha: 0.6)
-                                  : const Color(0xFF94A3B8),
-                            ),
-                            SizedBox(width: 4.w),
-                            Text(
-                              time,
-                              style: TextStyle(
-                                fontSize: 10.5.sp,
-                                fontWeight: FontWeight.w600,
-                                color: isEmergency
-                                    ? const Color(0xFF9F1239).withValues(alpha: 0.7)
-                                    : const Color(0xFF94A3B8),
-                              ),
-                            ),
-                          ],
-                        ),
                     ],
                   ),
+                ),
+                SizedBox(width: 10.w),
+                // Unread Dot & Relative Time
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Container(
+                      width: 8.r,
+                      height: 8.r,
+                      decoration: BoxDecoration(
+                        color: isUnseen ? const Color(0xFF082C69) : Colors.transparent,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    SizedBox(height: 14.h),
+                    Text(
+                      relativeTime,
+                      style: TextStyle(
+                        fontSize: 10.5.sp,
+                        fontWeight: FontWeight.w500,
+                        color: const Color(0xFF94A3B8),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -465,6 +588,36 @@ class NotificationsScreenState extends State<NotificationsScreen> {
         ),
       ),
     );
+  }
+
+  // Relative time label: "الآن" / "منذ 15 دقيقة" / "منذ 3 ساعات" / "منذ 1 يوم"
+  String _formatRelativeTime(String raw, bool isArabic) {
+    if (raw.isEmpty) return '';
+    DateTime? parsed;
+    try {
+      parsed = DateFormat('yyyy-MM-dd hh:mm aa').parse(raw);
+    } catch (_) {
+      parsed = DateTime.tryParse(raw)?.toLocal();
+    }
+    if (parsed == null) return raw;
+
+    final diff = DateTime.now().difference(parsed);
+    if (diff.inMinutes < 1) return isArabic ? 'الآن' : 'Now';
+    if (diff.inMinutes < 60) {
+      return isArabic ? 'منذ ${diff.inMinutes} دقيقة' : '${diff.inMinutes} min ago';
+    }
+    if (diff.inHours < 24) {
+      final h = diff.inHours;
+      return isArabic ? 'منذ $h ${h <= 10 && h > 2 ? 'ساعات' : 'ساعة'}' : '$h h ago';
+    }
+    if (diff.inDays < 7) {
+      final d = diff.inDays;
+      return isArabic ? 'منذ $d ${d <= 10 && d > 2 ? 'أيام' : 'يوم'}' : '$d d ago';
+    }
+    // older: "29 نوفمبر" (year only when it isn't this year)
+    final sameYear = parsed.year == DateTime.now().year;
+    final pattern = sameYear ? 'd MMMM' : 'd MMMM yyyy';
+    return Tools.toLatinDigits(DateFormat(pattern, isArabic ? 'ar' : 'en').format(parsed));
   }
 
   void _handleNotificationTap(MyNotification notification, bool isArabic) {
@@ -500,81 +653,11 @@ class NotificationsScreenState extends State<NotificationsScreen> {
       return;
     }
 
-    final title = notification.getTitle(isArabic);
-    final body = notification.getBody(isArabic);
-    final isEmergency = notification.isEmergency;
+    // The card already shows the full message; only open a target when one exists.
     final resId = notification.reservationId;
-
-    showDialog(
-      context: context,
-      builder: (BuildContext dialogContext) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18.r),
-          ),
-          title: Row(
-            children: [
-              Icon(
-                isEmergency ? Icons.warning_amber_rounded : Icons.notifications_rounded,
-                color: isEmergency ? const Color(0xFFE11D48) : const Color(0xFF082C69),
-                size: 22.sp,
-              ),
-              SizedBox(width: 8.w),
-              Expanded(
-                child: Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 15.sp,
-                    fontWeight: FontWeight.bold,
-                    color: isEmergency ? const Color(0xFF9F1239) : const Color(0xFF082C69),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          content: Text(
-            body,
-            style: TextStyle(
-              fontSize: 13.sp,
-              height: 1.45,
-              color: const Color(0xFF334155),
-            ),
-          ),
-          actions: [
-            if (isEmergency || resId != null)
-              ElevatedButton(
-                onPressed: () {
-                  Navigator.of(dialogContext).pop();
-                  _openTicketDetails(resId);
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF082C69),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10.r),
-                  ),
-                  padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 8.h),
-                ),
-                child: Text(
-                  isArabic ? 'عرض تفاصيل الحجز' : 'View Ticket Details',
-                  style: TextStyle(fontSize: 12.sp, fontWeight: FontWeight.bold),
-                ),
-              ),
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: Text(
-                isArabic ? 'إغلاق' : 'Close',
-                style: TextStyle(
-                  fontSize: 13.sp,
-                  fontWeight: FontWeight.w600,
-                  color: const Color(0xFF64748B),
-                ),
-              ),
-            ),
-          ],
-        );
-      },
-    );
+    if (notification.isEmergency || resId != null) {
+      _openTicketDetails(resId);
+    }
   }
 
   void _openTicketDetails(int? resId) {
@@ -682,7 +765,6 @@ class NotificationsScreenState extends State<NotificationsScreen> {
     }
   }
 
-
   @override
   Widget build(BuildContext context) {
     return Consumer<ThisApplicationViewModel>(
@@ -710,84 +792,15 @@ class NotificationsScreenState extends State<NotificationsScreen> {
     );
   }
 
-  Widget markAllReadButton(String text) {
-    bool loading = false;
-    if ((thisAppModel.notificationsList.isNotEmpty))
-    {
-      if (thisAppModel.markAllAsSeenNotificationsLoadingState.inLoading()) {
-        loading = true;
-      }
-      return Wrap(
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(8.0),
-            child: loading ?
-            SizedBox(
-              height: 25, width: 25.w,
-              child: const CircularProgressIndicator(
-                strokeWidth: 1,
-                backgroundColor: Colors.transparent,
-                valueColor: AlwaysStoppedAnimation<Color>(AppTheme.darkGrey),
-              ),
-            ) :
-            const Icon(Icons.playlist_add_check_rounded, size: 25,),
-          ),
-          Text(
-            text,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 14,
-              color: Colors.black,
-            ),
-          ),
-        ],
-      );
-    }
-    else {
-      return Container();
-    }
-  }
-
   showAlertDialog(BuildContext context,
       ThisApplicationViewModel thisApplicationViewModel) {
-    // set up the buttons
-    Widget cancelButton = TextButton(
-      child: Text(translation(context)?.cancel ?? "Cancel"),
-      onPressed: () {
-        Navigator.of(context, rootNavigator: true)
-            .pop();
-      },
-    );
-    Widget continueButton = TextButton(
-      child: Text(translation(context)?.continueText ?? "Continue"),
-      onPressed: () {
-        Navigator.of(context, rootNavigator: true)
-            .pop();
-        //removeAllErrors();
-
-        thisApplicationViewModel.markAllNotificationsAsReadEndpoint();
-
-      },
-    );
-    // set up the AlertDialog
-    AlertDialog alert = AlertDialog(
-      title: Text(translation(context)?.markAllNotificationsAsSeen ?? "Mark all notifications as seen"),
-      content: Text(translation(context)?.markAllNotificationsAsSeen ?? "Mark all notifications as seen"),
-      actions: [
-        cancelButton,
-        continueButton,
-      ],
-    );
-
-    // show the dialog
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return alert;
-      },
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    thisApplicationViewModel.markAllNotificationsAsReadEndpoint();
+    InAppBanner.show(
+      title: isArabic ? 'تم تعليم كل الإشعارات كمقروءة' : 'All notifications marked as read',
+      type: InAppBannerType.success,
+      duration: const Duration(seconds: 3),
     );
   }
-
 
 }

@@ -2,12 +2,11 @@
 import 'dart:async';
 
 import 'package:beepgo_customer/connection/response/trip_search_response.dart';
+import 'package:beepgo_customer/gui/widgets/in_app_banner.dart';
 import 'package:beepgo_customer/connection/response/prepare_booking_response.dart';
 import 'package:beepgo_customer/model/place.dart';
 import 'package:beepgo_customer/model/stop.dart';
 import 'package:flutter/material.dart';
-import 'package:geolocator/geolocator.dart';
-import 'package:beepgo_customer/gui/widgets/app_bar.dart';
 import 'package:beepgo_customer/services/service_locator.dart';
 import 'package:beepgo_customer/services/trip_fare_service.dart';
 import 'package:beepgo_customer/services/route_segment_matcher.dart';
@@ -17,7 +16,6 @@ import 'package:beepgo_customer/utils/time_utils.dart';
 import 'package:beepgo_customer/utils/app_theme.dart';
 import 'package:intl/intl.dart' as intl;
 import 'package:beepgo_customer/view_models/this_application_view_model.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
@@ -29,6 +27,10 @@ import 'package:beepgo_customer/model/subscription_pass.dart';
 import 'package:beepgo_customer/gui/widgets/subscription_payment_summary_card.dart';
 import 'reservations_screen.dart';
 import 'regular_subscription_success_screen.dart';
+import 'booking_confirmation_screen.dart';
+import 'subscription_availability_screen.dart';
+import 'package:beepgo_customer/connection/waitlist_api.dart';
+import 'package:beepgo_customer/model/waitlist.dart';
 import 'package:beepgo_customer/connection/all_apis.dart';
 
 enum PaymentFlowType { trip, subscriptionPass }
@@ -68,36 +70,12 @@ class PayForTripScreenState extends State<PayForTripScreen> {
   PaymentFlowType get paymentFlowType => widget.subscriptionState != null ? PaymentFlowType.subscriptionPass : PaymentFlowType.trip;
   bool _useSubscriptionPass = false;
   SubscriptionPass? _matchingPass;
-  bool _checkingPass = false;
   bool _isSubmittingSubscriptionPayment = false;
+  // subscriptions: the cancellation & compensation policy must be accepted before paying
+  bool _policyAccepted = false;
   SubscriptionPass? _pendingSubscriptionPass;
-
-  GoogleMapController? _mapController;
-  LatLng? _currentUserLocation;
-  String _activeMapLayer = 'bus';
-
-  Future<void> _fetchUserLocation() async {
-    try {
-      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (serviceEnabled) {
-        LocationPermission permission = await Geolocator.checkPermission();
-        if (permission == LocationPermission.denied) {
-          permission = await Geolocator.requestPermission();
-        }
-        if (permission == LocationPermission.always || permission == LocationPermission.whileInUse) {
-          Position position = await Geolocator.getCurrentPosition(
-            desiredAccuracy: LocationAccuracy.high,
-            timeLimit: const Duration(seconds: 4),
-          );
-          if (mounted) {
-            setState(() {
-              _currentUserLocation = LatLng(position.latitude, position.longitude);
-            });
-          }
-        }
-      }
-    } catch (_) {}
-  }
+  // departure picked on the availability screen instead of the original one
+  int? _altSubscriptionTripId;
 
   BuildContext? myBuildContext;
   TextEditingController promoCodeTextEditingController = TextEditingController();
@@ -185,7 +163,6 @@ class PayForTripScreenState extends State<PayForTripScreen> {
   void initState() {
     super.initState();
     _selectedSeatsCount = widget.seatsCount > 0 ? widget.seatsCount : 1;
-    _fetchUserLocation();
     thisAppModel.payForTripLoadingState.error = null;
     thisAppModel.payForTripLoadingState.loadError = null;
     thisAppModel.applyPromoCodeLoadingState.error = null;
@@ -302,51 +279,196 @@ class PayForTripScreenState extends State<PayForTripScreen> {
         }
         return Scaffold(
           backgroundColor: AppTheme.backgroundColor,
-          appBar: buildAppBar(context, paymentFlowType == PaymentFlowType.subscriptionPass ? (translation(context)?.confirmSubscription ?? 'Subscription') : (translation(context)?.bookTrip ?? 'Payment')),
-          body: SafeArea(
-            child: SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 16.h),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (paymentFlowType == PaymentFlowType.subscriptionPass) ...[
-                    _buildSubscriptionPassSummaryCard(),
-                  ] else ...[
-                    _buildTripSummaryCard(),
-                    SizedBox(height: 16.h),
-                    _buildSeatSelectorCard(),
-                    if (_isFromToSelectorNeeded) ...[
-                      SizedBox(height: 16.h),
-                      _buildFromToSelectorCard(),
-                    ],
-                    _buildMapSection(),
+          // Checkout bar stays on screen like in shopping apps: total + pay button
+          bottomNavigationBar: _buildCheckoutBar(thisApplicationViewModel),
+          body: SingleChildScrollView(
+            physics: const BouncingScrollPhysics(),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Navy Review Header with overlapping Summary Card
+                Stack(
+                  children: [
+                    _buildReviewHeader(),
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(
+                          16.w, MediaQuery.of(context).padding.top + 150.h, 16.w, 0),
+                      child: paymentFlowType == PaymentFlowType.subscriptionPass
+                          ? _buildSubscriptionPassSummaryCard()
+                          : _buildTripSummaryCard(),
+                    ),
                   ],
-                  SizedBox(height: 16.h),
-                  if (!_useSubscriptionPass) ...[
-                    _buildWalletBalanceCard(thisApplicationViewModel),
-                    SizedBox(height: 24.h),
-                    _buildPaymentMethodsSection(),
-                    SizedBox(height: 24.h),
-                    if (paymentFlowType != PaymentFlowType.subscriptionPass) ...[
-                      _buildPromoCodeSection(thisApplicationViewModel),
-                      SizedBox(height: 24.h),
+                ),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                      16.w, 16.h, 16.w, 16.h + MediaQuery.of(context).padding.bottom),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (paymentFlowType != PaymentFlowType.subscriptionPass &&
+                          _isFromToSelectorNeeded) ...[
+                        _buildFromToSelectorCard(),
+                        SizedBox(height: 16.h),
+                      ],
+                      if (!_useSubscriptionPass) ...[
+                        _buildPaymentMethodsSection(),
+                        SizedBox(height: 16.h),
+                        if (paymentFlowType != PaymentFlowType.subscriptionPass) ...[
+                          _buildPromoCodeSection(thisApplicationViewModel),
+                          SizedBox(height: 16.h),
+                        ],
+                      ] else ...[
+                        _buildSubscriptionPassOption(),
+                        SizedBox(height: 16.h),
+                      ],
+                      _buildSectionTitle(Localizations.localeOf(context).languageCode == 'ar' ? 'تفاصيل السعر' : 'Price details'),
+                      SizedBox(height: 10.h),
+                      _buildPriceSummaryCard(thisApplicationViewModel),
+                      SizedBox(height: 12.h),
+                      _buildSecurityText(),
                     ],
-                  ] else ...[
-                    _buildSubscriptionPassOption(),
-                    SizedBox(height: 16.h),
-                  ],
-                  _buildPriceSummaryCard(thisApplicationViewModel),
-                  SizedBox(height: 20.h),
-                  _buildSecurityText(),
-                  SizedBox(height: 24.h),
-                  _buildConfirmButton(thisApplicationViewModel),
-                ],
-              ),
+                  ),
+                ),
+              ],
             ),
           ),
         );
       },
+    );
+  }
+
+  BookingConfirmationData _buildConfirmationData(int? plannedTripId, String? plannedStartDate, String? plannedStartTime) {
+    final bool isRtl = Localizations.localeOf(context).languageCode == 'ar';
+    final String localeCode = Localizations.localeOf(context).languageCode;
+
+    final startName = widget.prepareBookingResponse?.startStop?.name ??
+        widget.tripSearchResult?.startStop?.name ??
+        selectedStartPlace?.name ??
+        matchedPickupStop?.name ??
+        '';
+    final endName = widget.prepareBookingResponse?.endStop?.name ??
+        widget.tripSearchResult?.endStop?.name ??
+        selectedDestinationPlace?.name ??
+        matchedDropoffStop?.name ??
+        '';
+
+    String dateText = plannedStartDate ?? '';
+    if (plannedStartDate != null && plannedStartDate.isNotEmpty) {
+      final parsedDt = TimeUtils.parseBackendEgyptTime(plannedStartDate) ?? DateTime.tryParse(plannedStartDate);
+      if (parsedDt != null) {
+        try {
+          dateText = Tools.toLatinDigits(intl.DateFormat('EEEE، d MMMM yyyy', localeCode).format(parsedDt));
+        } catch (_) {}
+      }
+    }
+
+    final timeText = (plannedStartTime != null && plannedStartTime.trim().isNotEmpty)
+        ? Tools.formatEstimatedTime(Tools.formatTimeLocalized(plannedStartTime, localeCode))
+        : '';
+
+    String paymentLabel;
+    switch (selectedPaymentOption) {
+      case "Wallet":
+        paymentLabel = isRtl ? "محفظة BeepGo" : "BeepGo Wallet";
+        break;
+      case "Credit Card":
+        paymentLabel = translation(context)?.creditCard ?? "Credit Card";
+        break;
+      case "Fawry":
+        paymentLabel = translation(context)?.fawry ?? "Fawry";
+        break;
+      default:
+        paymentLabel = translation(context)?.cashPayment ?? "Cash Payment";
+    }
+
+    return BookingConfirmationData(
+      plannedTripId: plannedTripId,
+      routeTitle: "$startName ${isRtl ? '←' : '→'} $endName",
+      pickupName: startName,
+      destinationName: endName,
+      dateText: dateText,
+      timeText: timeText,
+      seatsCount: _selectedSeatsCount,
+      paymentLabel: paymentLabel,
+      isPaid: payMethod == PayMethod.WALLET,
+      startDate: plannedStartDate,
+      startTime: plannedStartTime,
+    );
+  }
+
+  Widget _buildReviewHeader() {
+    final bool isRtl = Localizations.localeOf(context).languageCode == 'ar';
+    final bool isSubscription = paymentFlowType == PaymentFlowType.subscriptionPass;
+
+    return Container(
+      height: MediaQuery.of(context).padding.top + 210.h,
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0xFF082C69), // Navy primary
+            Color(0xFF061B40), // Dark navy
+          ],
+        ),
+      ),
+      padding: EdgeInsets.fromLTRB(16.w, MediaQuery.of(context).padding.top + 10.h, 16.w, 0),
+      child: Column(
+        children: [
+          // Top bar: Logo + Back Button
+          Row(
+            children: [
+              // back on the leading side (right in Arabic), logo at the end
+              GestureDetector(
+                onTap: () => Navigator.pop(context),
+                child: Container(
+                  padding: EdgeInsets.all(8.r),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(10.r),
+                  ),
+                  child: Icon(
+                    Icons.arrow_back_ios_new_rounded,
+                    color: Colors.white,
+                    size: 17.sp,
+                  ),
+                ),
+              ),
+              const Spacer(),
+              Image.asset(
+                'assets/images/beepgo_logo.png',
+                height: 32.h,
+                fit: BoxFit.contain,
+                color: Colors.white,
+                colorBlendMode: BlendMode.srcIn,
+              ),
+            ],
+          ),
+          SizedBox(height: 12.h),
+          Text(
+            isSubscription
+                ? (isRtl ? 'مراجعة الاشتراك والدفع' : 'Review Subscription & Pay')
+                : (isRtl ? 'مراجعة الحجز والدفع' : 'Review Booking & Pay'),
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 20.sp,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          SizedBox(height: 4.h),
+          Text(
+            isSubscription
+                ? (isRtl ? 'راجع المسار والجدول ونقطتي الصعود والنزول' : 'Review the route, schedule and stops')
+                : (isRtl ? 'راجع تفاصيل رحلتك واختيار الدفع' : 'Review your trip details and choose payment'),
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: Colors.white.withOpacity(0.75),
+              fontSize: 12.5.sp,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -452,10 +574,19 @@ class PayForTripScreenState extends State<PayForTripScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header Row: Route Title & Pre-Payment Badge
+          // Header Row: Bus Icon & Route Title
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
+              Container(
+                padding: EdgeInsets.all(7.r),
+                decoration: BoxDecoration(
+                  color: AppTheme.primary.withOpacity(0.08),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(Icons.directions_bus_rounded, size: 18.sp, color: AppTheme.primary),
+              ),
+              SizedBox(width: 10.w),
               Expanded(
                 child: Text(
                   "$startName ${isRtl ? '←' : '→'} $endName",
@@ -469,114 +600,85 @@ class PayForTripScreenState extends State<PayForTripScreen> {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              SizedBox(width: 10.w),
-              Container(
-                padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 5.h),
-                decoration: BoxDecoration(
-                  color: AppTheme.primary.withOpacity(0.08),
-                  borderRadius: BorderRadius.circular(8.r),
-                  border: Border.all(color: AppTheme.primary.withOpacity(0.12)),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.info_outline_rounded,
-                      size: 13.sp,
-                      color: AppTheme.primary,
-                    ),
-                    SizedBox(width: 4.w),
-                    Text(
-                      "${isRtl ? 'تأكيد الحجز' : 'Booking Info'} • $tripTypeText",
-                      style: TextStyle(
-                        fontSize: 11.sp,
-                        fontWeight: FontWeight.bold,
-                        color: AppTheme.primary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
             ],
           ),
           SizedBox(height: 14.h),
-          const Divider(color: Color(0xFFEFF2F6), height: 1, thickness: 1),
-          SizedBox(height: 16.h),
 
-          // 6-Field Information Grid (2 columns x 3 rows)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Field 1: محطة الركوب
-              Expanded(
-                child: _buildSummaryGridItem(
-                  icon: Icons.my_location_rounded,
-                  iconColor: AppTheme.primary,
-                  label: isRtl ? "محطة الركوب" : "Pickup Station",
-                  value: startName,
+          // 6-Field Information Grid (3 columns x 2 rows)
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Field 1: نقطة الصعود
+                Expanded(
+                  child: _buildSummaryGridItem(
+                    icon: Icons.location_on_rounded,
+                    iconColor: AppTheme.primary,
+                    label: isRtl ? "نقطة الصعود" : "Boarding Point",
+                    value: startName,
+                  ),
                 ),
-              ),
-              SizedBox(width: 12.w),
-              // Field 2: محطة النزول
-              Expanded(
-                child: _buildSummaryGridItem(
-                  icon: Icons.location_on_outlined,
-                  iconColor: AppTheme.gold,
-                  label: isRtl ? "محطة النزول" : "Drop-off Station",
-                  value: endName,
+                const VerticalDivider(width: 16, color: Color(0xFFEFF2F6)),
+                // Field 2: نوع الرحلة
+                Expanded(
+                  child: _buildSummaryGridItem(
+                    icon: Icons.swap_horiz_rounded,
+                    iconColor: AppTheme.primary,
+                    label: isRtl ? "نوع الرحلة" : "Trip Type",
+                    value: tripTypeText,
+                  ),
                 ),
-              ),
-            ],
+                const VerticalDivider(width: 16, color: Color(0xFFEFF2F6)),
+                // Field 3: التاريخ
+                Expanded(
+                  child: _buildSummaryGridItem(
+                    icon: Icons.calendar_today_rounded,
+                    iconColor: AppTheme.primary,
+                    label: isRtl ? "التاريخ" : "Date",
+                    value: formattedDateText,
+                  ),
+                ),
+              ],
+            ),
           ),
-          SizedBox(height: 14.h),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Field 3: التاريخ
-              Expanded(
-                child: _buildSummaryGridItem(
-                  icon: Icons.calendar_today_rounded,
-                  iconColor: AppTheme.primary,
-                  label: isRtl ? "التاريخ" : "Date",
-                  value: formattedDateText,
+          SizedBox(height: 12.h),
+          const Divider(color: Color(0xFFEFF2F6), height: 1, thickness: 1),
+          SizedBox(height: 12.h),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Field 4: وقت المغادرة
+                Expanded(
+                  child: _buildSummaryGridItem(
+                    icon: Icons.access_time_rounded,
+                    iconColor: AppTheme.primary,
+                    label: isRtl ? "وقت المغادرة" : "Pickup Time",
+                    value: formattedPickupTime,
+                  ),
                 ),
-              ),
-              SizedBox(width: 12.w),
-              // Field 4: وقت المغادرة
-              Expanded(
-                child: _buildSummaryGridItem(
-                  icon: Icons.access_time_rounded,
-                  iconColor: AppTheme.gold,
-                  label: isRtl ? "وقت المغادرة" : "Pickup Time",
-                  value: formattedPickupTime,
+                const VerticalDivider(width: 16, color: Color(0xFFEFF2F6)),
+                // Field 5: وقت الوصول المتوقع
+                Expanded(
+                  child: _buildSummaryGridItem(
+                    icon: Icons.schedule_rounded,
+                    iconColor: AppTheme.primary,
+                    label: isRtl ? "وقت الوصول المتوقع" : "Expected Arrival",
+                    value: formattedDropoffTime,
+                  ),
                 ),
-              ),
-            ],
-          ),
-          SizedBox(height: 14.h),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Field 5: وقت الوصول المتوقع
-              Expanded(
-                child: _buildSummaryGridItem(
-                  icon: Icons.schedule_rounded,
-                  iconColor: AppTheme.primary,
-                  label: isRtl ? "وقت الوصول المتوقع" : "Expected Arrival",
-                  value: formattedDropoffTime,
+                const VerticalDivider(width: 16, color: Color(0xFFEFF2F6)),
+                // Field 6: عدد المقاعد
+                Expanded(
+                  child: _buildSummaryGridItem(
+                    icon: Icons.people_outline_rounded,
+                    iconColor: AppTheme.primary,
+                    label: isRtl ? "عدد المقاعد" : "Seat Count",
+                    value: seatsText,
+                  ),
                 ),
-              ),
-              SizedBox(width: 12.w),
-              // Field 6: عدد المقاعد
-              Expanded(
-                child: _buildSummaryGridItem(
-                  icon: Icons.airline_seat_recline_normal_rounded,
-                  iconColor: AppTheme.gold,
-                  label: isRtl ? "عدد المقاعد" : "Seat Count",
-                  value: seatsText,
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
@@ -589,157 +691,43 @@ class PayForTripScreenState extends State<PayForTripScreen> {
     required String label,
     required String value,
   }) {
-    return Row(
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          padding: EdgeInsets.all(6.r),
-          decoration: BoxDecoration(
-            color: iconColor.withOpacity(0.08),
-            borderRadius: BorderRadius.circular(8.r),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 10.sp,
+              color: AppTheme.normalGrey,
+              fontWeight: FontWeight.w500,
+            ),
+            maxLines: 1,
           ),
-          child: Icon(icon, size: 16.sp, color: iconColor),
         ),
-        SizedBox(width: 8.w),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 11.sp,
-                  color: AppTheme.normalGrey,
-                  fontWeight: FontWeight.w500,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              SizedBox(height: 2.h),
-              Text(
+        SizedBox(height: 4.h),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, size: 14.sp, color: iconColor),
+            SizedBox(width: 4.w),
+            Expanded(
+              child: Text(
                 value,
                 style: TextStyle(
-                  fontSize: 13.sp,
-                  fontWeight: FontWeight.w600,
+                  fontSize: 12.sp,
+                  fontWeight: FontWeight.w700,
                   color: AppTheme.darkPrimary,
                 ),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ],
-    );
-  }
-
-  Widget _buildSeatSelectorCard() {
-    final bool isRtl = Localizations.localeOf(context).languageCode == 'ar';
-    final int? availSeats = widget.prepareBookingResponse?.availableSeats ?? widget.tripSearchResult?.availableSeats;
-    final bool isUnassigned = (availSeats == null);
-
-    return Container(
-      padding: EdgeInsets.all(16.r),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16.r),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.02),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.airline_seat_recline_normal_rounded, color: AppTheme.primary, size: 20.sp),
-              SizedBox(width: 8.w),
-              Text(
-                isRtl ? "تحديد عدد المقاعد" : "Select Seats",
-                style: TextStyle(
-                  fontSize: 14.sp,
-                  fontWeight: FontWeight.bold,
-                  color: AppTheme.primary,
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: 8.h),
-          if (isUnassigned)
-            Padding(
-              padding: EdgeInsets.only(bottom: 10.h),
-              child: Container(
-                padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 6.h),
-                decoration: BoxDecoration(
-                  color: AppTheme.primary.withOpacity(0.06),
-                  borderRadius: BorderRadius.circular(8.r),
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.info_outline_rounded, size: 16.sp, color: AppTheme.primary),
-                    SizedBox(width: 6.w),
-                    Expanded(
-                      child: Text(
-                        isRtl
-                            ? "متاح للحجز"
-                            : "Available for booking",
-                        style: TextStyle(
-                          fontSize: 11.5.sp,
-                          color: AppTheme.primary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            )
-          else
-            Padding(
-              padding: EdgeInsets.only(bottom: 10.h),
-              child: Text(
-                isRtl
-                    ? "المقاعد المتبقية في الحافلة: $availSeats"
-                    : "Remaining vehicle capacity: $availSeats",
-                style: TextStyle(
-                  fontSize: 12.sp,
-                  color: (availSeats <= 2) ? Colors.orange.shade800 : AppTheme.normalGrey,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          Wrap(
-            spacing: 10.w,
-            children: [1, 2, 3, 4].where((cnt) => isUnassigned || cnt <= availSeats).map((cnt) {
-              final isSelected = _selectedSeatsCount == cnt;
-              return ChoiceChip(
-                label: Text(
-                  "$cnt ${isRtl ? (cnt == 1 ? 'مقعد' : cnt == 2 ? 'مقعدين' : 'مقاعد') : (cnt == 1 ? 'Seat' : 'Seats')}",
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: isSelected ? Colors.white : AppTheme.primary,
-                  ),
-                ),
-                selected: isSelected,
-                selectedColor: AppTheme.primary,
-                backgroundColor: const Color(0xFFF1F5F9),
-                onSelected: (selected) {
-                  if (selected) {
-                    setState(() {
-                      _selectedSeatsCount = cnt;
-                    });
-                  }
-                },
-              );
-            }).toList(),
-          ),
-        ],
-      ),
     );
   }
 
@@ -944,9 +932,6 @@ class PayForTripScreenState extends State<PayForTripScreen> {
 
   Future<void> _loadActiveSubscriptionPasses() async {
     if (thisAppModel.apiToken == null) return;
-    setState(() {
-      _checkingPass = true;
-    });
     try {
       final passes = await serviceLocator<AllApis>().getMySubscriptionPasses(thisAppModel.apiToken!);
       final routeId = widget.prepareBookingResponse?.routeId ?? 
@@ -979,16 +964,9 @@ class PayForTripScreenState extends State<PayForTripScreen> {
       if (mounted) {
         setState(() {
           _matchingPass = matched;
-          _checkingPass = false;
         });
       }
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _checkingPass = false;
-        });
-      }
-    }
+    } catch (_) {}
   }
 
   Widget _buildSubscriptionPassOption() {
@@ -1064,543 +1042,10 @@ class PayForTripScreenState extends State<PayForTripScreen> {
     );
   }
 
-  Set<Marker> _getMapMarkers(List<LatLng> points) {
-    final Set<Marker> markers = {};
-    if (points.isEmpty) return markers;
-
-    Stop? getStopAt(int index) {
-      if (thisAppModel.routeDetails?.stops == null || thisAppModel.routeDetails!.stops!.length <= index) {
-        return null;
-      }
-      final item = thisAppModel.routeDetails!.stops![index];
-      if (item == null) return null;
-      if (item is Stop) return item;
-      try {
-        return Stop.fromJson(item);
-      } catch (_) {
-        return null;
-      }
-    }
-
-    final startStop = widget.prepareBookingResponse?.startStop ?? widget.tripSearchResult?.startStop ?? getStopAt(0);
-
-    LatLng? startPos;
-    if (startStop?.lat != null && startStop?.lng != null) {
-      final lat = double.tryParse(startStop!.lat!);
-      final lng = double.tryParse(startStop.lng!);
-      if (lat != null && lng != null) {
-        startPos = LatLng(lat, lng);
-      }
-    }
-    startPos ??= points.first;
-
-    markers.add(
-      Marker(
-        markerId: const MarkerId('start_stop'),
-        position: startPos,
-        infoWindow: InfoWindow(
-          title: startStop?.name ?? 'Start Stop',
-          snippet: Tools.formatDisplayAddress(startStop?.address, context),
-        ),
-        icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueOrange),
-      ),
-    );
-
-    final endStop = widget.prepareBookingResponse?.endStop ?? widget.tripSearchResult?.endStop ?? 
-        getStopAt(thisAppModel.routeDetails!.stops!.length - 1);
-
-    LatLng? endPos;
-    if (endStop?.lat != null && endStop?.lng != null) {
-      final lat = double.tryParse(endStop!.lat!);
-      final lng = double.tryParse(endStop.lng!);
-      if (lat != null && lng != null) {
-        endPos = LatLng(lat, lng);
-      }
-    }
-    endPos ??= points.last;
-
-    markers.add(
-      Marker(
-        markerId: const MarkerId('end_stop'),
-        position: endPos,
-        infoWindow: InfoWindow(
-          title: endStop?.name ?? 'End Stop',
-          snippet: Tools.formatDisplayAddress(endStop?.address, context),
-        ),
-        icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueRed),
-      ),
-    );
-
-    // Intermediate stops
-    final List<Stop> intermediateStops = [];
-    if (widget.prepareBookingResponse?.stops != null) {
-      final stops = widget.prepareBookingResponse!.stops!;
-      if (stops.length > 2) {
-        intermediateStops.addAll(stops.sublist(1, stops.length - 1));
-      }
-    } else {
-      final details = widget.tripSearchResult?.trip?.plannedTripDetail;
-      if (details != null && details.length > 2) {
-        for (int i = 1; i < details.length - 1; i++) {
-          final stop = details[i].stop;
-          if (stop != null) {
-            intermediateStops.add(stop);
-          }
-        }
-      }
-    }
-
-    if (intermediateStops.isEmpty && thisAppModel.routeDetails?.stops != null && thisAppModel.routeDetails!.stops!.length > 2) {
-      for (int i = 1; i < thisAppModel.routeDetails!.stops!.length - 1; i++) {
-        final stop = getStopAt(i);
-        if (stop != null) {
-          intermediateStops.add(stop);
-        }
-      }
-    }
-
-    for (int i = 0; i < intermediateStops.length; i++) {
-      final stop = intermediateStops[i];
-      if (stop.lat != null && stop.lng != null) {
-        final lat = double.tryParse(stop.lat!);
-        final lng = double.tryParse(stop.lng!);
-        if (lat != null && lng != null) {
-          markers.add(
-            Marker(
-              markerId: MarkerId('stop_${stop.id ?? i}'),
-              position: LatLng(lat, lng),
-              infoWindow: InfoWindow(
-                title: stop.name ?? 'Stop',
-                snippet: Tools.formatDisplayAddress(stop.address, context),
-              ),
-              icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueYellow),
-            ),
-          );
-        }
-      }
-    }
-
-    return markers;
-  }
-
-  List<LatLng> _getBusPoints() {
-    final List<LatLng> points = [];
-    if (widget.prepareBookingResponse?.path != null) {
-      for (var p in widget.prepareBookingResponse!.path!) {
-        if (p is LatLng && _isValidLatLng(p)) {
-          points.add(p);
-        }
-      }
-    } else if (widget.tripSearchResult?.path != null) {
-      for (var p in widget.tripSearchResult!.path!) {
-        if (p is LatLng && _isValidLatLng(p)) {
-          points.add(p);
-        }
-      }
-    }
-
-    if (points.length < 2 && thisAppModel.routeDetails?.routeDirections != null) {
-      points.clear();
-      for (var dir in thisAppModel.routeDetails!.routeDirections!) {
-        if (dir.overviewPath != null) {
-          for (var p in dir.pathPoints) {
-            if (_isValidLatLng(p)) {
-              points.add(p);
-            }
-          }
-        }
-      }
-    }
-    return points;
-  }
-
-  void _fitMapBounds() {
-    if (_mapController == null) return;
-    List<LatLng> pointsToFit = [];
-
-    if (_activeMapLayer == 'bus') {
-      pointsToFit = _getBusPoints();
-    } else if (_activeMapLayer == 'pickup') {
-      if (_currentUserLocation != null) {
-        pointsToFit.add(_currentUserLocation!);
-      }
-      final pickupLat = Tools.parseDouble(matchedPickupStop?.lat);
-      final pickupLng = Tools.parseDouble(matchedPickupStop?.lng);
-      if (pickupLat != null && pickupLng != null) {
-        pointsToFit.add(LatLng(pickupLat, pickupLng));
-      }
-    } else if (_activeMapLayer == 'dropoff') {
-      final dropoffLat = Tools.parseDouble(matchedDropoffStop?.lat);
-      final dropoffLng = Tools.parseDouble(matchedDropoffStop?.lng);
-      if (dropoffLat != null && dropoffLng != null) {
-        pointsToFit.add(LatLng(dropoffLat, dropoffLng));
-      }
-      if (selectedDestinationPlace?.latitude != null && selectedDestinationPlace?.longitude != null) {
-        pointsToFit.add(LatLng(selectedDestinationPlace!.latitude!, selectedDestinationPlace!.longitude!));
-      }
-    }
-
-    if (pointsToFit.isNotEmpty) {
-      if (pointsToFit.length == 1) {
-        _mapController!.animateCamera(CameraUpdate.newCameraPosition(
-          CameraPosition(target: pointsToFit.first, zoom: 15),
-        ));
-      } else {
-        _mapController!.animateCamera(
-          CameraUpdate.newLatLngBounds(_getBounds(pointsToFit), 40),
-        );
-      }
-    }
-  }
-
-  Widget _buildMapLayerButton(String layerKey, String label) {
-    final isSelected = _activeMapLayer == layerKey;
-    return Expanded(
-      child: GestureDetector(
-        onTap: () {
-          if (layerKey == 'pickup' && _currentUserLocation == null) {
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-              content: Text(
-                Localizations.localeOf(context).languageCode == 'ar'
-                    ? "عذرًا، موقعك الحالي غير متاح. يرجى تفعيل صلاحية الموقع."
-                    : "Sorry, your current location is unavailable. Please enable location permissions.",
-              ),
-            ));
-            return;
-          }
-          setState(() {
-            _activeMapLayer = layerKey;
-          });
-          _fitMapBounds();
-        },
-        child: Container(
-          margin: EdgeInsets.symmetric(horizontal: 4.w),
-          padding: EdgeInsets.symmetric(vertical: 8.h),
-          decoration: BoxDecoration(
-            color: isSelected ? const Color(0xFFF5A114) : Colors.white.withOpacity(0.9),
-            borderRadius: BorderRadius.circular(10.r),
-            border: Border.all(color: const Color(0xFFEFF2F6), width: 1),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(0.1),
-                blurRadius: 4,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: isSelected ? Colors.white : const Color(0xFF082C69),
-              fontSize: 10.sp,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Set<Polyline> _getMapPolylines(List<LatLng> busPoints) {
-    if (_activeMapLayer == 'bus') {
-      return {
-        Polyline(
-          polylineId: const PolylineId('route_path'),
-          points: busPoints,
-          color: AppTheme.colorSecondary,
-          width: 5,
-        ),
-      };
-    } else if (_activeMapLayer == 'pickup') {
-      final List<LatLng> legPoints = [];
-      if (_currentUserLocation != null) {
-        legPoints.add(_currentUserLocation!);
-      }
-      final pickupLat = Tools.parseDouble(matchedPickupStop?.lat);
-      final pickupLng = Tools.parseDouble(matchedPickupStop?.lng);
-      if (pickupLat != null && pickupLng != null) {
-        legPoints.add(LatLng(pickupLat, pickupLng));
-      }
-      return {
-        if (legPoints.length == 2)
-          Polyline(
-            polylineId: const PolylineId('pickup_access_path'),
-            points: legPoints,
-            color: Colors.blueAccent,
-            width: 4,
-            patterns: [PatternItem.dash(12), PatternItem.gap(8)],
-          ),
-      };
-    } else if (_activeMapLayer == 'dropoff') {
-      final List<LatLng> legPoints = [];
-      final dropoffLat = Tools.parseDouble(matchedDropoffStop?.lat);
-      final dropoffLng = Tools.parseDouble(matchedDropoffStop?.lng);
-      if (dropoffLat != null && dropoffLng != null) {
-        legPoints.add(LatLng(dropoffLat, dropoffLng));
-      }
-      if (selectedDestinationPlace?.latitude != null && selectedDestinationPlace?.longitude != null) {
-        legPoints.add(LatLng(selectedDestinationPlace!.latitude!, selectedDestinationPlace!.longitude!));
-      }
-      return {
-        if (legPoints.length == 2)
-          Polyline(
-            polylineId: const PolylineId('dropoff_egress_path'),
-            points: legPoints,
-            color: Colors.purpleAccent,
-            width: 4,
-            patterns: [PatternItem.dash(12), PatternItem.gap(8)],
-          ),
-      };
-    }
-    return {};
-  }
-
-  LatLngBounds _getBounds(List<LatLng> points) {
-    double? minLat, maxLat, minLng, maxLng;
-    for (final p in points) {
-      if (minLat == null || p.latitude < minLat) minLat = p.latitude;
-      if (maxLat == null || p.latitude > maxLat) maxLat = p.latitude;
-      if (minLng == null || p.longitude < minLng) minLng = p.longitude;
-      if (maxLng == null || p.longitude > maxLng) maxLng = p.longitude;
-    }
-    return LatLngBounds(
-      southwest: LatLng(minLat ?? 0.0, minLng ?? 0.0),
-      northeast: LatLng(maxLat ?? 0.0, maxLng ?? 0.0),
-    );
-  }
-
-  bool _isValidLatLng(LatLng p) {
-    return p.latitude != 0.0 && p.longitude != 0.0 && 
-           p.latitude >= -90.0 && p.latitude <= 90.0 && 
-           p.longitude >= -180.0 && p.longitude <= 180.0;
-  }
-
-  Widget _buildMapSection() {
-    final List<LatLng> points = _getBusPoints();
-
-    if (points.length < 2) {
-      return Container(
-        height: 180.h,
-        margin: EdgeInsets.only(top: 16.h),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(20.r),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.02),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            )
-          ],
-          border: Border.all(color: const Color(0xFFEFF2F6)),
-        ),
-        child: Center(
-          child: Padding(
-            padding: EdgeInsets.all(16.r),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.map_outlined, color: AppTheme.normalGrey, size: 40.sp),
-                SizedBox(height: 12.h),
-                Text(
-                  translation(context)?.routeMapNotAvailable ?? "Route map is not available for this trip.",
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 13.sp,
-                    color: AppTheme.normalGrey,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Container(
-      height: 240.h,
-      margin: EdgeInsets.only(top: 16.h),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20.r),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.02),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          )
-        ],
-        border: Border.all(color: const Color(0xFFEFF2F6)),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(20.r),
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            GoogleMap(
-              initialCameraPosition: CameraPosition(
-                target: points.first,
-                zoom: 12,
-              ),
-              markers: _getMapMarkers(points),
-              polylines: _getMapPolylines(points),
-              zoomControlsEnabled: false,
-              mapToolbarEnabled: false,
-              myLocationEnabled: false,
-              myLocationButtonEnabled: false,
-              scrollGesturesEnabled: true,
-              zoomGesturesEnabled: true,
-              tiltGesturesEnabled: true,
-              rotateGesturesEnabled: true,
-              padding: EdgeInsets.only(bottom: 40.h),
-              onMapCreated: (GoogleMapController controller) {
-                _mapController = controller;
-                Future.delayed(const Duration(milliseconds: 200), () {
-                  _fitMapBounds();
-                });
-              },
-            ),
-            if (_activeMapLayer != 'bus')
-              Positioned(
-                top: 12.h,
-                child: Container(
-                  padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 6.h),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withOpacity(0.7),
-                    borderRadius: BorderRadius.circular(12.r),
-                  ),
-                  child: Text(
-                    translation(context)?.estimatedRoute ?? "Estimated route",
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 11.sp,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ),
-            Positioned(
-              bottom: 8.h,
-              left: 8.w,
-              right: 8.w,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  _buildMapLayerButton('bus', Localizations.localeOf(context).languageCode == 'ar' ? 'مسار الأتوبيس' : 'Bus Route'),
-                  if (matchedPickupStop != null)
-                    _buildMapLayerButton('pickup', translation(context)?.routeToPickup ?? 'Route to pickup'),
-                  if (matchedDropoffStop != null && selectedDestinationPlace != null)
-                    _buildMapLayerButton('dropoff', translation(context)?.routeAfterDropoff ?? 'Route after dropoff'),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildWalletBalanceCard(ThisApplicationViewModel vm) {
-    final balance = vm.currentUser?.wallet ?? 0.0;
-    final isWalletSelected = payMethod == PayMethod.WALLET;
-
-    return Container(
-      padding: EdgeInsets.all(16.r),
-      decoration: BoxDecoration(
-        color: AppTheme.primary,
-        borderRadius: BorderRadius.circular(20.r),
-        boxShadow: [
-          BoxShadow(
-            color: AppTheme.primary.withOpacity(0.15),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          )
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: EdgeInsets.all(10.r),
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.1),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(Icons.account_balance_wallet_rounded, color: AppTheme.gold, size: 24.sp),
-          ),
-          SizedBox(width: 14.w),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  translation(context)?.walletBalance ?? "Wallet Balance",
-                  style: TextStyle(
-                    fontSize: 12.sp,
-                    color: Colors.white.withOpacity(0.7),
-                  ),
-                ),
-                SizedBox(height: 2.h),
-                Text(
-                  Tools.formatPrice(vm, balance, Localizations.localeOf(context).languageCode) ?? (translation(context)?.priceUnavailable ?? 'Price unavailable'),
-                  style: TextStyle(
-                    fontSize: 20.sp,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                translation(context)?.useWallet ?? "Use Wallet",
-                style: TextStyle(
-                  fontSize: 11.sp,
-                  color: Colors.white.withOpacity(0.7),
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              if (paymentFlowType == PaymentFlowType.subscriptionPass)
-                Padding(
-                  padding: EdgeInsets.symmetric(vertical: 8.h),
-                  child: Icon(Icons.check_circle, color: AppTheme.gold, size: 24.sp),
-                )
-              else
-                Switch(
-                  value: isWalletSelected,
-                  activeColor: AppTheme.gold,
-                  activeTrackColor: AppTheme.gold.withOpacity(0.4),
-                  inactiveThumbColor: Colors.white,
-                  inactiveTrackColor: Colors.white24,
-                  onChanged: (val) {
-                    setState(() {
-                      payMethod = val ? PayMethod.WALLET : PayMethod.CASH;
-                      if (val) {
-                        selectedPaymentOption = "Wallet";
-                      } else {
-                        selectedPaymentOption = "Cash";
-                      }
-                    });
-                  },
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildPaymentMethodsSection() {
-    final isWalletActive = payMethod == PayMethod.WALLET;
-    final bool isSubscription = paymentFlowType == PaymentFlowType.subscriptionPass;
-    final double opacityValue = isSubscription ? 1.0 : (isWalletActive ? 0.5 : 1.0);
-    final bool shouldAbsorb = isSubscription ? false : isWalletActive;
+    final isRtl = Localizations.localeOf(context).languageCode == 'ar';
+    final balance = thisAppModel.currentUser?.wallet ?? 0.0;
+    final balanceText = Tools.formatPrice(thisAppModel, balance, Localizations.localeOf(context).languageCode);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1615,37 +1060,31 @@ class PayForTripScreenState extends State<PayForTripScreen> {
               color: AppTheme.primary,
             ),
           ),
-          SizedBox(height: 12.h),
-          Opacity(
-            opacity: opacityValue,
-            child: AbsorbPointer(
-              absorbing: shouldAbsorb,
-              child: Column(
-                children: [
-                  if (isSubscription) ...[
-                    _buildPaymentMethodOption("Wallet", Icons.account_balance_wallet_rounded, translation(context)?.wallet ?? "Wallet"),
-                    SizedBox(height: 12.h),
-                  ],
-                  _buildPaymentMethodOption("Cash", Icons.money_rounded, translation(context)?.cashPayment ?? "Cash Payment"),
-                  SizedBox(height: 12.h),
-                  _buildPaymentMethodOption("Credit Card", Icons.credit_card_rounded, translation(context)?.creditCard ?? "Credit Card"),
-                  SizedBox(height: 12.h),
-                  _buildPaymentMethodOption("Apple Pay", Icons.phone_android_rounded, translation(context)?.applePay ?? "Apple Pay"),
-                  SizedBox(height: 12.h),
-                  _buildPaymentMethodOption("Fawry", Icons.qr_code_scanner_rounded, translation(context)?.fawry ?? "Fawry"),
-                ],
-              ),
-            ),
+          SizedBox(height: 10.h),
+          _buildPaymentMethodOption("Cash", Icons.money_rounded, translation(context)?.cashPayment ?? "Cash Payment"),
+          SizedBox(height: 8.h),
+          _buildPaymentMethodOption("Credit Card", Icons.credit_card_rounded, translation(context)?.creditCard ?? "Credit Card"),
+          SizedBox(height: 8.h),
+          _buildPaymentMethodOption(
+            "Wallet",
+            Icons.account_balance_wallet_rounded,
+            isRtl ? "محفظة BeepGo" : "BeepGo Wallet",
+            subtitle: balanceText != null
+                ? (isRtl ? "الرصيد المتاح: $balanceText" : "Available balance: $balanceText")
+                : null,
           ),
+          SizedBox(height: 8.h),
+          _buildPaymentMethodOption("Fawry", Icons.qr_code_scanner_rounded, translation(context)?.fawry ?? "Fawry"),
         ],
       ],
     );
   }
 
-  Widget _buildPaymentMethodOption(String option, IconData icon, String title) {
+  Widget _buildPaymentMethodOption(String option, IconData icon, String title, {String? subtitle}) {
     final isRtl = Localizations.localeOf(context).languageCode == 'ar';
     final bool isSubscription = paymentFlowType == PaymentFlowType.subscriptionPass;
-    final bool isOptionDisabled = isSubscription && option != "Wallet";
+    // Card and Fawry have no gateway in the booking API yet (they would be booked as cash), so they stay "coming soon" in every flow
+    final bool isOptionDisabled = (isSubscription && option != "Wallet") || option == "Credit Card" || option == "Fawry";
     final isSelected = isSubscription ? (option == "Wallet") : (selectedPaymentOption == option);
 
     return GestureDetector(
@@ -1654,16 +1093,17 @@ class PayForTripScreenState extends State<PayForTripScreen> {
           : () {
               setState(() {
                 selectedPaymentOption = option;
-                payMethod = PayMethod.CASH; // Cash alternatives are cash flow in the endpoint
+                // Wallet pays from balance; cash alternatives are cash flow in the endpoint
+                payMethod = option == "Wallet" ? PayMethod.WALLET : PayMethod.CASH;
               });
             },
       child: Opacity(
         opacity: isOptionDisabled ? 0.6 : 1.0,
         child: Container(
-          padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
+          padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 11.h),
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(16.r),
+            borderRadius: BorderRadius.circular(14.r),
             border: Border.all(
               color: isSelected ? AppTheme.gold : const Color(0xFFEFF2F6),
               width: isSelected ? 2.w : 1.w,
@@ -1688,13 +1128,26 @@ class PayForTripScreenState extends State<PayForTripScreen> {
               ),
               SizedBox(width: 14.w),
               Expanded(
-                child: Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 14.sp,
-                    fontWeight: FontWeight.bold,
-                    color: AppTheme.primary,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 14.sp,
+                        fontWeight: FontWeight.bold,
+                        color: AppTheme.primary,
+                      ),
+                    ),
+                    if (subtitle != null)
+                      Text(
+                        subtitle,
+                        style: TextStyle(
+                          fontSize: 10.5.sp,
+                          color: AppTheme.normalGrey,
+                        ),
+                      ),
+                  ],
                 ),
               ),
               if (isOptionDisabled)
@@ -1788,7 +1241,8 @@ class PayForTripScreenState extends State<PayForTripScreen> {
                 }
               },
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.primary,
+                backgroundColor: AppTheme.gold,
+          foregroundColor: AppTheme.primary,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12.r),
                 ),
@@ -1800,7 +1254,7 @@ class PayForTripScreenState extends State<PayForTripScreen> {
                       height: 16.r,
                       child: const CircularProgressIndicator(
                         strokeWidth: 2,
-                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                        valueColor: AlwaysStoppedAnimation<Color>(AppTheme.primary),
                       ),
                     )
                   : Text(
@@ -1808,7 +1262,7 @@ class PayForTripScreenState extends State<PayForTripScreen> {
                       style: TextStyle(
                         fontSize: 12.sp,
                         fontWeight: FontWeight.bold,
-                        color: Colors.white,
+                        color: AppTheme.primary,
                       ),
                     ),
             ),
@@ -2000,6 +1454,164 @@ class PayForTripScreenState extends State<PayForTripScreen> {
     );
   }
 
+  Widget _buildSectionTitle(String text) {
+    return Text(
+      text,
+      style: TextStyle(
+        fontSize: 14.sp,
+        fontWeight: FontWeight.bold,
+        color: AppTheme.primary,
+      ),
+    );
+  }
+
+  // Amount the customer will pay, as shown in the price card
+  double? _grandTotal(ThisApplicationViewModel vm) {
+    if (paymentFlowType == PaymentFlowType.subscriptionPass && widget.subscriptionQuote != null) {
+      return widget.subscriptionQuote!.totalPrice ?? widget.subscriptionQuote!.price;
+    }
+    final double? fare = _resolvedPrice;
+    if (fare == null) return null;
+    final double discount = vm.promoCodeDiscount ?? 0.0;
+    return (fare * _selectedSeatsCount - discount).clamp(0.0, double.infinity);
+  }
+
+  Widget _buildCheckoutBar(ThisApplicationViewModel vm) {
+    final isRtl = Localizations.localeOf(context).languageCode == 'ar';
+    final total = _grandTotal(vm);
+    return Container(
+      padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 12.h + MediaQuery.of(context).padding.bottom),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22.r)),
+        boxShadow: [
+          BoxShadow(
+            color: AppTheme.primary.withOpacity(0.10),
+            blurRadius: 20,
+            offset: const Offset(0, -4),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (widget.subscriptionState != null) _buildPolicyConsent(),
+          Row(
+        children: [
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                translation(context)?.total ?? (isRtl ? 'الإجمالي' : 'Total'),
+                style: TextStyle(fontSize: 12.sp, color: AppTheme.normalGrey, fontWeight: FontWeight.w600),
+              ),
+              SizedBox(height: 2.h),
+              Text(
+                total == null
+                    ? '—'
+                    : (Tools.formatPrice(vm, total, Localizations.localeOf(context).languageCode) ?? '—'),
+                style: TextStyle(fontSize: 19.sp, fontWeight: FontWeight.w900, color: AppTheme.primary),
+              ),
+            ],
+          ),
+          SizedBox(width: 16.w),
+          Expanded(child: _buildConfirmButton(vm)),
+        ],
+      ),
+        ],
+      ),
+    );
+  }
+
+  /// Required consent for subscriptions (journey PDF proposal 3), shown above the pay bar.
+  Widget _buildPolicyConsent() {
+    final isRtl = Localizations.localeOf(context).languageCode == 'ar';
+    return Padding(
+      padding: EdgeInsets.only(top: 4.h, bottom: 8.h),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 28.r,
+            height: 28.r,
+            child: Checkbox(
+              value: _policyAccepted,
+              activeColor: AppTheme.gold,
+              checkColor: AppTheme.primary,
+              onChanged: (v) => setState(() => _policyAccepted = v ?? false),
+            ),
+          ),
+          SizedBox(width: 6.w),
+          Expanded(
+            child: GestureDetector(
+              onTap: () => setState(() => _policyAccepted = !_policyAccepted),
+              child: Text(
+                isRtl ? 'قرأت سياسة الإلغاء والتعويض وأوافق عليها' : 'I read and accept the cancellation & compensation policy',
+                style: TextStyle(fontSize: 12.5.sp, color: AppTheme.darkGrey, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: _showPolicy,
+            child: Text(isRtl ? 'اقرأ السياسة' : 'Read policy',
+                style: TextStyle(fontSize: 12.5.sp, fontWeight: FontWeight.w800, color: AppTheme.primary, decoration: TextDecoration.underline)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showPolicy() {
+    final isRtl = Localizations.localeOf(context).languageCode == 'ar';
+    final points = isRtl
+        ? [
+            'رحلات الاشتراك لا يمكن إلغاؤها حالياً، وكل رحلة تُحسب من رصيد الاشتراك.',
+            'عدم الحضور في موعد الرحلة يُحسب رحلة مستخدمة.',
+            'لو ألغت BeepGo رحلة، نبلغك ونعالجها برحلة بديلة أو تعويض حسب السياسة المعتمدة.',
+            'مصير الرحلات غير المستخدمة بنهاية مدة الاشتراك حسب السياسة المعتمدة.',
+            'يمكنك طلب استرداد قيمة الرحلات غير المستخدمة، ويراجعه فريق خدمة العملاء ثم المالية.',
+          ]
+        : [
+            "Subscription rides can't be cancelled for now; every ride counts toward your pass.",
+            'Not showing up for a trip counts as a used ride.',
+            'If BeepGo cancels a trip, we notify you and offer a replacement or compensation under the approved policy.',
+            'What happens to unused rides at the end of the period follows the approved policy.',
+            'You can request a refund of unused rides; customer service then finance review it.',
+          ];
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24.r))),
+      builder: (_) => SafeArea(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(20.w, 20.h, 20.w, 16.h),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(isRtl ? 'سياسة الإلغاء والتعويض' : 'Cancellation & compensation policy',
+                  style: TextStyle(fontSize: 17.sp, fontWeight: FontWeight.w800, color: AppTheme.primary)),
+              SizedBox(height: 12.h),
+              for (final p in points)
+                Padding(
+                  padding: EdgeInsets.only(bottom: 8.h),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(Icons.check_circle_outline_rounded, size: 16.sp, color: AppTheme.primary),
+                      SizedBox(width: 8.w),
+                      Expanded(child: Text(p, style: TextStyle(fontSize: 13.sp, color: AppTheme.darkGrey, height: 1.45))),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+
   Widget _buildSecurityText() {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
@@ -2027,9 +1639,8 @@ class PayForTripScreenState extends State<PayForTripScreen> {
     final bool hasSufficientSeats = (availSeats == null || availSeats >= _selectedSeatsCount);
 
     final bool isBusy = vm.payForTripLoadingState.inLoading() || _isSubmittingSubscriptionPayment;
-    final bool isEnabled = isPriceAvailable && !isSoldOut && hasSufficientSeats && !isBusy;
-    final double discount = vm.promoCodeDiscount ?? 0.0;
-    final double total = isPriceAvailable ? ((fare - discount).clamp(0.0, double.infinity)) : 0.0;
+    final bool needsPolicy = widget.subscriptionState != null && !_policyAccepted;
+    final bool isEnabled = isPriceAvailable && !isSoldOut && hasSufficientSeats && !isBusy && !needsPolicy;
 
     return SizedBox(
       height: 52.h,
@@ -2039,7 +1650,7 @@ class PayForTripScreenState extends State<PayForTripScreen> {
             ? const SizedBox()
             : Icon(
                 isSoldOut ? Icons.block : Icons.check_circle_outline_rounded,
-                color: Colors.white,
+                color: AppTheme.primary,
                 size: 20.sp,
               ),
         label: isBusy
@@ -2048,7 +1659,7 @@ class PayForTripScreenState extends State<PayForTripScreen> {
                 height: 20.r,
                 child: const CircularProgressIndicator(
                   strokeWidth: 2.5,
-                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                  valueColor: AlwaysStoppedAnimation<Color>(AppTheme.primary),
                 ),
               )
             : Text(
@@ -2056,11 +1667,11 @@ class PayForTripScreenState extends State<PayForTripScreen> {
                     ? (translation(context)?.soldOut ?? "Sold Out")
                     : !isPriceAvailable
                         ? (translation(context)?.tripPriceNotAvailable ?? "Trip price is not available.")
-                        : "${translation(context)?.proceedToPayment ?? 'Proceed to Payment'}  •  ${Tools.formatPrice(vm, total, Localizations.localeOf(context).languageCode) ?? (translation(context)?.priceUnavailable ?? 'Price unavailable')}",
+                        : (translation(context)?.confirmBooking ?? 'Confirm Booking'),
                 style: TextStyle(
                   fontSize: 15.sp,
                   fontWeight: FontWeight.bold,
-                  color: Colors.white,
+                  color: AppTheme.primary,
                 ),
               ),
         style: ElevatedButton.styleFrom(
@@ -2075,50 +1686,170 @@ class PayForTripScreenState extends State<PayForTripScreen> {
     );
   }
 
+  /// Runs the availability check; returns true when payment may continue. When something is
+  /// unavailable the customer sees the reason and alternatives; a chosen alternative updates the
+  /// review here (start date / departure) and they confirm again.
+  Future<bool> _confirmSubscriptionAvailability({
+    required String planId,
+    required int plannedTripId,
+    required String startStopId,
+    required String endStopId,
+    required String startDate,
+  }) async {
+    final token = thisAppModel.apiToken;
+    final state = widget.subscriptionState;
+    if (token == null || token.isEmpty || state == null) return true;
+    final api = WaitlistApi(token);
+    final body = <String, Object?>{
+      'plan_id': int.tryParse(planId) ?? planId,
+      if (_altSubscriptionTripId != null) 'trip_id': _altSubscriptionTripId else 'planned_trip_id': plannedTripId,
+      'pickup_stop_id': int.tryParse(startStopId) ?? startStopId,
+      'dropoff_stop_id': int.tryParse(endStopId) ?? endStopId,
+      'starts_at': startDate,
+    };
+
+    setState(() => _isSubmittingSubscriptionPayment = true);
+    SubscriptionAvailability result;
+    try {
+      result = await api.check(body);
+    } on WaitlistApiError catch (e) {
+      if (mounted) setState(() => _isSubmittingSubscriptionPayment = false);
+      // server without the availability endpoint yet: keep the previous behaviour
+      if (e.status == 404 && (e.message.isEmpty || e.message.toLowerCase().contains('route'))) return true;
+      if (mounted) showErrorToast(context, e.message);
+      return false;
+    } catch (e) {
+      if (mounted) setState(() => _isSubmittingSubscriptionPayment = false);
+      if (mounted) showErrorToast(context, e.toString().replaceFirst("Exception: ", ""));
+      return false;
+    }
+    if (!mounted) return false;
+    setState(() => _isSubmittingSubscriptionPayment = false);
+    if (result.status == 'ok') return true;
+
+    final isRtl = Localizations.localeOf(context).languageCode == 'ar';
+    final choice = await Navigator.push<AvailabilityChoice>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => SubscriptionAvailabilityScreen(
+          api: api,
+          result: result,
+          requestBody: body,
+          labels: SubscriptionChoiceLabels(
+            routeTitle: state.selectedRoute.primaryRouteTitle(),
+            planLabel: state.selectedPlan.periodType == 'monthly' ? 'شهري' : 'أسبوعي',
+            departureTime: result.departureTime ?? state.selectedTime,
+            startsAt: startDate,
+          ),
+        ),
+      ),
+    );
+    if (!mounted || choice == null) return false;
+    if (choice.proceed) return true;
+
+    setState(() {
+      if (choice.startsAt != null) {
+        state.startDate = DateTime.tryParse(choice.startsAt!) ?? state.startDate;
+      }
+      if (choice.tripId != null) {
+        _altSubscriptionTripId = choice.tripId;
+        if (choice.departureTime != null) state.selectedTime = choice.departureTime!;
+      }
+    });
+    InAppBanner.show(
+      title: isRtl ? 'تم تحديث اختيارك' : 'Your choice was updated',
+      message: isRtl ? 'راجع التفاصيل واضغط تأكيد للدفع.' : 'Review the details and confirm to pay.',
+      type: InAppBannerType.success,
+    );
+    return false;
+  }
+
   void showErrorDialog(BuildContext context, String s) {
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16.r)),
-          title: Text(translation(context)?.error ?? "Error"),
-          content: Text(s),
-          actions: [
-            TextButton(
-              child: Text(translation(context)?.ok ?? "OK"),
-              onPressed: () => Navigator.of(context).pop(),
-            ),
-          ],
-        );
-      },
+    InAppBanner.show(
+      title: translation(context)?.error ?? "Error",
+      message: s,
+      type: InAppBannerType.error,
+      duration: const Duration(seconds: 5),
     );
   }
 
   void showErrorToast(BuildContext context, String s) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(s),
-      duration: const Duration(seconds: 3),
-    ));
+    InAppBanner.show(
+      title: s,
+      type: InAppBannerType.error,
+    );
   }
 
   showConfirmDialog(BuildContext context, String title, String content, String buttonText) {
+    final bool isRtl = Localizations.localeOf(context).languageCode == 'ar';
+    final String cancelText = translation(context)?.cancel ?? (isRtl ? "إلغاء" : "Cancel");
     return showDialog(
       context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16.r)),
-          title: Text(title),
-          content: Text(content),
-          actions: [
-            TextButton(
-              child: Text(translation(context)?.cancel ?? "Cancel"),
-              onPressed: () => Navigator.of(context).pop(false),
+      builder: (BuildContext dialogContext) {
+        return Dialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22.r)),
+          insetPadding: EdgeInsets.symmetric(horizontal: 28.w),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(20.w, 24.h, 20.w, 18.h),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 60.r,
+                  height: 60.r,
+                  decoration: BoxDecoration(
+                    color: AppTheme.gold.withOpacity(0.12),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(Icons.confirmation_number_rounded, color: AppTheme.gold, size: 30.sp),
+                ),
+                SizedBox(height: 14.h),
+                Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 17.sp, fontWeight: FontWeight.w800, color: AppTheme.primary),
+                ),
+                SizedBox(height: 6.h),
+                Text(
+                  content,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 13.sp, height: 1.5, color: AppTheme.normalGrey),
+                ),
+                SizedBox(height: 20.h),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48.h,
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(true),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.gold,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14.r)),
+                    ),
+                    child: Text(
+                      buttonText,
+                      style: TextStyle(fontSize: 15.sp, fontWeight: FontWeight.w800, color: AppTheme.primary),
+                    ),
+                  ),
+                ),
+                SizedBox(height: 8.h),
+                SizedBox(
+                  width: double.infinity,
+                  height: 46.h,
+                  child: TextButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(false),
+                    style: TextButton.styleFrom(
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14.r)),
+                    ),
+                    child: Text(
+                      cancelText,
+                      style: TextStyle(fontSize: 14.sp, fontWeight: FontWeight.w700, color: AppTheme.normalGrey),
+                    ),
+                  ),
+                ),
+              ],
             ),
-            TextButton(
-              child: Text(buttonText),
-              onPressed: () => Navigator.of(context).pop(true),
-            ),
-          ],
+          ),
         );
       },
     );
@@ -2174,6 +1905,18 @@ class PayForTripScreenState extends State<PayForTripScreen> {
         return;
       }
 
+      // Waitlist spec P-01..P-06: every trip of the period must be available before any payment
+      if (_pendingSubscriptionPass == null) {
+        final available = await _confirmSubscriptionAvailability(
+          planId: planId,
+          plannedTripId: parsedPtId,
+          startStopId: startStopId,
+          endStopId: endStopId,
+          startDate: formattedDate,
+        );
+        if (!available || !mounted) return;
+      }
+
       if (payMethod == PayMethod.WALLET) {
         final userWallet = user.wallet ?? 0.0;
         final price = widget.subscriptionQuote?.totalPrice ?? widget.subscriptionQuote?.price ?? 0.0;
@@ -2214,6 +1957,8 @@ class PayForTripScreenState extends State<PayForTripScreen> {
                   endStopId: endStopId,
                   startDate: formattedDate,
                   paymentMethod: "Wallet",
+                  tripId: _altSubscriptionTripId?.toString(),
+                  policyAccepted: _policyAccepted,
                 );
                 _pendingSubscriptionPass = pass;
               }
@@ -2241,7 +1986,7 @@ class PayForTripScreenState extends State<PayForTripScreen> {
                   : ((rawPassId.isNotEmpty && rawPassId != '0' && rawPassId != 'null') ? rawPassId : '');
 
               // If a trip occurrence was selected during subscription setup, auto-book it
-              if (normalizedPassId.isNotEmpty && widget.subscriptionState?.selectedOccurrence != null) {
+              if (normalizedPassId.isNotEmpty && widget.subscriptionState?.selectedOccurrence != null && _altSubscriptionTripId == null) {
                 final startStopId = widget.subscriptionState?.startStopId ?? '';
                 final endStopId = widget.subscriptionState?.endStopId ?? '';
                 if (startStopId.isNotEmpty && endStopId.isNotEmpty) {
@@ -2437,6 +2182,8 @@ class PayForTripScreenState extends State<PayForTripScreen> {
       return;
     }
 
+    final confirmationData = _buildConfirmationData(plannedTripId, plannedStartDate, plannedStartTime);
+
     print("[Booking Debug] Executing Pay Flow:");
     print("  - isDirectBooking: ${widget.isDirectBooking}");
     print("  - plannedTripId: $plannedTripId");
@@ -2469,6 +2216,7 @@ class PayForTripScreenState extends State<PayForTripScreen> {
               endPointLat: endPointLat,
               endPointLng: endPointLng,
               seatsCount: _selectedSeatsCount,
+              confirmationData: confirmationData,
             );
           }
         });
@@ -2502,6 +2250,7 @@ class PayForTripScreenState extends State<PayForTripScreen> {
             endPointLat: endPointLat,
             endPointLng: endPointLng,
             seatsCount: _selectedSeatsCount,
+            confirmationData: confirmationData,
           );
         }
       });

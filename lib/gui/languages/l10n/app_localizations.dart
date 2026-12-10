@@ -6,13 +6,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart' as intl;
 
 import 'app_localizations_ar.dart';
-import 'app_localizations_de.dart';
 import 'app_localizations_en.dart';
-import 'app_localizations_es.dart';
-import 'app_localizations_fr.dart';
-import 'app_localizations_hi.dart';
-import 'app_localizations_it.dart';
-import 'app_localizations_pt.dart';
 
 // ignore_for_file: type=lint
 
@@ -101,13 +95,7 @@ abstract class AppLocalizations {
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[
     Locale('ar'),
-    Locale('de'),
     Locale('en'),
-    Locale('es'),
-    Locale('fr'),
-    Locale('hi'),
-    Locale('it'),
-    Locale('pt'),
   ];
 
   /// No description provided for @myProfile.
@@ -2930,83 +2918,11 @@ abstract class AppLocalizations {
   /// **'Fawry'**
   String get fawry;
 
-  /// No description provided for @carBooking.
-  ///
-  /// In en, this message translates to:
-  /// **'Car Booking'**
-  String get carBooking;
-
-  /// No description provided for @privateTrip.
-  ///
-  /// In en, this message translates to:
-  /// **'Private Trip'**
-  String get privateTrip;
-
-  /// No description provided for @carContract.
-  ///
-  /// In en, this message translates to:
-  /// **'Car Contract'**
-  String get carContract;
-
-  /// No description provided for @carRequests.
-  ///
-  /// In en, this message translates to:
-  /// **'Car Requests'**
-  String get carRequests;
-
-  /// No description provided for @carTypes.
-  ///
-  /// In en, this message translates to:
-  /// **'Car Types'**
-  String get carTypes;
-
-  /// No description provided for @chooseCarType.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose Car Type'**
-  String get chooseCarType;
-
-  /// No description provided for @chooseCar.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose Car'**
-  String get chooseCar;
-
-  /// No description provided for @noCarsAvailable.
-  ///
-  /// In en, this message translates to:
-  /// **'No cars available'**
-  String get noCarsAvailable;
-
   /// No description provided for @errorOccurred.
   ///
   /// In en, this message translates to:
   /// **'Something went wrong, please try again'**
   String get errorOccurred;
-
-  /// No description provided for @privateTripRequest.
-  ///
-  /// In en, this message translates to:
-  /// **'Private Trip Request'**
-  String get privateTripRequest;
-
-  /// No description provided for @carContractRequest.
-  ///
-  /// In en, this message translates to:
-  /// **'Car Contract Request'**
-  String get carContractRequest;
-
-  /// No description provided for @carType.
-  ///
-  /// In en, this message translates to:
-  /// **'Car Type'**
-  String get carType;
-
-  /// No description provided for @car.
-  ///
-  /// In en, this message translates to:
-  /// **'Car'**
-  String get car;
 
   /// No description provided for @pickupAddress.
   ///
@@ -3068,12 +2984,6 @@ abstract class AppLocalizations {
   /// **'Notes'**
   String get notes;
 
-  /// No description provided for @contractDuration.
-  ///
-  /// In en, this message translates to:
-  /// **'Contract Duration'**
-  String get contractDuration;
-
   /// No description provided for @companyName.
   ///
   /// In en, this message translates to:
@@ -3092,29 +3002,11 @@ abstract class AppLocalizations {
   /// **'Contact Phone'**
   String get contactPhone;
 
-  /// No description provided for @carsCount.
-  ///
-  /// In en, this message translates to:
-  /// **'Cars Count'**
-  String get carsCount;
-
   /// No description provided for @serviceArea.
   ///
   /// In en, this message translates to:
   /// **'Service Area'**
   String get serviceArea;
-
-  /// No description provided for @contractStartDate.
-  ///
-  /// In en, this message translates to:
-  /// **'Contract Start Date'**
-  String get contractStartDate;
-
-  /// No description provided for @contractNotes.
-  ///
-  /// In en, this message translates to:
-  /// **'Contract Notes'**
-  String get contractNotes;
 
   /// No description provided for @submitRequest.
   ///
@@ -3151,12 +3043,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Trip Price'**
   String get tripPrice;
-
-  /// No description provided for @offerPrice.
-  ///
-  /// In en, this message translates to:
-  /// **'Offer Price'**
-  String get offerPrice;
 
   /// No description provided for @payFromWallet.
   ///
@@ -3199,18 +3085,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Unpaid'**
   String get unpaid;
-
-  /// No description provided for @waitingForOffer.
-  ///
-  /// In en, this message translates to:
-  /// **'Waiting for offer'**
-  String get waitingForOffer;
-
-  /// No description provided for @offerSent.
-  ///
-  /// In en, this message translates to:
-  /// **'Offer sent'**
-  String get offerSent;
 
   /// No description provided for @rejected.
   ///
@@ -3361,12 +3235,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Book your seat for daily trips'**
   String get shuttleTripsSub;
-
-  /// No description provided for @carBookingSub.
-  ///
-  /// In en, this message translates to:
-  /// **'Request a private car easily'**
-  String get carBookingSub;
 
   /// No description provided for @allMyTrips.
   ///
@@ -3919,16 +3787,8 @@ class _AppLocalizationsDelegate
   }
 
   @override
-  bool isSupported(Locale locale) => <String>[
-    'ar',
-    'de',
-    'en',
-    'es',
-    'fr',
-    'hi',
-    'it',
-    'pt',
-  ].contains(locale.languageCode);
+  bool isSupported(Locale locale) =>
+      <String>['ar', 'en'].contains(locale.languageCode);
 
   @override
   bool shouldReload(_AppLocalizationsDelegate old) => false;
@@ -3939,20 +3799,8 @@ AppLocalizations lookupAppLocalizations(Locale locale) {
   switch (locale.languageCode) {
     case 'ar':
       return AppLocalizationsAr();
-    case 'de':
-      return AppLocalizationsDe();
     case 'en':
       return AppLocalizationsEn();
-    case 'es':
-      return AppLocalizationsEs();
-    case 'fr':
-      return AppLocalizationsFr();
-    case 'hi':
-      return AppLocalizationsHi();
-    case 'it':
-      return AppLocalizationsIt();
-    case 'pt':
-      return AppLocalizationsPt();
   }
 
   throw FlutterError(
