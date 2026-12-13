@@ -1279,7 +1279,16 @@ class ThisApplicationViewModel extends ChangeNotifier {
       }
     }
 
-    return candidates.first;
+    // Not running and not boarded: skip trips whose departure is already well past (trial: "your
+    // next trip" showed yesterday's trip, which was never closed on the server).
+    final cutoff = DateTime.now().subtract(const Duration(minutes: 30));
+    for (final r in candidates) {
+      final start = parseReservationStart(r);
+      if (start == null || !start.isBefore(cutoff)) {
+        return r;
+      }
+    }
+    return null;
   }
 
   /////////////////////Cancel Reservation///////////////////////////
