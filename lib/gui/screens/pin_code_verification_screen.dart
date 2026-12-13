@@ -259,7 +259,7 @@ class _PinCodeVerificationScreenState extends State<PinCodeVerificationScreen> {
                           },
                           style: ElevatedButton.styleFrom(
                             backgroundColor: AppTheme.gold,
-          foregroundColor: AppTheme.primary,
+          foregroundColor: Colors.white,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12.r),
                             ),
@@ -271,7 +271,7 @@ class _PinCodeVerificationScreenState extends State<PinCodeVerificationScreen> {
                               Text(
                                 translation(context)?.verify ?? 'Verify',
                                 style: TextStyle(
-                                  color: AppTheme.primary,
+                                  color: Colors.white,
                                   fontSize: 16.sp,
                                   
                                   fontWeight: FontWeight.w700,
@@ -283,7 +283,7 @@ class _PinCodeVerificationScreenState extends State<PinCodeVerificationScreen> {
                                   height: 18.h,
                                   width: 18.h,
                                   child: const CircularProgressIndicator(
-                                    color: AppTheme.primary,
+                                    color: Colors.white,
                                     strokeWidth: 2,
                                   ),
                                 ),

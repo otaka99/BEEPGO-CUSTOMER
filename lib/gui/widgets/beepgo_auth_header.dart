@@ -79,7 +79,7 @@ class BeepGoAuthHeader extends StatelessWidget {
                 color: AppTheme.gold,
                 borderRadius: BorderRadius.circular(16.r),
               ),
-              child: Icon(icon, color: AppTheme.primary, size: 26.sp),
+              child: Icon(icon, color: Colors.white, size: 26.sp),
             ),
             SizedBox(height: 12.h),
           ],

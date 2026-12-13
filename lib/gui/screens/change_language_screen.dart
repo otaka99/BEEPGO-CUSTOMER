@@ -133,10 +133,10 @@ class ChangeLanguageScreenState extends State<ChangeLanguageScreen> {
                             width: 24.r,
                             height: 24.r,
                             decoration: BoxDecoration(
-                              color: isSelected ? AppTheme.gold : Colors.transparent,
+                              color: isSelected ? AppTheme.primary : Colors.transparent,
                               shape: BoxShape.circle,
                               border: Border.all(
-                                color: isSelected ? AppTheme.gold : const Color(0xFFD0D7DE),
+                                color: isSelected ? AppTheme.primary : const Color(0xFFD0D7DE),
                                 width: 2.w,
                               ),
                             ),

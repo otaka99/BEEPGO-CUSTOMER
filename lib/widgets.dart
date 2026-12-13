@@ -70,14 +70,14 @@ Widget showFailedView(BuildContext context, String? text, String? img, {bool sho
               onPressed: () {
                 showAlertLogoutDialog(context, thisAppModel);
               },
-              icon: Icon(Icons.logout_rounded, color: AppTheme.primary, size: 18.sp),
+              icon: Icon(Icons.logout_rounded, color: Colors.white, size: 18.sp),
               label: Text(
                 translation(context)?.logout ?? "Sign out",
-                style: TextStyle(fontWeight: FontWeight.bold, color: AppTheme.primary, fontSize: 14.sp),
+                style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 14.sp),
               ),
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppTheme.gold,
-          foregroundColor: AppTheme.primary,
+          foregroundColor: Colors.white,
                 padding: EdgeInsets.symmetric(horizontal: 24.w, vertical: 12.h),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12.r),
@@ -258,7 +258,7 @@ Widget signInOut(BuildContext context, Widget? widget) {
               },
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppTheme.gold,
-          foregroundColor: AppTheme.primary,
+          foregroundColor: Colors.white,
                 minimumSize: Size(double.infinity, 50.h),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16.r),
@@ -268,7 +268,7 @@ Widget signInOut(BuildContext context, Widget? widget) {
               child: Text(
                 translation(context)?.login ?? 'Sign In',
                 style: const TextStyle(
-                  color: AppTheme.primary,
+                  color: Colors.white,
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
                 ),
@@ -432,7 +432,7 @@ Future<bool?> showBeepGoActionSheet(
                 // confirm = gold with navy text; destructive actions stay red
                 style: ElevatedButton.styleFrom(
                   backgroundColor: destructive ? accent : AppTheme.gold,
-                  foregroundColor: destructive ? Colors.white : AppTheme.primary,
+                  foregroundColor: Colors.white,
                   elevation: 0,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14.r)),
                 ),

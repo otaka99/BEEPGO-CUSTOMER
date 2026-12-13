@@ -317,7 +317,7 @@ class BeepGoDepartureHeader extends StatelessWidget {
         colorFilter: _kDarkBgLogoFilter,
         child: Image.asset(
           'assets/images/beepgo_logo.png',
-          height: 32.h,
+          height: 46.h,
           fit: BoxFit.contain,
           errorBuilder: (_, _, _) => Row(
             mainAxisSize: MainAxisSize.min,
@@ -509,7 +509,8 @@ class BeepGoTripModePillSelector extends StatelessWidget {
       height: 48.h,
       padding: EdgeInsets.all(4.r),
       decoration: BoxDecoration(
-        color: Colors.white,
+        // grey track so the selected white pill stands out
+        color: const Color(0xFFEEF1F6),
         borderRadius: BorderRadius.circular(28.r),
         border: Border.all(color: const Color(0xFFE2E8F0)),
         boxShadow: [
@@ -579,7 +580,9 @@ class _ModeOptionPill extends StatelessWidget {
         ? kBeepGoHeaderNavy
         : (enabled ? const Color(0xFF1E293B) : const Color(0xFF94A3B8));
     return Material(
-      color: selected ? AppTheme.gold : Colors.transparent,
+      color: selected ? Colors.white : Colors.transparent,
+      elevation: selected ? 1.5 : 0,
+      shadowColor: AppTheme.primary.withValues(alpha: 0.25),
       borderRadius: BorderRadius.circular(24.r),
       child: InkWell(
         borderRadius: BorderRadius.circular(24.r),
@@ -1933,7 +1936,7 @@ class BeepGoDepartureBottomBar extends StatelessWidget {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppTheme.gold,
                   disabledBackgroundColor: const Color(0xFFE6EBF2),
-                  foregroundColor: AppTheme.primary,
+                  foregroundColor: Colors.white,
                   disabledForegroundColor: const Color(0xFF8A97A8),
                   elevation: 0,
                   shape: RoundedRectangleBorder(

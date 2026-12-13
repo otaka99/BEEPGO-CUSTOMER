@@ -197,11 +197,11 @@ class DiscoveryRoutePreviewCard extends StatelessWidget {
                             style: TextStyle(
                               fontSize: 13.5.sp,
                               fontWeight: FontWeight.w800,
-                              color: AppTheme.primary,
+                              color: Colors.white,
                             ),
                           ),
                           SizedBox(width: 6.w),
-                          Icon(Icons.arrow_forward_rounded, size: 16.sp, color: AppTheme.primary),
+                          Icon(Icons.arrow_forward_rounded, size: 16.sp, color: Colors.white),
                         ],
                       ),
                     ),

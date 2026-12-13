@@ -61,7 +61,7 @@ class _LanguageSelectScreenState extends State<LanguageSelectScreen> {
                           color: AppTheme.gold,
                           borderRadius: BorderRadius.circular(18.r),
                         ),
-                        child: Icon(Icons.translate_rounded, color: AppTheme.primary, size: 32.sp),
+                        child: Icon(Icons.translate_rounded, color: Colors.white, size: 32.sp),
                       ),
                       SizedBox(height: 18.h),
                       // both languages, so the screen reads for everyone
@@ -112,7 +112,7 @@ class _LanguageSelectScreenState extends State<LanguageSelectScreen> {
                         onPressed: _saving ? null : _continue,
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppTheme.gold,
-                          foregroundColor: AppTheme.primary,
+                          foregroundColor: Colors.white,
                           elevation: 0,
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16.r)),
                         ),
@@ -120,7 +120,7 @@ class _LanguageSelectScreenState extends State<LanguageSelectScreen> {
                             ? SizedBox(
                                 width: 22.r,
                                 height: 22.r,
-                                child: const CircularProgressIndicator(strokeWidth: 2.4, color: AppTheme.primary),
+                                child: const CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white),
                               )
                             : Text(
                                 ar ? 'متابعة' : 'Continue',
@@ -151,7 +151,7 @@ class _LanguageSelectScreenState extends State<LanguageSelectScreen> {
           duration: const Duration(milliseconds: 180),
           padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 16.h),
           decoration: BoxDecoration(
-            color: selected ? const Color(0xFFFFF6E5) : Colors.white,
+            color: Colors.white,
             borderRadius: BorderRadius.circular(16.r),
             border: Border.all(
               color: selected ? AppTheme.gold : AppTheme.primary.withValues(alpha: 0.12),
@@ -186,7 +186,7 @@ class _LanguageSelectScreenState extends State<LanguageSelectScreen> {
               ),
               Icon(
                 selected ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
-                color: selected ? AppTheme.gold : AppTheme.primary.withValues(alpha: 0.3),
+                color: selected ? AppTheme.primary : AppTheme.primary.withValues(alpha: 0.3),
                 size: 24.sp,
               ),
             ],

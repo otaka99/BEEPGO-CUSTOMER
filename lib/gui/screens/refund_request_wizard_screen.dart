@@ -530,7 +530,7 @@ class _RefundRequestWizardScreenState extends State<RefundRequestWizardScreen> {
               },
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppTheme.gold,
-          foregroundColor: AppTheme.primary,
+          foregroundColor: Colors.white,
                 elevation: 0,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14.r),
@@ -541,7 +541,7 @@ class _RefundRequestWizardScreenState extends State<RefundRequestWizardScreen> {
                 style: TextStyle(
                   fontSize: 14.5.sp,
                   fontWeight: FontWeight.bold,
-                  color: AppTheme.primary,
+                  color: Colors.white,
                 ),
               ),
             ),
@@ -764,7 +764,7 @@ class _RefundRequestWizardScreenState extends State<RefundRequestWizardScreen> {
                     },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppTheme.gold,
-          foregroundColor: AppTheme.primary,
+          foregroundColor: Colors.white,
                       elevation: 0,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14.r),
@@ -775,7 +775,7 @@ class _RefundRequestWizardScreenState extends State<RefundRequestWizardScreen> {
                       style: TextStyle(
                         fontSize: 14.5.sp,
                         fontWeight: FontWeight.bold,
-                        color: AppTheme.primary,
+                        color: Colors.white,
                       ),
                     ),
                   ),
@@ -901,7 +901,7 @@ class _RefundRequestWizardScreenState extends State<RefundRequestWizardScreen> {
               onPressed: _isSubmitting ? null : _submitRequest,
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppTheme.gold,
-          foregroundColor: AppTheme.primary,
+          foregroundColor: Colors.white,
                 elevation: 0,
                 disabledBackgroundColor: AppTheme.primary.withValues(alpha: 0.6),
                 shape: RoundedRectangleBorder(
@@ -926,7 +926,7 @@ class _RefundRequestWizardScreenState extends State<RefundRequestWizardScreen> {
                           style: TextStyle(
                             fontSize: 14.sp,
                             fontWeight: FontWeight.bold,
-                            color: AppTheme.primary,
+                            color: Colors.white,
                           ),
                         ),
                       ],
@@ -936,7 +936,7 @@ class _RefundRequestWizardScreenState extends State<RefundRequestWizardScreen> {
                       style: TextStyle(
                         fontSize: 15.sp,
                         fontWeight: FontWeight.bold,
-                        color: AppTheme.primary,
+                        color: Colors.white,
                       ),
                     ),
             ),

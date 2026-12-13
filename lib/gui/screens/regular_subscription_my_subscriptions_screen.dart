@@ -559,7 +559,7 @@ class _RegularSubscriptionMySubscriptionsScreenState extends State<RegularSubscr
                       width: 10.w,
                       height: 10.h,
                       decoration: const BoxDecoration(
-                        color: AppTheme.primary,
+                        color: Colors.white,
                         shape: BoxShape.circle,
                       ),
                     ),
@@ -665,7 +665,7 @@ class _RegularSubscriptionMySubscriptionsScreenState extends State<RegularSubscr
                     onPressed: () => _handleRenewPass(context, pass),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppTheme.gold,
-                      foregroundColor: AppTheme.primary,
+                      foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10.r),
                       ),

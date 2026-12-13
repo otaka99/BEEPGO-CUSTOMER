@@ -69,7 +69,7 @@ class SubscriptionEntryChoiceScreen extends StatelessWidget {
                           children: [
                             Image.asset(
                               'assets/images/beepgo_logo.png',
-                              height: 32.h,
+                              height: 46.h,
                               fit: BoxFit.contain,
                               color: Colors.white,
                               colorBlendMode: BlendMode.srcIn,
@@ -259,7 +259,7 @@ class SubscriptionEntryChoiceScreen extends StatelessWidget {
                     onPressed: () => _openFixedRouteSubscription(context),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: _gold,
-                      foregroundColor: AppTheme.primary,
+                      foregroundColor: Colors.white,
                       elevation: 0,
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14.r)),
                     ),
@@ -268,12 +268,12 @@ class SubscriptionEntryChoiceScreen extends StatelessWidget {
                       children: [
                         Text(
                           isRtl ? 'عرض المسارات المتاحة' : 'Browse Available Routes',
-                          style: TextStyle(fontSize: 15.sp, fontWeight: FontWeight.w800, color: AppTheme.primary),
+                          style: TextStyle(fontSize: 15.sp, fontWeight: FontWeight.w800, color: Colors.white),
                         ),
                         SizedBox(width: 8.w),
                         Icon(
                           isRtl ? Icons.arrow_back_rounded : Icons.arrow_forward_rounded,
-                          color: AppTheme.primary,
+                          color: Colors.white,
                           size: 18.sp,
                         ),
                       ],
@@ -305,7 +305,7 @@ class SubscriptionEntryChoiceScreen extends StatelessWidget {
         child: Container(
           padding: EdgeInsets.fromLTRB(10.w, 14.h, 10.w, 12.h),
           decoration: BoxDecoration(
-            color: isSelected ? const Color(0xFFFFFBF2) : Colors.white,
+            color: Colors.white,
             borderRadius: BorderRadius.circular(16.r),
             border: Border.all(
               color: isSelected ? _gold : const Color(0xFFE2E8F0),
@@ -368,8 +368,8 @@ class SubscriptionEntryChoiceScreen extends StatelessWidget {
                   height: 22.r,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: isSelected ? _gold : Colors.transparent,
-                    border: Border.all(color: isSelected ? _gold : const Color(0xFFCBD5E1), width: 1.6),
+                    color: isSelected ? _navy : Colors.transparent,
+                    border: Border.all(color: isSelected ? _navy : const Color(0xFFCBD5E1), width: 1.6),
                   ),
                   child: isSelected ? Icon(Icons.check_rounded, color: Colors.white, size: 14.sp) : null,
                 ),

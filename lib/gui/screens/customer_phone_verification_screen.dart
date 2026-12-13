@@ -225,7 +225,7 @@ class _CustomerPhoneVerificationScreenState extends State<CustomerPhoneVerificat
                     onPressed: _isLoading ? null : _sendOtp,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppTheme.gold,
-          foregroundColor: AppTheme.primary,
+          foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12.r),
                       ),
@@ -236,7 +236,7 @@ class _CustomerPhoneVerificationScreenState extends State<CustomerPhoneVerificat
                             height: 24.h,
                             width: 24.h,
                             child: const CircularProgressIndicator(
-                              color: AppTheme.primary,
+                              color: Colors.white,
                               strokeWidth: 2.5,
                             ),
                           )
@@ -246,7 +246,7 @@ class _CustomerPhoneVerificationScreenState extends State<CustomerPhoneVerificat
                               Text(
                                 isRtl ? "إرسال رمز التحقق" : "Send Verification Code",
                                 style: TextStyle(
-                                  color: AppTheme.primary,
+                                  color: Colors.white,
                                   fontSize: 16.sp,
                                   fontWeight: FontWeight.w700,
                                 ),
@@ -254,7 +254,7 @@ class _CustomerPhoneVerificationScreenState extends State<CustomerPhoneVerificat
                               SizedBox(width: 8.w),
                               Icon(
                                 isRtl ? Icons.arrow_back_rounded : Icons.arrow_forward_rounded,
-                                color: AppTheme.primary,
+                                color: Colors.white,
                                 size: 18.sp,
                               ),
                             ],

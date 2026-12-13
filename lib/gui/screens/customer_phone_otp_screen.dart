@@ -279,7 +279,7 @@ class _CustomerPhoneOtpScreenState extends State<CustomerPhoneOtpScreen> {
                   onPressed: _isLoading ? null : _verifyOtp,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppTheme.gold,
-          foregroundColor: AppTheme.primary,
+          foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12.r),
                     ),
@@ -290,14 +290,14 @@ class _CustomerPhoneOtpScreenState extends State<CustomerPhoneOtpScreen> {
                           height: 24.h,
                           width: 24.h,
                           child: const CircularProgressIndicator(
-                            color: AppTheme.primary,
+                            color: Colors.white,
                             strokeWidth: 2.5,
                           ),
                         )
                       : Text(
                           isRtl ? "تأكيد الرمز والمتابعة" : "Verify & Continue",
                           style: TextStyle(
-                            color: AppTheme.primary,
+                            color: Colors.white,
                             fontSize: 16.sp,
                             fontWeight: FontWeight.w700,
                           ),

@@ -283,10 +283,10 @@ class _RefundSectionWidgetState extends State<RefundSectionWidget> {
                     ),
                   );
                 },
-                icon: Icon(Icons.arrow_forward_rounded, size: 16.sp, color: AppTheme.primary),
+                icon: Icon(Icons.arrow_forward_rounded, size: 16.sp, color: Colors.white),
                 label: Text(
                   isArabic ? 'متابعة طلب الاسترداد' : 'Track Refund Request',
-                  style: TextStyle(fontSize: 13.sp, fontWeight: FontWeight.bold, color: AppTheme.primary),
+                  style: TextStyle(fontSize: 13.sp, fontWeight: FontWeight.bold, color: Colors.white),
                 ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppTheme.gold,
@@ -550,18 +550,18 @@ class _RefundSectionWidgetState extends State<RefundSectionWidget> {
                   );
                   _checkStatus();
                 },
-                icon: Icon(Icons.assignment_return_outlined, size: 18.sp, color: AppTheme.primary),
+                icon: Icon(Icons.assignment_return_outlined, size: 18.sp, color: Colors.white),
                 label: Text(
                   translation(context)?.requestRefund ?? (isArabic ? 'طلب استرداد' : 'Request Refund'),
                   style: TextStyle(
                     fontSize: 14.sp,
                     fontWeight: FontWeight.bold,
-                    color: AppTheme.primary,
+                    color: Colors.white,
                   ),
                 ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppTheme.gold,
-          foregroundColor: AppTheme.primary,
+          foregroundColor: Colors.white,
                   elevation: 0,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12.r),

@@ -314,7 +314,7 @@ class SignUpFormState extends State<SignUpForm> {
                 },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppTheme.gold,
-          foregroundColor: AppTheme.primary,
+          foregroundColor: Colors.white,
                   disabledBackgroundColor: AppTheme.gold.withOpacity(0.4),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12.r),
@@ -326,14 +326,14 @@ class SignUpFormState extends State<SignUpForm> {
                         height: 24.h,
                         width: 24.h,
                         child: const CircularProgressIndicator(
-                          color: AppTheme.primary,
+                          color: Colors.white,
                           strokeWidth: 2.5,
                         ),
                       )
                     : Text(
                         translation(context)?.signUp ?? 'Sign Up',
                         style: TextStyle(
-                          color: AppTheme.primary,
+                          color: Colors.white,
                           fontSize: 16.sp,
                           
                           fontWeight: FontWeight.w700,

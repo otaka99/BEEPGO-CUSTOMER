@@ -442,8 +442,8 @@ class _MainAppState extends State<MainApp> {
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: AppTheme.gold,
-          // dark text on gold: white on #F5A114 is 2.1:1, navy-dark on gold is 8.2:1
-          foregroundColor: AppTheme.primary,
+          // white text on gold (brand choice)
+          foregroundColor: Colors.white,
           disabledBackgroundColor: AppTheme.lightGrey,
           elevation: 0,
           minimumSize: const Size(64, 50),
@@ -487,7 +487,7 @@ class _MainAppState extends State<MainApp> {
       ),
       chipTheme: ChipThemeData(
         backgroundColor: Colors.white,
-        selectedColor: AppTheme.gold,
+        selectedColor: const Color(0xFFE8EEF8),
         side: const BorderSide(color: AppTheme.lightGrey),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         labelStyle: const TextStyle(fontWeight: FontWeight.w700, color: AppTheme.darkGrey),
@@ -515,7 +515,7 @@ class _MainAppState extends State<MainApp> {
       tabBarTheme: const TabBarThemeData(
         labelColor: AppTheme.primary,
         unselectedLabelColor: AppTheme.normalGrey,
-        indicatorColor: AppTheme.gold,
+        indicatorColor: AppTheme.primary,
         dividerColor: Colors.transparent,
         labelStyle: TextStyle(fontWeight: FontWeight.w800),
       ),
@@ -528,7 +528,7 @@ class _MainAppState extends State<MainApp> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
       ),
       radioTheme: RadioThemeData(
-        fillColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? AppTheme.gold : AppTheme.veryLightPrimary),
+        fillColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? AppTheme.primary : AppTheme.veryLightPrimary),
       ),
       listTileTheme: const ListTileThemeData(
         iconColor: AppTheme.primary,
@@ -536,7 +536,7 @@ class _MainAppState extends State<MainApp> {
       ),
       floatingActionButtonTheme: const FloatingActionButtonThemeData(
         backgroundColor: AppTheme.gold,
-        foregroundColor: AppTheme.primary,
+        foregroundColor: Colors.white,
       ),
       dividerTheme: const DividerThemeData(
         color: AppTheme.lightGrey,
@@ -562,7 +562,7 @@ class _MainAppState extends State<MainApp> {
     // Cairo covers Arabic and Latin, so both languages share one typeface
     try {
       return baseTheme.copyWith(
-        textTheme: GoogleFonts.ibmPlexSansArabicTextTheme(baseTheme.textTheme).apply(
+        textTheme: GoogleFonts.cairoTextTheme(baseTheme.textTheme).apply(
           bodyColor: AppTheme.darkGrey,
           displayColor: AppTheme.darkGrey,
         ),
@@ -859,9 +859,9 @@ class MyHomePageState extends State<MyHomePage> {
                       color: isActive ? AppTheme.primary : AppTheme.normalGrey,
                       size: iconSize),
                   itemCount: vm.activeReservations.length,
-                  // on the gold active pill a gold badge disappears: navy with white number there
+                  // navy on the active pill, gold otherwise; the number is always white
                   badgeColor: isActive ? AppTheme.primary : AppTheme.colorSecondary,
-                  itemColor: isActive ? Colors.white : AppTheme.primary,
+                  itemColor: Colors.white,
                   hideZero: true,
                   right: 0,
                 );
@@ -888,9 +888,9 @@ class MyHomePageState extends State<MyHomePage> {
                             horizontal: isActive ? activeHorizontalPadding : 0,
                             vertical: 4.h),
                         decoration: BoxDecoration(
-                          // selected tab: gold pill with a navy icon (palette: navy + gold)
+                          // selected tab: light grey pill with a navy icon (selected states are never gold)
                           color: isActive
-                              ? AppTheme.colorSecondary
+                              ? const Color(0xFFEEF1F6)
                               : Colors.transparent,
                           borderRadius: BorderRadius.circular(14.r),
                         ),

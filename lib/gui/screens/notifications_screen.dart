@@ -85,7 +85,7 @@ class NotificationsScreenState extends State<NotificationsScreen> {
                     // Logo
                     Image.asset(
                       'assets/images/beepgo_logo.png',
-                      height: 32.h,
+                      height: 46.h,
                       fit: BoxFit.contain,
                       color: Colors.white,
                       colorBlendMode: BlendMode.srcIn,

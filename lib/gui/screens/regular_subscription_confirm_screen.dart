@@ -195,7 +195,7 @@ class RegularSubscriptionConfirmScreen extends StatelessWidget {
                       : null,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppTheme.gold,
-                    foregroundColor: AppTheme.primary,
+                    foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12.r),
                     ),

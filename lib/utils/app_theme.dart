@@ -31,7 +31,7 @@ class AppTheme {
   static const Color navy = Color(0xFF082C69);
   static const Color darkNavy = Color(0xFF061B40);
 
-  static const String fontName = "IBM Plex Sans Arabic";
+  static const String fontName = "Cairo";
 
 
   static const TextStyle menuItem = TextStyle( // h4 -> display1

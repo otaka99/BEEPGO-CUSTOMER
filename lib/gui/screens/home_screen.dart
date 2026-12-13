@@ -180,6 +180,8 @@ class HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
   Widget _buildUpcomingSection(ThisApplicationViewModel m) {
     if (m.isLoggedIn != true) return const SizedBox.shrink();
     final nextReservation = m.getNearestUpcomingReservation();
+    // trips still loading: a placeholder, not a brief "no upcoming trips"
+    if (nextReservation == null && m.reservationsLoadingState.inLoading()) return _buildUpcomingPlaceholder();
     if (nextReservation == null) return _buildNoUpcomingTripCard();
 
     return Padding(
@@ -250,12 +252,16 @@ class HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
                 child: Container(
                   padding: EdgeInsets.symmetric(vertical: 12.h, horizontal: 4.w),
                   decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [AppTheme.primary, Color(0xFF061B40)],
-                    ),
+                    color: Colors.white,
                     borderRadius: BorderRadius.circular(16.r),
+                    border: Border.all(color: const Color(0xFFEEF2F6)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: _navy.withValues(alpha: 0.06),
+                        blurRadius: 10,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
                   ),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -264,17 +270,17 @@ class HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
                         width: 40.r,
                         height: 40.r,
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.10),
+                          color: _navy.withValues(alpha: 0.07),
                           borderRadius: BorderRadius.circular(12.r),
                         ),
-                        child: Icon(a['icon'] as IconData, color: _gold, size: 21.sp),
+                        child: Icon(a['icon'] as IconData, color: _navy, size: 21.sp),
                       ),
                       SizedBox(height: 8.h),
                       Text(
                         a['title'] as String,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 12.sp, fontWeight: FontWeight.w800, color: Colors.white),
+                        style: TextStyle(fontSize: 12.sp, fontWeight: FontWeight.w800, color: _txtPrimary),
                       ),
                       if (a['subtitle'] != null) ...[
                         SizedBox(height: 1.h),
@@ -283,7 +289,7 @@ class HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
                           child: Text(
                             a['subtitle'] as String,
                             maxLines: 1,
-                            style: TextStyle(fontSize: 10.sp, fontWeight: FontWeight.w600, color: Colors.white.withValues(alpha: 0.75)),
+                            style: TextStyle(fontSize: 10.5.sp, fontWeight: FontWeight.w800, color: _navy),
                           ),
                         ),
                       ],
@@ -299,7 +305,60 @@ class HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
     );
   }
 
-  // ─── No upcoming trip: invite to book ─────────────────────────────────────
+  // ─── Upcoming trip loading placeholder ────────────────────────────────────
+
+  Widget _buildUpcomingPlaceholder() {
+    Widget bar(double w, double h) => Container(
+          width: w,
+          height: h,
+          decoration: BoxDecoration(
+            color: const Color(0xFFEEF1F6),
+            borderRadius: BorderRadius.circular(6.r),
+          ),
+        );
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16.w, 16.h, 16.w, 0),
+      child: Container(
+        padding: EdgeInsets.all(16.r),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20.r),
+          border: Border.all(color: const Color(0xFFEEF2F6)),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 52.r,
+              height: 52.r,
+              decoration: BoxDecoration(
+                color: const Color(0xFFEEF1F6),
+                borderRadius: BorderRadius.circular(16.r),
+              ),
+            ),
+            SizedBox(width: 12.w),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  bar(140.w, 14.h),
+                  SizedBox(height: 8.h),
+                  bar(200.w, 10.h),
+                ],
+              ),
+            ),
+            SizedBox(width: 8.w),
+            SizedBox(
+              width: 18.r,
+              height: 18.r,
+              child: const CircularProgressIndicator(strokeWidth: 2, color: _navy),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ─── No upcoming trip ─────────────────────────────────────────────────────
 
   Widget _buildNoUpcomingTripCard() {
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
@@ -338,26 +397,6 @@ class HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
                     style: TextStyle(fontSize: 11.5.sp, color: _neutral),
                   ),
                 ],
-              ),
-            ),
-            SizedBox(width: 8.w),
-            GestureDetector(
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const ShuttleDiscoveryScreen()),
-                );
-              },
-              child: Container(
-                padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
-                decoration: BoxDecoration(
-                  color: _gold,
-                  borderRadius: BorderRadius.circular(10.r),
-                ),
-                child: Text(
-                  isArabic ? 'احجز' : 'Book',
-                  style: TextStyle(fontSize: 12.5.sp, fontWeight: FontWeight.w800, color: _navy),
-                ),
               ),
             ),
           ],
@@ -429,7 +468,7 @@ class HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
                     ),
                     child: Icon(
                       isArabic ? Icons.arrow_back_rounded : Icons.arrow_forward_rounded,
-                      color: _navy,
+                      color: Colors.white,
                       size: 22.sp,
                     ),
                   ),
@@ -532,7 +571,7 @@ class _HomeHeroHeader extends StatelessWidget {
           children: [
             Padding(
               padding: EdgeInsets.fromLTRB(
-                  16.w, MediaQuery.of(context).padding.top + 10.h, 16.w, 20.h),
+                  16.w, MediaQuery.of(context).padding.top + 6.h, 16.w, 14.h),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -541,7 +580,7 @@ class _HomeHeroHeader extends StatelessWidget {
                     children: [
                       Image.asset(
                         'assets/images/beepgo_logo.png',
-                        height: 34.h,
+                        height: 48.h,
                         fit: BoxFit.contain,
                         color: Colors.white,
                         colorBlendMode: BlendMode.srcIn,
@@ -587,7 +626,7 @@ class _HomeHeroHeader extends StatelessWidget {
                       ),
                     ],
                   ),
-                  SizedBox(height: 16.h),
+                  SizedBox(height: 6.h),
                   // Row 2: Greeting
                   Text(
                     isArabic
@@ -607,7 +646,7 @@ class _HomeHeroHeader extends StatelessWidget {
                       color: Colors.white.withOpacity(0.75),
                     ),
                   ),
-                  SizedBox(height: 16.h),
+                  SizedBox(height: 12.h),
                   // Row 3: one search bar — the gold action inside it books a shuttle
                   Semantics(
                     button: true,
@@ -615,7 +654,7 @@ class _HomeHeroHeader extends StatelessWidget {
                     child: GestureDetector(
                       onTap: onBookShuttle,
                       child: Container(
-                        height: 56.h,
+                        height: 52.h,
                         padding: EdgeInsetsDirectional.fromSTEB(16.w, 6.h, 6.w, 6.h),
                         decoration: BoxDecoration(
                           color: Colors.white,
@@ -648,12 +687,12 @@ class _HomeHeroHeader extends StatelessWidget {
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(Icons.directions_bus_rounded, color: _navy, size: 18.sp),
+                                  Icon(Icons.directions_bus_rounded, color: Colors.white, size: 18.sp),
                                   SizedBox(width: 6.w),
                                   Text(
                                     isArabic ? 'احجز' : 'Book',
                                     style: TextStyle(
-                                      color: _navy,
+                                      color: Colors.white,
                                       fontSize: 13.5.sp,
                                       fontWeight: FontWeight.w800,
                                     ),
@@ -1373,7 +1412,7 @@ class _UpcomingTripCardState extends State<_UpcomingTripCard> {
                   },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: brandGold,
-                    foregroundColor: _navy,
+                    foregroundColor: Colors.white,
                     elevation: 0,
                     padding: EdgeInsets.symmetric(horizontal: 22.w),
                     shape: RoundedRectangleBorder(
@@ -1385,7 +1424,7 @@ class _UpcomingTripCardState extends State<_UpcomingTripCard> {
                     style: TextStyle(
                       fontSize: 13.sp,
                       fontWeight: FontWeight.w800,
-                      color: _navy,
+                      color: Colors.white,
                     ),
                   ),
                 ),
@@ -1441,14 +1480,14 @@ class _UpcomingTripCardState extends State<_UpcomingTripCard> {
                 child: Container(
                   padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFFF8EB),
+                    color: const Color(0xFFEEF1F6),
                     borderRadius: BorderRadius.circular(20.r),
-                    border: Border.all(color: brandGold.withOpacity(0.5)),
+                    border: Border.all(color: _navy.withOpacity(0.15)),
                   ),
                   child: Text(
                     isArabic ? 'عرض التفاصيل' : 'View Details',
                     style: TextStyle(
-                      color: const Color(0xFFB45309),
+                      color: _navy,
                       fontSize: 10.5.sp,
                       fontWeight: FontWeight.w700,
                     ),
@@ -2004,19 +2043,19 @@ class _DestinationSliderState extends State<DestinationSlider> {
                   child: Container(
                     padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 5.h),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFFF8EB),
+                      color: const Color(0xFFEEF1F6),
                       borderRadius: BorderRadius.circular(20.r),
-                      border: Border.all(color: _gold.withOpacity(0.5)),
+                      border: Border.all(color: _navy.withOpacity(0.15)),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.map_outlined, color: _gold, size: 13.sp),
+                        Icon(Icons.map_outlined, color: _navy, size: 13.sp),
                         SizedBox(width: 4.w),
                         Text(
                           isArabic ? "عرض الخريطة" : "View Map",
                           style: TextStyle(
-                            color: const Color(0xFFB45309),
+                            color: _navy,
                             fontSize: 10.5.sp,
                             fontWeight: FontWeight.w700,
                           ),

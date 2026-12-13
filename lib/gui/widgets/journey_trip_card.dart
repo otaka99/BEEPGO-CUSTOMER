@@ -381,7 +381,7 @@ class JourneyTripCard extends StatelessWidget {
                       ),
                       icon: Icon(
                         _canTrack ? Icons.near_me_rounded : Icons.qr_code_2_rounded,
-                        color: _navy,
+                        color: Colors.white,
                         size: 18.sp,
                       ),
                       label: Text(
@@ -391,7 +391,7 @@ class JourneyTripCard extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 13.5.sp,
                           fontWeight: FontWeight.w800,
-                          color: _navy,
+                          color: Colors.white,
                         ),
                       ),
                     ),

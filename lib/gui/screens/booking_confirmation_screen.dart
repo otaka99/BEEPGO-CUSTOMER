@@ -235,10 +235,10 @@ class _BookingConfirmationScreenState extends State<BookingConfirmationScreen> {
                                 elevation: 0,
                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14.r)),
                               ),
-                              icon: Icon(Icons.confirmation_number_outlined, color: AppTheme.primary, size: 20.sp),
+                              icon: Icon(Icons.confirmation_number_outlined, color: Colors.white, size: 20.sp),
                               label: Text(
                                 isRtl ? 'عرض رحلتي' : 'View My Trip',
-                                style: TextStyle(fontSize: 14.sp, fontWeight: FontWeight.w800, color: AppTheme.primary),
+                                style: TextStyle(fontSize: 14.sp, fontWeight: FontWeight.w800, color: Colors.white),
                               ),
                             ),
                           ),
@@ -340,7 +340,7 @@ class _BookingConfirmationScreenState extends State<BookingConfirmationScreen> {
                     const Spacer(),
                     Image.asset(
                       'assets/images/beepgo_logo.png',
-                      height: 32.h,
+                      height: 46.h,
                       fit: BoxFit.contain,
                       color: Colors.white,
                       colorBlendMode: BlendMode.srcIn,

@@ -388,7 +388,7 @@ class _CreateTicketScreenState extends State<CreateTicketScreen> {
                   onPressed: isSubmitting ? null : _submitTicket,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppTheme.gold,
-          foregroundColor: AppTheme.primary,
+          foregroundColor: Colors.white,
                     minimumSize: Size(double.infinity, 54.h),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16.r),
@@ -399,19 +399,19 @@ class _CreateTicketScreenState extends State<CreateTicketScreen> {
                       ? SizedBox(
                           width: 24.r,
                           height: 24.r,
-                          child: const CircularProgressIndicator(color: AppTheme.primary, strokeWidth: 2.5),
+                          child: const CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
                         )
                       : Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Icon(Icons.send_rounded, color: AppTheme.primary, size: 20.sp),
+                            Icon(Icons.send_rounded, color: Colors.white, size: 20.sp),
                             SizedBox(width: 8.w),
                             Text(
                               'إرسال التذكرة',
                               style: TextStyle(
                                 fontSize: 16.sp,
                                 fontWeight: FontWeight.bold,
-                                color: AppTheme.primary,
+                                color: Colors.white,
                               ),
                             ),
                           ],

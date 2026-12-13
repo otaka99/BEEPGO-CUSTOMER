@@ -771,11 +771,11 @@ class ReservationDetailsState extends State<ReservationDetails> {
                 height: 48.h,
                 child: ElevatedButton.icon(
                   onPressed: () => _shareTripDetails(context, res, startPoint, endPoint, dateStr, pickupTimeStr),
-                  icon: Icon(Icons.share_rounded, color: AppTheme.primary, size: 18.sp),
+                  icon: Icon(Icons.share_rounded, color: Colors.white, size: 18.sp),
                   label: Text(
                     isArabic ? "مشاركة تفاصيل الرحلة" : "Share Ticket Details",
                     style: TextStyle(
-                      color: AppTheme.primary,
+                      color: Colors.white,
                       fontSize: 14.sp,
                       fontWeight: FontWeight.bold,
                     ),
@@ -937,9 +937,9 @@ class ReservationDetailsState extends State<ReservationDetails> {
                 builder: (_) => RefundRequestDetailsScreen(requestId: requestId),
               ));
             },
-            icon: Icon(Icons.arrow_forward_rounded, color: AppTheme.primary, size: 18.sp),
+            icon: Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 18.sp),
             label: Text(isArabic ? "متابعة طلب الاسترداد" : "Track Refund Request",
-                style: TextStyle(color: AppTheme.primary, fontSize: 14.sp, fontWeight: FontWeight.bold)),
+                style: TextStyle(color: Colors.white, fontSize: 14.sp, fontWeight: FontWeight.bold)),
             style: ElevatedButton.styleFrom(
               backgroundColor: AppTheme.gold,
               elevation: 0,
@@ -965,12 +965,12 @@ class ReservationDetailsState extends State<ReservationDetails> {
                 InAppBanner.show(title: elig?.reason ?? (isArabic ? "تعذر التحقق من أهلية الاسترداد حالياً." : "Could not verify refund eligibility right now."), type: InAppBannerType.error);
               }
             },
-            icon: Icon(Icons.assignment_return_outlined, color: AppTheme.primary, size: 18.sp),
+            icon: Icon(Icons.assignment_return_outlined, color: Colors.white, size: 18.sp),
             label: Text(isArabic ? "طلب استرداد" : "Request Refund",
-                style: TextStyle(color: AppTheme.primary, fontSize: 14.sp, fontWeight: FontWeight.bold)),
+                style: TextStyle(color: Colors.white, fontSize: 14.sp, fontWeight: FontWeight.bold)),
             style: ElevatedButton.styleFrom(
               backgroundColor: AppTheme.gold,
-          foregroundColor: AppTheme.primary,
+          foregroundColor: Colors.white,
               elevation: 0,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
             ),

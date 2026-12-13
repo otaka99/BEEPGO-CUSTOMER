@@ -82,7 +82,7 @@ class BeepGoFlowScaffold extends StatelessWidget {
                             const Spacer(),
                             Image.asset(
                               'assets/images/beepgo_logo.png',
-                              height: 32.h,
+                              height: 46.h,
                               fit: BoxFit.contain,
                               color: Colors.white,
                               colorBlendMode: BlendMode.srcIn,
@@ -257,8 +257,8 @@ class FlowActions extends StatelessWidget {
                     height: 20.r,
                     child: const CircularProgressIndicator(strokeWidth: 2.5, valueColor: AlwaysStoppedAnimation<Color>(AppTheme.primary)),
                   )
-                : Icon(primaryIcon ?? Icons.check_circle_outline_rounded, color: AppTheme.primary, size: 20.sp),
-            label: Text(primaryLabel, style: TextStyle(fontSize: 15.sp, fontWeight: FontWeight.bold, color: AppTheme.primary)),
+                : Icon(primaryIcon ?? Icons.check_circle_outline_rounded, color: Colors.white, size: 20.sp),
+            label: Text(primaryLabel, style: TextStyle(fontSize: 15.sp, fontWeight: FontWeight.bold, color: Colors.white)),
             style: ElevatedButton.styleFrom(
               backgroundColor: AppTheme.gold,
               disabledBackgroundColor: AppTheme.gold.withValues(alpha: 0.5),

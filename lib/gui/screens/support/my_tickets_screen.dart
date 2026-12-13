@@ -78,10 +78,10 @@ class _MyTicketsScreenState extends State<MyTicketsScreen> {
               _loadTickets();
             },
             backgroundColor: AppTheme.gold,
-            icon: const Icon(Icons.add_rounded, color: AppTheme.primary),
+            icon: const Icon(Icons.add_rounded, color: Colors.white),
             label: Text(
               'تذكرة جديدة',
-              style: TextStyle(fontSize: 14.sp, fontWeight: FontWeight.bold, color: AppTheme.primary),
+              style: TextStyle(fontSize: 14.sp, fontWeight: FontWeight.bold, color: Colors.white),
             ),
           ),
           body: Column(
@@ -259,11 +259,11 @@ class _MyTicketsScreenState extends State<MyTicketsScreen> {
                 );
                 _loadTickets();
               },
-              icon: const Icon(Icons.add, color: AppTheme.primary),
-              label: const Text('إنشاء تذكرة جديدة', style: TextStyle(color: AppTheme.primary, fontWeight: FontWeight.bold)),
+              icon: const Icon(Icons.add, color: Colors.white),
+              label: const Text('إنشاء تذكرة جديدة', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppTheme.gold,
-          foregroundColor: AppTheme.primary,
+          foregroundColor: Colors.white,
                 padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 12.h),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
               ),

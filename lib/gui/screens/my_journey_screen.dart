@@ -191,7 +191,7 @@ class _MyJourneyScreenState extends State<MyJourneyScreen> {
             children: [
               Image.asset(
                 'assets/images/beepgo_logo.png',
-                height: 32.h,
+                height: 46.h,
                 fit: BoxFit.contain,
                 color: Colors.white,
                 colorBlendMode: BlendMode.srcIn,
@@ -251,7 +251,7 @@ class _MyJourneyScreenState extends State<MyJourneyScreen> {
                       duration: const Duration(milliseconds: 200),
                       padding: EdgeInsets.symmetric(vertical: 9.h),
                       decoration: BoxDecoration(
-                        color: isSelected ? _gold : Colors.transparent,
+                        color: isSelected ? Colors.white : Colors.transparent,
                         borderRadius: BorderRadius.circular(11.r),
                       ),
                       child: Row(
@@ -276,7 +276,7 @@ class _MyJourneyScreenState extends State<MyJourneyScreen> {
                             Container(
                               padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 1.h),
                               decoration: BoxDecoration(
-                                // selected tab is gold, so its count sits on navy for contrast
+                                // selected tab is white, so its count sits on navy
                                 color: isSelected ? _navy : Colors.white.withOpacity(0.18),
                                 borderRadius: BorderRadius.circular(10.r),
                               ),
@@ -285,7 +285,7 @@ class _MyJourneyScreenState extends State<MyJourneyScreen> {
                                 style: TextStyle(
                                   fontSize: 10.sp,
                                   fontWeight: FontWeight.w800,
-                                  color: isSelected ? _gold : Colors.white,
+                                  color: Colors.white,
                                 ),
                               ),
                             ),
@@ -351,7 +351,7 @@ class _MyJourneyScreenState extends State<MyJourneyScreen> {
                   margin: EdgeInsetsDirectional.only(end: 6.w),
                   padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 2.h),
                   decoration: BoxDecoration(color: _gold, borderRadius: BorderRadius.circular(10.r)),
-                  child: Text('$count', style: TextStyle(fontSize: 11.sp, fontWeight: FontWeight.w800, color: _navy)),
+                  child: Text('$count', style: TextStyle(fontSize: 11.sp, fontWeight: FontWeight.w800, color: Colors.white)),
                 ),
               Icon(isRtl ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, color: _navy.withOpacity(0.5)),
             ],
@@ -424,10 +424,10 @@ class _MyJourneyScreenState extends State<MyJourneyScreen> {
                   padding: EdgeInsets.symmetric(horizontal: 22.w),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
                 ),
-                icon: Icon(Icons.directions_bus_rounded, color: AppTheme.primary, size: 18.sp),
+                icon: Icon(Icons.directions_bus_rounded, color: Colors.white, size: 18.sp),
                 label: Text(
                   isRtl ? 'احجز رحلة شاتل' : 'Book a Shuttle',
-                  style: TextStyle(fontSize: 13.5.sp, fontWeight: FontWeight.w800, color: AppTheme.primary),
+                  style: TextStyle(fontSize: 13.5.sp, fontWeight: FontWeight.w800, color: Colors.white),
                 ),
               ),
             ),

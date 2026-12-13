@@ -37,9 +37,9 @@ class TripTypeFilter extends StatelessWidget {
     return Container(
       padding: EdgeInsets.all(4.r),
       decoration: BoxDecoration(
-        color: Colors.white,
+        // grey track so the selected white pill stands out
+        color: const Color(0xFFEEF1F6),
         borderRadius: BorderRadius.circular(14.r),
-        border: Border.all(color: AppTheme.primary.withValues(alpha: 0.10)),
       ),
       child: Row(
         children: [
@@ -55,8 +55,9 @@ class TripTypeFilter extends StatelessWidget {
                     duration: const Duration(milliseconds: 180),
                     height: 36.h,
                     decoration: BoxDecoration(
-                      color: v == value ? AppTheme.gold : Colors.transparent,
+                      color: v == value ? Colors.white : Colors.transparent,
                       borderRadius: BorderRadius.circular(10.r),
+                      boxShadow: v == value ? [BoxShadow(color: AppTheme.primary.withValues(alpha: 0.12), blurRadius: 6, offset: const Offset(0, 2))] : null,
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,

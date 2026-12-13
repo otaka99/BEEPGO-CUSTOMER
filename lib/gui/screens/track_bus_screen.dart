@@ -271,7 +271,7 @@ class TrackBusScreenState extends State<TrackBusScreen> {
                   onPressed: onButtonPressed,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppTheme.gold,
-          foregroundColor: AppTheme.primary,
+          foregroundColor: Colors.white,
                     elevation: 0,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16.r),
@@ -280,7 +280,7 @@ class TrackBusScreenState extends State<TrackBusScreen> {
                   child: Text(
                     buttonText,
                     style: const TextStyle(
-                      color: AppTheme.primary,
+                      color: Colors.white,
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
                     ),
@@ -838,7 +838,7 @@ class TrackBusScreenState extends State<TrackBusScreen> {
           ),
           Image.asset(
             'assets/images/beepgo_logo.png',
-            height: 28.h,
+            height: 40.h,
             fit: BoxFit.contain,
             color: Colors.white,
             colorBlendMode: BlendMode.srcIn,

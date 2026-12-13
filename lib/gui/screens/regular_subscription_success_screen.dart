@@ -556,7 +556,7 @@ class _RegularSubscriptionSuccessScreenState extends State<RegularSubscriptionSu
               },
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppTheme.gold,
-                foregroundColor: AppTheme.primary,
+                foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12.r),
                 ),

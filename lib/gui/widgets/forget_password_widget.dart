@@ -142,7 +142,7 @@ class ForgetPasswordWidgetState extends State<ForgetPasswordWidget> {
                     },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppTheme.gold,
-          foregroundColor: AppTheme.primary,
+          foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12.r),
                       ),
@@ -153,7 +153,7 @@ class ForgetPasswordWidgetState extends State<ForgetPasswordWidget> {
                             height: 24.h,
                             width: 24.h,
                             child: const CircularProgressIndicator(
-                              color: AppTheme.primary,
+                              color: Colors.white,
                               strokeWidth: 2.5,
                             ),
                           )
@@ -163,7 +163,7 @@ class ForgetPasswordWidgetState extends State<ForgetPasswordWidget> {
                               Text(
                                 translation(context)?.resetPassword ?? 'Send Verification Code',
                                 style: TextStyle(
-                                  color: AppTheme.primary,
+                                  color: Colors.white,
                                   fontSize: 16.sp,
                                   
                                   fontWeight: FontWeight.w700,
@@ -172,7 +172,7 @@ class ForgetPasswordWidgetState extends State<ForgetPasswordWidget> {
                               SizedBox(width: 8.w),
                               Icon(
                                 Icons.send_rounded,
-                                color: AppTheme.primary,
+                                color: Colors.white,
                                 size: 18.sp,
                               ),
                             ],

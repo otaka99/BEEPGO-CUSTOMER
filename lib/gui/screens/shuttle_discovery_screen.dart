@@ -379,7 +379,7 @@ class _ShuttleDiscoveryScreenState extends State<ShuttleDiscoveryScreen> {
                       const Spacer(),
                       Image.asset(
                         'assets/images/beepgo_logo.png',
-                        height: 32.h,
+                        height: 46.h,
                         fit: BoxFit.contain,
                         color: Colors.white,
                         colorBlendMode: BlendMode.srcIn,
@@ -562,14 +562,14 @@ class _ShuttleDiscoveryScreenState extends State<ShuttleDiscoveryScreen> {
         child: Container(
           height: 38.h,
           decoration: BoxDecoration(
-            color: isSelected ? _gold : Colors.white,
+            color: Colors.white,
             borderRadius: BorderRadius.circular(12.r),
-            border: Border.all(color: isSelected ? _gold : const Color(0xFFE2E8F0)),
+            border: Border.all(color: isSelected ? _navy : const Color(0xFFE2E8F0), width: isSelected ? 1.6 : 1),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 15.sp, color: isSelected ? Colors.white : _navy),
+              Icon(icon, size: 15.sp, color: _navy),
               SizedBox(width: 4.w),
               Flexible(
                 child: Text(
@@ -578,8 +578,8 @@ class _ShuttleDiscoveryScreenState extends State<ShuttleDiscoveryScreen> {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 11.5.sp,
-                    fontWeight: FontWeight.w700,
-                    color: isSelected ? Colors.white : _txtPrimary,
+                    fontWeight: isSelected ? FontWeight.w800 : FontWeight.w700,
+                    color: isSelected ? _navy : _txtPrimary,
                   ),
                 ),
               ),
@@ -615,7 +615,7 @@ class _ShuttleDiscoveryScreenState extends State<ShuttleDiscoveryScreen> {
                   label: Text(translation(context)?.browseAllTrips ?? 'عرض كل الرحلات المتاحة'),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppTheme.gold,
-                    foregroundColor: AppTheme.primary,
+                    foregroundColor: Colors.white,
                     padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 12.h),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
                   ),
@@ -641,8 +641,8 @@ class _ShuttleDiscoveryScreenState extends State<ShuttleDiscoveryScreen> {
             ElevatedButton(
               onPressed: () => _fetchDiscoveryTrips(_searchController.text),
               style: ElevatedButton.styleFrom(backgroundColor: AppTheme.gold,
-          foregroundColor: AppTheme.primary),
-              child: Text(translation(context)?.retry ?? 'إعادة المحاولة', style: const TextStyle(color: AppTheme.primary)),
+          foregroundColor: Colors.white),
+              child: Text(translation(context)?.retry ?? 'إعادة المحاولة', style: const TextStyle(color: Colors.white)),
             ),
           ],
         ),

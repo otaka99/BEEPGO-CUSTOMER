@@ -150,18 +150,18 @@ class FavoritePlacesScreenState extends State<FavoritePlacesScreen> {
                         ),
                       );
                     },
-                    icon: Icon(Icons.add_location_alt_rounded, color: AppTheme.primary, size: 20.sp),
+                    icon: Icon(Icons.add_location_alt_rounded, color: Colors.white, size: 20.sp),
                     label: Text(
                       translation(context)?.addFavoritePlace ?? "Add New Place",
                       style: TextStyle(
-                        color: AppTheme.primary,
+                        color: Colors.white,
                         fontSize: 15.sp,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppTheme.gold,
-          foregroundColor: AppTheme.primary,
+          foregroundColor: Colors.white,
                       minimumSize: Size(double.infinity, 50.h),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16.r),

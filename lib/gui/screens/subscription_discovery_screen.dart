@@ -321,7 +321,7 @@ class _SubscriptionDiscoveryScreenState extends State<SubscriptionDiscoveryScree
                       const Spacer(),
                       Image.asset(
                         'assets/images/beepgo_logo.png',
-                        height: 32.h,
+                        height: 46.h,
                         fit: BoxFit.contain,
                         color: Colors.white,
                         colorBlendMode: BlendMode.srcIn,
@@ -445,7 +445,7 @@ class _SubscriptionDiscoveryScreenState extends State<SubscriptionDiscoveryScree
                   label: Text(translation(context)?.browseAllTrips ?? 'عرض كل رحلات الاشتراك المتاحة'),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppTheme.gold,
-                    foregroundColor: AppTheme.primary,
+                    foregroundColor: Colors.white,
                     padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 12.h),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
                   ),
@@ -471,8 +471,8 @@ class _SubscriptionDiscoveryScreenState extends State<SubscriptionDiscoveryScree
             ElevatedButton(
               onPressed: () => _fetchSubscriptionDiscoveryTrips(_searchController.text),
               style: ElevatedButton.styleFrom(backgroundColor: AppTheme.gold,
-          foregroundColor: AppTheme.primary),
-              child: Text(translation(context)?.retry ?? 'إعادة المحاولة', style: const TextStyle(color: AppTheme.primary)),
+          foregroundColor: Colors.white),
+              child: Text(translation(context)?.retry ?? 'إعادة المحاولة', style: const TextStyle(color: Colors.white)),
             ),
           ],
         ),

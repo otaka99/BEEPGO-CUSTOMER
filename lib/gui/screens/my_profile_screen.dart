@@ -424,7 +424,7 @@ class MyProfileScreenState extends State<MyProfileScreen> {
                     },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppTheme.gold,
-          foregroundColor: AppTheme.primary,
+          foregroundColor: Colors.white,
                       minimumSize: Size(0, 50.h),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16.r),
@@ -443,7 +443,7 @@ class MyProfileScreenState extends State<MyProfileScreen> {
                         : Text(
                             translation(context)?.save ?? 'Save',
                             style: TextStyle(
-                              color: AppTheme.primary,
+                              color: Colors.white,
                               fontSize: 16.sp,
                               fontWeight: FontWeight.bold,
                             ),

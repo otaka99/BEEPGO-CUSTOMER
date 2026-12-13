@@ -437,7 +437,7 @@ class PayForTripScreenState extends State<PayForTripScreen> {
               const Spacer(),
               Image.asset(
                 'assets/images/beepgo_logo.png',
-                height: 32.h,
+                height: 46.h,
                 fit: BoxFit.contain,
                 color: Colors.white,
                 colorBlendMode: BlendMode.srcIn,
@@ -1174,10 +1174,10 @@ class PayForTripScreenState extends State<PayForTripScreen> {
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     border: Border.all(
-                      color: isSelected ? AppTheme.gold : const Color(0xFFD0D7DE),
+                      color: isSelected ? AppTheme.primary : const Color(0xFFD0D7DE),
                       width: 2.w,
                     ),
-                    color: isSelected ? AppTheme.gold : Colors.transparent,
+                    color: isSelected ? AppTheme.primary : Colors.transparent,
                   ),
                   child: isSelected
                       ? Icon(Icons.check_rounded, color: Colors.white, size: 12.sp)
@@ -1242,7 +1242,7 @@ class PayForTripScreenState extends State<PayForTripScreen> {
               },
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppTheme.gold,
-          foregroundColor: AppTheme.primary,
+          foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12.r),
                 ),
@@ -1262,7 +1262,7 @@ class PayForTripScreenState extends State<PayForTripScreen> {
                       style: TextStyle(
                         fontSize: 12.sp,
                         fontWeight: FontWeight.bold,
-                        color: AppTheme.primary,
+                        color: Colors.white,
                       ),
                     ),
             ),
@@ -1536,8 +1536,8 @@ class PayForTripScreenState extends State<PayForTripScreen> {
             height: 28.r,
             child: Checkbox(
               value: _policyAccepted,
-              activeColor: AppTheme.gold,
-              checkColor: AppTheme.primary,
+              activeColor: AppTheme.primary,
+              checkColor: Colors.white,
               onChanged: (v) => setState(() => _policyAccepted = v ?? false),
             ),
           ),
@@ -1650,7 +1650,7 @@ class PayForTripScreenState extends State<PayForTripScreen> {
             ? const SizedBox()
             : Icon(
                 isSoldOut ? Icons.block : Icons.check_circle_outline_rounded,
-                color: AppTheme.primary,
+                color: Colors.white,
                 size: 20.sp,
               ),
         label: isBusy
@@ -1671,7 +1671,7 @@ class PayForTripScreenState extends State<PayForTripScreen> {
                 style: TextStyle(
                   fontSize: 15.sp,
                   fontWeight: FontWeight.bold,
-                  color: AppTheme.primary,
+                  color: Colors.white,
                 ),
               ),
         style: ElevatedButton.styleFrom(
@@ -1828,7 +1828,7 @@ class PayForTripScreenState extends State<PayForTripScreen> {
                     ),
                     child: Text(
                       buttonText,
-                      style: TextStyle(fontSize: 15.sp, fontWeight: FontWeight.w800, color: AppTheme.primary),
+                      style: TextStyle(fontSize: 15.sp, fontWeight: FontWeight.w800, color: Colors.white),
                     ),
                   ),
                 ),

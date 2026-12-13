@@ -81,7 +81,7 @@ class _SubscriptionRefundCardState extends State<SubscriptionRefundCard> {
                 onPressed: () => Navigator.pop(ctx, controller.text.trim()),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppTheme.gold,
-                  foregroundColor: AppTheme.primary,
+                  foregroundColor: Colors.white,
                   elevation: 0,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14.r)),
                 ),

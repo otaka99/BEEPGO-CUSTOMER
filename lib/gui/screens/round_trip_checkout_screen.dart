@@ -382,7 +382,7 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
               const Spacer(),
               Image.asset(
                 'assets/images/beepgo_logo.png',
-                height: 32.h,
+                height: 46.h,
                 fit: BoxFit.contain,
                 color: Colors.white,
                 colorBlendMode: BlendMode.srcIn,
@@ -809,10 +809,10 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
     decoration: BoxDecoration(
       shape: BoxShape.circle,
       border: Border.all(
-        color: selected ? AppTheme.gold : const Color(0xFFD0D7DE),
+        color: selected ? AppTheme.primary : const Color(0xFFD0D7DE),
         width: 2.w,
       ),
-      color: selected ? AppTheme.gold : Colors.transparent,
+      color: selected ? AppTheme.primary : Colors.transparent,
     ),
     child: selected
         ? Icon(Icons.check_rounded, color: Colors.white, size: 12.sp)
@@ -990,7 +990,7 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
                 _refreshQuote
                     ? Icons.refresh_rounded
                     : Icons.check_circle_outline_rounded,
-                color: AppTheme.primary,
+                color: Colors.white,
                 size: 20.sp,
               ),
         label: _saving
@@ -1007,7 +1007,7 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
                 style: TextStyle(
                   fontSize: 15.sp,
                   fontWeight: FontWeight.bold,
-                  color: AppTheme.primary,
+                  color: Colors.white,
                 ),
               ),
         style: ElevatedButton.styleFrom(

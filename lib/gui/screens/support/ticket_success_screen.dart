@@ -176,7 +176,7 @@ class TicketSuccessScreen extends StatelessWidget {
                 },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppTheme.gold,
-          foregroundColor: AppTheme.primary,
+          foregroundColor: Colors.white,
                   minimumSize: Size(double.infinity, 52.h),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16.r),
@@ -186,14 +186,14 @@ class TicketSuccessScreen extends StatelessWidget {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(Icons.remove_red_eye_outlined, color: AppTheme.primary, size: 20.sp),
+                    Icon(Icons.remove_red_eye_outlined, color: Colors.white, size: 20.sp),
                     SizedBox(width: 8.w),
                     Text(
                       'عرض التذكرة',
                       style: TextStyle(
                         fontSize: 16.sp,
                         fontWeight: FontWeight.bold,
-                        color: AppTheme.primary,
+                        color: Colors.white,
                       ),
                     ),
                   ],
@@ -216,7 +216,7 @@ class TicketSuccessScreen extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 15.sp,
                     fontWeight: FontWeight.bold,
-                    color: AppTheme.primary,
+                    color: Colors.white,
                   ),
                 ),
               ),

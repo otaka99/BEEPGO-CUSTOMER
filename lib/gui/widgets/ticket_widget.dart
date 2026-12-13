@@ -856,13 +856,13 @@ class _TicketWidgetState extends State<TicketContentWidget> {
                     },
                     icon: Icon(
                       Icons.qr_code_2_rounded,
-                      color: AppTheme.primary,
+                      color: Colors.white,
                       size: 16.sp,
                     ),
                     label: Text(
                       isArabic ? "عرض التذكرة" : "View Ticket",
                       style: TextStyle(
-                        color: AppTheme.primary,
+                        color: Colors.white,
                         fontSize: 13.sp,
                         fontWeight: FontWeight.bold,
                       ),

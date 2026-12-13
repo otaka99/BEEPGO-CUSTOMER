@@ -447,10 +447,10 @@ class _RegularSubscriptionDetailsScreenState extends State<RegularSubscriptionDe
                                   height: 22.h,
                                   margin: EdgeInsets.only(top: 2.h),
                                   decoration: BoxDecoration(
-                                    color: isPlanSelected ? AppTheme.gold : Colors.transparent,
+                                    color: isPlanSelected ? AppTheme.primary : Colors.transparent,
                                     shape: BoxShape.circle,
                                     border: Border.all(
-                                      color: isPlanSelected ? AppTheme.gold : AppTheme.normalGrey,
+                                      color: isPlanSelected ? AppTheme.primary : AppTheme.normalGrey,
                                       width: 2.w,
                                     ),
                                   ),

@@ -1110,7 +1110,7 @@ class _SubscriptionStopSelectionScreenState extends State<SubscriptionStopSelect
                         children: [
                           Text(
                             isRtl ? 'التالي' : 'Next',
-                            style: TextStyle(fontSize: 16.sp, fontWeight: FontWeight.bold, color: AppTheme.primary),
+                            style: TextStyle(fontSize: 16.sp, fontWeight: FontWeight.bold, color: Colors.white),
                           ),
                           SizedBox(width: 8.w),
                           Icon(

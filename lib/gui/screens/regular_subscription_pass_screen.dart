@@ -748,10 +748,10 @@ class _RegularSubscriptionPassScreenState extends State<RegularSubscriptionPassS
                         serviceLocator<ThisApplicationViewModel>().getReservationsEndpoint();
                       }
                     },
-                    icon: Icon(Icons.schedule_rounded, size: 18.sp, color: AppTheme.primary),
+                    icon: Icon(Icons.schedule_rounded, size: 18.sp, color: Colors.white),
                     label: Text(
                       isRtl ? "تغيير ميعاد الاشتراك" : "Change departure time",
-                      style: TextStyle(color: AppTheme.primary, fontSize: 14.sp, fontWeight: FontWeight.w800),
+                      style: TextStyle(color: Colors.white, fontSize: 14.sp, fontWeight: FontWeight.w800),
                     ),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppTheme.gold,

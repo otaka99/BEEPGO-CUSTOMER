@@ -79,7 +79,7 @@ class BeepGoAppHeader extends StatelessWidget implements PreferredSizeWidget {
                     },
                     child: Image.asset(
                       'assets/images/beepgo_logo.png',
-                      height: 36.h,
+                      height: 50.h,
                       fit: BoxFit.contain,
                     ),
                   ),

@@ -281,7 +281,7 @@ class ProfileScreen extends State<MoreScreen> {
                       child: Text(
                         isRtl ? "تعديل" : (translation(context)?.myProfile ?? "Edit"),
                         style: TextStyle(
-                          color: AppTheme.primary,
+                          color: Colors.white,
                           fontSize: 12.sp,
                           fontWeight: FontWeight.bold,
                         ),

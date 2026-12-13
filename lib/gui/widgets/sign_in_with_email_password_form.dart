@@ -268,7 +268,7 @@ class SignInWithEmailPasswordFormState extends State<SignInWithEmailPasswordForm
                     },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppTheme.gold,
-          foregroundColor: AppTheme.primary,
+          foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12.r),
                       ),
@@ -279,14 +279,14 @@ class SignInWithEmailPasswordFormState extends State<SignInWithEmailPasswordForm
                             height: 24.h,
                             width: 24.h,
                             child: const CircularProgressIndicator(
-                              color: AppTheme.primary,
+                              color: Colors.white,
                               strokeWidth: 2.5,
                             ),
                           )
                         : Text(
                             translation(context)?.login ?? 'Sign In',
                             style: TextStyle(
-                              color: AppTheme.primary,
+                              color: Colors.white,
                               fontSize: 16.sp,
                               
                               fontWeight: FontWeight.w700,

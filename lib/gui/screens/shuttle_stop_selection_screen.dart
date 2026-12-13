@@ -1122,7 +1122,7 @@ class _ShuttleStopSelectionScreenState extends State<ShuttleStopSelectionScreen>
                     ? const SizedBox(
                         width: 22,
                         height: 22,
-                        child: CircularProgressIndicator(color: AppTheme.primary, strokeWidth: 2.5),
+                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
                       )
                     : Row(
                         mainAxisAlignment: MainAxisAlignment.center,

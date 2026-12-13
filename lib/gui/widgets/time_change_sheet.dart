@@ -134,13 +134,13 @@ class _TimeChangeSheetState extends State<_TimeChangeSheet> {
                 onPressed: (_selected == null || _sending) ? null : () => _submit(ar),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppTheme.gold,
-                  foregroundColor: AppTheme.primary,
+                  foregroundColor: Colors.white,
                   disabledBackgroundColor: const Color(0xFFE6EBF2),
                   elevation: 0,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14.r)),
                 ),
                 child: _sending
-                    ? SizedBox(width: 22.r, height: 22.r, child: const CircularProgressIndicator(strokeWidth: 2.4, color: AppTheme.primary))
+                    ? SizedBox(width: 22.r, height: 22.r, child: const CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white))
                     : Text(ar ? 'تأكيد الميعاد الجديد' : 'Confirm new time',
                         style: TextStyle(fontSize: 15.sp, fontWeight: FontWeight.w800)),
               ),

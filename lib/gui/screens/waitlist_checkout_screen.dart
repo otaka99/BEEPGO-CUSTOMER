@@ -211,8 +211,8 @@ class _WaitlistCheckoutScreenState extends State<WaitlistCheckoutScreen> {
             children: [
               Checkbox(
                 value: _policyAccepted,
-                activeColor: AppTheme.gold,
-                checkColor: AppTheme.primary,
+                activeColor: AppTheme.primary,
+                checkColor: Colors.white,
                 onChanged: (v) => setState(() => _policyAccepted = v ?? false),
               ),
               Expanded(

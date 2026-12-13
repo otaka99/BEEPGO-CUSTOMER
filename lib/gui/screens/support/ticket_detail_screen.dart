@@ -199,8 +199,8 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                           ElevatedButton(
                             onPressed: _loadData,
                             style: ElevatedButton.styleFrom(backgroundColor: AppTheme.gold,
-          foregroundColor: AppTheme.primary),
-                            child: const Text('إعادة المحاولة', style: TextStyle(color: AppTheme.primary)),
+          foregroundColor: Colors.white),
+                            child: const Text('إعادة المحاولة', style: TextStyle(color: Colors.white)),
                           ),
                         ],
                       ),

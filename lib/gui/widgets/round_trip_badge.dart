@@ -32,17 +32,17 @@ class RoundTripBadge extends StatelessWidget {
     final bool ar = Localizations.maybeLocaleOf(context)?.languageCode == 'ar' ||
         (Localizations.maybeLocaleOf(context) == null && Directionality.of(context) == TextDirection.rtl);
     final String label = oneWay ? (ar ? 'ذهاب فقط' : 'One way') : (ar ? 'ذهاب وعودة' : 'Round trip');
-    // round trip: navy pill, gold two-way icon, white label; on navy surfaces it flips to gold.
+    // round trip: navy pill, gold two-way icon, white label; on navy surfaces it flips to a gold pill with white text.
     // one way: white pill with navy outline and text (on navy surfaces: translucent white).
     final Color pillBg = oneWay
         ? (inverted ? Colors.white.withValues(alpha: 0.14) : Colors.white)
         : (inverted ? AppTheme.gold : AppTheme.primary);
     final Color labelFg = oneWay
         ? (inverted ? Colors.white : AppTheme.primary)
-        : (inverted ? AppTheme.primary : Colors.white);
+        : Colors.white;
     final Color iconFg = oneWay
         ? AppTheme.gold
-        : (inverted ? AppTheme.primary : AppTheme.gold);
+        : (inverted ? Colors.white : AppTheme.gold);
     final double fs = compact ? 11.sp : 12.sp;
 
     return Semantics(
@@ -100,7 +100,7 @@ class RoundTripBadge extends StatelessWidget {
                     style: TextStyle(
                       fontSize: fs,
                       fontWeight: FontWeight.w800,
-                      color: inverted ? Colors.white : AppTheme.primary,
+                      color: Colors.white,
                       height: 1.15,
                     ),
                   ),

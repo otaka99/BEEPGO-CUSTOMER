@@ -440,14 +440,14 @@ class _RefundRequestsListScreenState extends State<RefundRequestsListScreen> {
                             onPressed: _refresh,
                             style: ElevatedButton.styleFrom(
                               backgroundColor: AppTheme.gold,
-          foregroundColor: AppTheme.primary,
+          foregroundColor: Colors.white,
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(10.r),
                               ),
                             ),
                             child: Text(
                               isArabic ? 'إعادة المحاولة' : 'Try Again',
-                              style: const TextStyle(color: AppTheme.primary),
+                              style: const TextStyle(color: Colors.white),
                             ),
                           ),
                         ],
