@@ -34,11 +34,17 @@ class ShuttleDiscoveryScreen extends StatefulWidget {
   /// Opened from the home search bar: focus the search field right away.
   final bool focusSearch;
 
+  /// Opened from "your seat is waiting": go straight to this route's booking on this day.
+  final int? openRouteId;
+  final String? openDate;
+
   const ShuttleDiscoveryScreen({
     Key? key,
     this.areaFilter,
     this.areaTitle,
     this.focusSearch = false,
+    this.openRouteId,
+    this.openDate,
   }) : super(key: key);
 
   @override
@@ -171,12 +177,18 @@ class _ShuttleDiscoveryScreenState extends State<ShuttleDiscoveryScreen> {
       }
 
       // The server returns 4 days per request (the given date + 3), so ask for
-      // a second window starting 4 days ahead to cover the whole week. The
-      // second window is best effort: if it fails we still show the first.
-      final secondStart = intl.DateFormat('yyyy-MM-dd')
-          .format(DateTime.now().add(const Duration(days: 4)));
-      final results = await Future.wait([
-        _api.getTripSearchResultsV2(
+      // more windows (today, +4, +8, +12) to cover the next 7 days each route
+      // runs, even when they span two weeks. Later windows are best effort: if
+      // one fails we still show the rest.
+      Future<TripSearchV2Response?> window(int offsetDays) {
+        final extra = offsetDays == 0
+            ? params
+            : {
+                ...params,
+                'date': intl.DateFormat('yyyy-MM-dd')
+                    .format(DateTime.now().add(Duration(days: offsetDays))),
+              };
+        final call = _api.getTripSearchResultsV2(
           token,
           null,
           null,
@@ -185,31 +197,22 @@ class _ShuttleDiscoveryScreenState extends State<ShuttleDiscoveryScreen> {
           null,
           null,
           null,
-          extraParams: params,
-        ),
-        _api
-            .getTripSearchResultsV2(
-              token,
-              null,
-              null,
-              null,
-              null,
-              null,
-              null,
-              null,
-              extraParams: {...params, 'date': secondStart},
-            )
+          extraParams: extra,
+        );
+        if (offsetDays == 0) return call.then<TripSearchV2Response?>((r) => r);
+        return call
             .then<TripSearchV2Response?>((r) => r)
-            .catchError((_) => null),
-      ]);
+            .catchError((_) => null);
+      }
+
+      final results = await Future.wait([window(0), window(4), window(8), window(12)]);
       final res = results[0]!;
-      final laterWeek = results[1];
       if (!mounted) return;
 
       if (res.trips != null) {
         final rawTrips = <Map<String, dynamic>>[
-          ...List<Map<String, dynamic>>.from(res.trips!),
-          ...List<Map<String, dynamic>>.from(laterWeek?.trips ?? const []),
+          for (final r in results)
+            ...List<Map<String, dynamic>>.from(r?.trips ?? const []),
         ];
         final Map<int, Map<String, dynamic>> groupedByRoute = {};
 
@@ -270,6 +273,7 @@ class _ShuttleDiscoveryScreenState extends State<ShuttleDiscoveryScreen> {
           _roundTripChecked = false;
         });
         _probeRoundTripRoutes(groupedByRoute.keys.where((k) => k > 0).toList());
+        _openRequestedRoute(groupedByRoute);
       } else {
         setState(() {
           _tripsList = [];
@@ -283,6 +287,27 @@ class _ShuttleDiscoveryScreenState extends State<ShuttleDiscoveryScreen> {
         _errorMessage = Tools.friendlyError(e);
       });
     }
+  }
+
+  bool _openedRequestedRoute = false;
+
+  // "your seat is waiting": open the held departure's route on its day, once
+  void _openRequestedRoute(Map<int, Map<String, dynamic>> groupedByRoute) {
+    final routeId = widget.openRouteId;
+    if (_openedRequestedRoute || routeId == null) return;
+    _openedRequestedRoute = true;
+    final tripData = groupedByRoute[routeId];
+    if (tripData == null || !mounted) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ShuttleDateTimeSelectionScreen(
+          tripData: tripData,
+          userLocation: _userLocation,
+          initialDate: widget.openDate,
+        ),
+      ),
+    );
   }
 
   Future<void> _probeRoundTripRoutes(List<int> routeIds) async {

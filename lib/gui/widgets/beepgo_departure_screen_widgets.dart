@@ -964,7 +964,8 @@ class BeepGoRouteDateSelectorCard extends StatelessWidget {
   }
 }
 
-/// A full week in one centred row: equal cells, non-running days greyed out.
+/// The next 7 running days in one row: equal cells on a light track, the
+/// selected day a white pill (never gold), days without a bookable trip faded.
 class _BeepGoWeekRow extends StatelessWidget {
   final List<String> weekDates;
   final List<String> availableDates;
@@ -1000,8 +1001,8 @@ class _BeepGoWeekRow extends StatelessWidget {
           SizedBox(height: 10.h),
           Text(
             isArabic
-                ? 'لا توجد رحلات على هذا الخط خلال الأيام السبعة القادمة'
-                : 'No trips on this route in the next 7 days',
+                ? 'لا توجد رحلات على هذا الخط في الأيام القادمة'
+                : 'No trips on this route in the coming days',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 12.sp,
@@ -1025,8 +1026,8 @@ class _BeepGoWeekRow extends StatelessWidget {
     final selected = enabled && date == selectedDate;
     final weekday = dt == null ? '' : (isToday ? (isArabic ? 'اليوم' : 'Today') : (isArabic ? _ar : _en)[dt.weekday]!);
     final Color bg = selected
-        ? AppTheme.gold
-        : (enabled ? Colors.white : const Color(0xFFF4F6FA));
+        ? Colors.white
+        : (enabled ? const Color(0xFFEEF1F6) : const Color(0xFFF7F8FB));
     final Color fg = selected
         ? kBeepGoHeaderNavy
         : (enabled ? AppTheme.darkGrey : const Color(0xFFB8C2D0));
@@ -1039,16 +1040,15 @@ class _BeepGoWeekRow extends StatelessWidget {
           color: bg,
           borderRadius: BorderRadius.circular(12.r),
           border: Border.all(
-            color: selected
-                ? AppTheme.gold
-                : (enabled ? kBeepGoCardBorder : Colors.transparent),
+            color: selected ? kBeepGoHeaderNavy : Colors.transparent,
+            width: selected ? 1.6 : 1,
           ),
           boxShadow: selected
               ? [
                   BoxShadow(
-                    color: AppTheme.gold.withValues(alpha: 0.30),
-                    blurRadius: 8,
-                    offset: const Offset(0, 3),
+                    color: kBeepGoHeaderNavy.withValues(alpha: 0.12),
+                    blurRadius: 6,
+                    offset: const Offset(0, 2),
                   ),
                 ]
               : null,

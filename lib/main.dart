@@ -21,6 +21,7 @@ import 'package:beepgo_customer/services/service_locator.dart';
 import 'package:beepgo_customer/utils/app_theme.dart';
 import 'package:beepgo_customer/gui/widgets/beepgo_splash.dart';
 import 'package:beepgo_customer/gui/screens/waitlist_request_screen.dart';
+import 'package:beepgo_customer/gui/screens/shuttle_discovery_screen.dart';
 import 'package:beepgo_customer/connection/waitlist_api.dart';
 import 'package:beepgo_customer/utils/size_config.dart';
 import 'package:beepgo_customer/utils/tools.dart';
@@ -730,6 +731,20 @@ class MyHomePageState extends State<MyHomePage> {
             );
             return;
           }
+        }
+
+        // B-04: "your seat is waiting" opens that route's booking on the held day
+        if (type == "seat_alert") {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => ShuttleDiscoveryScreen(
+                openRouteId: int.tryParse(message.data["route_id"]?.toString() ?? ""),
+                openDate: message.data["planned_date"]?.toString(),
+              ),
+            ),
+          );
+          return;
         }
 
         // A-10: "your subscription ends soon" opens My Subscriptions (renew from there)

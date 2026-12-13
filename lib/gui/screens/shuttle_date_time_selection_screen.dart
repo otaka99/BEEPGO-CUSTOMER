@@ -39,8 +39,9 @@ class _ShuttleDateTimeSelectionScreenState
     extends State<ShuttleDateTimeSelectionScreen> {
   List<TripOccurrenceItem> _adaptedOccurrences = [];
   List<String> _availableDates = [];
-  // The route's operating days within today + the next 6 days (book up to a
-  // week ahead); days the route never runs are not shown at all
+  // The next 7 days the route runs, starting today if today's trip can still be
+  // booked (e.g. runs Sun-Thu, today Wed: Wed, Thu, Sun, Mon, Tue, Wed, Thu);
+  // days the route never runs are not shown at all
   List<String> _weekDates = const [];
 
   Set<int> _operatingWeekdays(List<TripOccurrenceItem> items) {
@@ -150,13 +151,19 @@ class _ShuttleDateTimeSelectionScreenState
     }).toList();
 
     final operating = _operatingWeekdays(_adaptedOccurrences);
-    _weekDates = List.generate(7, (i) => DateTime.now().add(Duration(days: i)))
-        .where((d) => operating.isEmpty || operating.contains(d.weekday))
-        .map((d) => intl.DateFormat('yyyy-MM-dd').format(d))
-        .toList();
-    _availableDates = _computeValidDates(_adaptedOccurrences)
-        .where(_weekDates.contains)
-        .toList();
+    final validDates = _computeValidDates(_adaptedOccurrences);
+    final todayStr = intl.DateFormat('yyyy-MM-dd').format(DateTime.now());
+    final days = <String>[];
+    for (int i = 0; i < 28 && days.length < 7; i++) {
+      final d = DateTime.now().add(Duration(days: i));
+      if (operating.isNotEmpty && !operating.contains(d.weekday)) continue;
+      final ds = intl.DateFormat('yyyy-MM-dd').format(d);
+      // today only while its trip can still be booked
+      if (ds == todayStr && !validDates.contains(ds)) continue;
+      days.add(ds);
+    }
+    _weekDates = days;
+    _availableDates = validDates.where(_weekDates.contains).toList();
     if (widget.initialDate != null &&
         _availableDates.contains(widget.initialDate)) {
       _selectedDate = widget.initialDate;
