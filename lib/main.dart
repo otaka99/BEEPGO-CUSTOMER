@@ -82,6 +82,7 @@ void showNotification(PushNotification notification) {
   thisAppModel.addNewUnseenNotification(notification);
 }
 
+final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
 final FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin = FlutterLocalNotificationsPlugin();
 
 const AndroidNotificationChannel beepgoSupportChannel = AndroidNotificationChannel(
@@ -483,6 +484,7 @@ class _MainAppState extends State<MainApp> {
 
     return OverlaySupport(
       child: MaterialApp(
+          navigatorKey: appNavigatorKey,
           debugShowCheckedModeBanner: false,
           title: Config.systemName,
           theme: customizeAppTheme(),

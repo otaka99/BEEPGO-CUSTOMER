@@ -1997,4 +1997,15 @@ class AppLocalizationsFr extends AppLocalizations {
   String tooManyAttemptsRetryAfter(int seconds) {
     return 'Trop de tentatives, réessayez dans $seconds secondes';
   }
+
+  @override
+  String get accountNotFoundSignUpFirst =>
+      'Compte introuvable. Veuillez vous inscrire d\'abord.';
+
+  @override
+  String get subscriptionCashPendingTitle =>
+      'Demande d\'abonnement créée — payez en espèces pour activer';
+
+  @override
+  String get pendingPayment => 'Paiement en attente';
 }

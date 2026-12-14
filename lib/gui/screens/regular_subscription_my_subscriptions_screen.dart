@@ -230,11 +230,11 @@ class _RegularSubscriptionMySubscriptionsScreenState extends State<RegularSubscr
           }
 
           final activePasses = vm.mySubscriptionPasses
-              .where((pass) => pass.status.toLowerCase() == 'active')
+              .where((pass) => pass.isPaidAndActive)
               .toList();
 
           final otherPasses = vm.mySubscriptionPasses
-              .where((pass) => pass.status.toLowerCase() != 'active')
+              .where((pass) => !pass.isPaidAndActive)
               .toList();
 
           final bool hasNoData = vm.mySubscriptionPasses.isEmpty;
@@ -302,13 +302,17 @@ class _RegularSubscriptionMySubscriptionsScreenState extends State<RegularSubscr
                     SizedBox(height: 12.h),
                     ...otherPasses.map((pass) {
                       final isExpired = pass.status.toLowerCase() == 'expired';
-                      final isUnpaid = pass.status.toLowerCase() == 'unpaid';
+                      final isPendingPayment = pass.isPendingPayment;
                       
                       Color statusColor = Colors.blue;
+                      String statusBadgeText = pass.status.toUpperCase();
                       if (isExpired) {
                         statusColor = AppTheme.error;
-                      } else if (isUnpaid) {
+                      } else if (isPendingPayment) {
                         statusColor = Colors.orange;
+                        statusBadgeText =
+                            translation(context)?.pendingPayment ??
+                                'Pending payment';
                       }
                       
                       String footerText = "";
@@ -348,7 +352,7 @@ class _RegularSubscriptionMySubscriptionsScreenState extends State<RegularSubscr
                           ),
                           details: detailsText,
                           isRoundTrip: pass.isRoundTrip,
-                          statusText: pass.status.toUpperCase(),
+                          statusText: statusBadgeText,
                           statusColor: statusColor,
                           footerText: footerText,
                           actionText: isExpired ? (isRtl ? "إعادة تفعيل" : "Reactivate") : (isRtl ? "عرض التفاصيل" : "View Details"),

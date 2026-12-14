@@ -12,7 +12,9 @@ import 'package:geolocator/geolocator.dart';
 import 'package:beepgo_customer/connection/all_apis.dart';
 import 'package:beepgo_customer/utils/auth.dart';
 import '../gui/languages/language_constants.dart';
+import '../gui/screens/pin_code_verification_screen.dart';
 import '../gui/screens/sign_in_screen.dart';
+import '../main.dart';
 
 void callEndpoint(Future<dynamic> apiCall,
     LoadingState loadingState,
@@ -49,6 +51,12 @@ onError(e, LoadingState loadState) async {
       message = e.message;
     } else if (e is AuthFailureException) {
       message = e.message;
+    } else if (e is OtpRequiredException) {
+      message = e.message;
+    } else if (e is OnlinePaymentsDisabledException) {
+      message = e.message;
+    } else if (e is AccountNotFoundException) {
+      message = e.message;
     } else if (e is String) {
       message = e;
     } else {
@@ -59,8 +67,15 @@ onError(e, LoadingState loadState) async {
         (connectivityResult.contains(ConnectivityResult.mobile) ||
             connectivityResult.contains(ConnectivityResult.wifi));
 
-    if (connect) {
-      if (e is TooManyRequestsException || e is AuthFailureException) {
+    if (e is OtpRequiredException) {
+      loadState.failState = FailState.GENERAL;
+      loadState.error = message;
+      _navigateToOtpScreenOnce();
+    } else if (connect) {
+      if (e is TooManyRequestsException ||
+          e is AuthFailureException ||
+          e is OnlinePaymentsDisabledException ||
+          e is AccountNotFoundException) {
         loadState.failState = FailState.GENERAL;
         loadState.error = message;
       } else if (message.contains("unauthenticated") || message.contains("unauthorized")) {
@@ -82,6 +97,22 @@ onError(e, LoadingState loadState) async {
     loadState.error = e.toString().replaceAll("Exception: ", "");
   }
   loadState.setError(1);
+}
+
+void _navigateToOtpScreenOnce() {
+  if (PinCodeVerificationScreen.isCurrentlyOpen) return;
+  final navState = appNavigatorKey.currentState;
+  if (navState == null) return;
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (PinCodeVerificationScreen.isCurrentlyOpen) return;
+    final state = appNavigatorKey.currentState;
+    if (state == null) return;
+    state.push(
+      MaterialPageRoute(
+        builder: (_) => const PinCodeVerificationScreen(),
+      ),
+    );
+  });
 }
 
 

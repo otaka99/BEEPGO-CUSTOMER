@@ -1010,7 +1010,7 @@ class PayForTripScreenState extends State<PayForTripScreen> {
 
       SubscriptionPass? matched;
       for (var pass in passes) {
-        if (pass.status.toLowerCase() == 'active' && 
+        if (pass.isPaidAndActive && 
             (pass.remainingRides ?? 0) > 0 && 
             pass.routeId == routeIdStr && 
             pass.fromStopId == startStopIdStr && 
@@ -2228,12 +2228,89 @@ class PayForTripScreenState extends State<PayForTripScreen> {
       }
 
       if (!thisApplicationViewModel.onlinePaymentsEnabled) {
-        // BLOCKER: backend contract for cash subscription purchase is unconfirmed;
-        // do not invent a cash payment_method value.
-        showErrorToast(
+        showConfirmDialog(
           context,
-          translation(context)?.comingSoon ?? "Coming soon",
-        );
+          translation(context)?.confirmSubscription ?? "Confirm Subscription",
+          translation(context)?.confirmBooking ?? "Confirm Booking",
+          translation(context)?.confirmBooking ?? "Confirm Booking",
+        ).then((value) async {
+          if (value == true) {
+            if (_isSubmittingSubscriptionPayment) return;
+            setState(() {
+              _isSubmittingSubscriptionPayment = true;
+              thisApplicationViewModel.payForTripLoadingState
+                  .setLoadingStatus(ScreenState.LOADING, thisApplicationViewModel);
+              thisApplicationViewModel.payForTripLoadingState.setError(null);
+            });
+            try {
+              final pass = await thisApplicationViewModel
+                  .purchaseSubscriptionPassDirect(
+                planId: planId,
+                plannedTripId: plannedTripId,
+                startStopId: startStopId,
+                endStopId: endStopId,
+                startDate: formattedDate,
+                paymentMethod: "cash",
+              );
+              _pendingSubscriptionPass = pass;
+              if (mounted) {
+                setState(() {
+                  _isSubmittingSubscriptionPayment = false;
+                  thisApplicationViewModel.payForTripLoadingState
+                      .setLoadingStatus(ScreenState.FINISH, thisApplicationViewModel);
+                  thisApplicationViewModel.payForTripLoadingState.setError(null);
+                });
+              }
+              thisApplicationViewModel.getMySubscriptionPassesEndpoint();
+              if (mounted) {
+                final passRef = pass.passCode.trim().isNotEmpty
+                    ? pass.passCode.trim()
+                    : pass.id;
+                final pendingMsg =
+                    "${translation(context)?.subscriptionCashPendingTitle ?? 'Subscription request created — pay cash to activate'} ($passRef)";
+                await showDialog(
+                  context: context,
+                  builder: (dialogCtx) => AlertDialog(
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16.r)),
+                    title: Text(
+                      translation(context)?.confirmSubscription ??
+                          "Subscription",
+                    ),
+                    content: Text(pendingMsg),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.of(dialogCtx).pop(),
+                        child: Text(translation(context)?.ok ?? "OK"),
+                      ),
+                    ],
+                  ),
+                );
+              }
+              if (mounted) {
+                Navigator.pushAndRemoveUntil(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => RegularSubscriptionSuccessScreen(pass: pass),
+                  ),
+                  (route) => route.isFirst,
+                );
+              }
+            } catch (e) {
+              if (mounted) {
+                setState(() {
+                  _isSubmittingSubscriptionPayment = false;
+                  thisApplicationViewModel.payForTripLoadingState
+                      .setLoadingStatus(ScreenState.FINISH, thisApplicationViewModel);
+                });
+                final msg = e is OnlinePaymentsDisabledException
+                    ? (translation(context)?.comingSoon ?? "Coming soon")
+                    : e.toString().replaceAll("Exception: ", "");
+                showErrorToast(context, msg);
+              }
+            }
+          }
+        });
         return;
       }
 

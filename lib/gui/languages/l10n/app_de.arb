@@ -278,5 +278,8 @@
     "tooManyLoginAttemptsWait": "Zu viele fehlgeschlagene Versuche. Erneut in {seconds}s",
     "resendInSeconds": "Erneut senden in {seconds}s",
     "tooManyAttemptsRetryAfter": "Zu viele Versuche, bitte in {seconds} Sekunden erneut versuchen",
-    "comingSoon": "Demnächst verfügbar"
+    "comingSoon": "Demnächst verfügbar",
+    "accountNotFoundSignUpFirst": "Konto nicht gefunden. Bitte registrieren Sie sich zuerst.",
+    "subscriptionCashPendingTitle": "Abo-Anfrage erstellt — bar bezahlen zum Aktivieren",
+    "pendingPayment": "Zahlung ausstehend"
 }

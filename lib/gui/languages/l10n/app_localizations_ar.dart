@@ -1976,4 +1976,15 @@ class AppLocalizationsAr extends AppLocalizations {
   String tooManyAttemptsRetryAfter(int seconds) {
     return 'محاولات كثيرة جدًا، حاول مرة أخرى خلال $seconds ثانية';
   }
+
+  @override
+  String get accountNotFoundSignUpFirst =>
+      'الحساب غير موجود. يرجى التسجيل أولاً.';
+
+  @override
+  String get subscriptionCashPendingTitle =>
+      'تم إنشاء طلب الاشتراك — ادفع نقدًا للتفعيل';
+
+  @override
+  String get pendingPayment => 'بانتظار الدفع';
 }

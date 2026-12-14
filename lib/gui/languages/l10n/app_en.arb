@@ -689,5 +689,8 @@
                 "type": "int"
             }
         }
-    }
+    },
+    "accountNotFoundSignUpFirst": "Account not found. Please sign up first.",
+    "subscriptionCashPendingTitle": "Subscription request created — pay cash to activate",
+    "pendingPayment": "Pending payment"
 }

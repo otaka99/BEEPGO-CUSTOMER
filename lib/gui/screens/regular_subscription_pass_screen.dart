@@ -124,8 +124,8 @@ class _RegularSubscriptionPassScreenState extends State<RegularSubscriptionPassS
     final passCode = pass?.passCode ?? (state != null ? 'PENDING' : '—');
     final status = (pass?.status ?? 'active').toLowerCase();
     final isExpired = pass?.isExpired ?? (status == 'expired');
-    final isUnpaid = status == 'unpaid';
-    final isActive = !isExpired && !isUnpaid && (status == 'active');
+    final isUnpaid = pass?.isPendingPayment ?? (status == 'unpaid' || status == 'pending');
+    final isActive = pass?.isPaidAndActive ?? (!isExpired && !isUnpaid && (status == 'active'));
 
     // Route & Stops (primary title from Route Making configuration)
     final passRouteTitle = pass?.primaryRouteTitle() ?? '';
@@ -537,7 +537,7 @@ class _RegularSubscriptionPassScreenState extends State<RegularSubscriptionPassS
                       ],
                       SubscriptionAllowanceSummaryPanel(pass: pass),
                       if (pass.isRoundTrip &&
-                          isActive &&
+                          pass.isPaidAndActive &&
                           (pass.effectiveOutboundAvailableForBooking > 0 ||
                               pass.effectiveReturnAvailableForBooking > 0)) ...[
                         SizedBox(height: 12.h),

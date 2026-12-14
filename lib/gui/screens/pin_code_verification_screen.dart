@@ -11,6 +11,8 @@ import '../../view_models/this_application_view_model.dart';
 import '../languages/language_constants.dart';
 
 class PinCodeVerificationScreen extends StatefulWidget {
+  static bool isCurrentlyOpen = false;
+
   const PinCodeVerificationScreen({
     Key? key,
     this.emailAddress, this.nextScreen,
@@ -39,12 +41,14 @@ class _PinCodeVerificationScreenState extends State<PinCodeVerificationScreen> {
 
   @override
   void initState() {
+    PinCodeVerificationScreen.isCurrentlyOpen = true;
     errorController = StreamController<ErrorAnimationType>();
     super.initState();
   }
 
   @override
   void dispose() {
+    PinCodeVerificationScreen.isCurrentlyOpen = false;
     errorController!.close();
 
     super.dispose();
@@ -239,13 +243,18 @@ class _PinCodeVerificationScreenState extends State<PinCodeVerificationScreen> {
                                 loading = true;
                               });
                               thisAppModel.verifyOtpEndpoint(currentText).then((value) {
+                                if (!mounted) return;
                                 if (value != null && value == true) {
                                   snackBar("OTP Verified!!");
-                                  Navigator.pushAndRemoveUntil(
-                                    context,
-                                    MaterialPageRoute(builder: (context) => MyHomePage()),
-                                    (Route<dynamic> route) => false,
-                                  );
+                                  if (widget.nextScreen == null && Navigator.canPop(context)) {
+                                    Navigator.pop(context, true);
+                                  } else {
+                                    Navigator.pushAndRemoveUntil(
+                                      context,
+                                      MaterialPageRoute(builder: (context) => widget.nextScreen ?? MyHomePage()),
+                                      (Route<dynamic> route) => false,
+                                    );
+                                  }
                                 } else {
                                   snackBar(translation(context)?.invalidOtp ?? 'Invalid OTP');
                                   errorController!.add(ErrorAnimationType.shake);

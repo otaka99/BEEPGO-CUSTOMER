@@ -8,8 +8,9 @@ import 'package:http/http.dart' as http;
 class RoundTripApiError implements Exception {
   final int status;
   final String message;
+  final String? code;
 
-  const RoundTripApiError(this.status, this.message);
+  const RoundTripApiError(this.status, this.message, {this.code});
 }
 
 class RoundTripApi {
@@ -52,10 +53,12 @@ class RoundTripApi {
     if (payload is! Map<String, dynamic> ||
         response.statusCode >= 300 ||
         (unwrap && payload['success'] != true)) {
+      final code = payload is Map ? payload['code']?.toString() : null;
       throw RoundTripApiError(
         response.statusCode,
         (payload is Map ? payload['message'] : null)?.toString() ??
             'تعذر إكمال طلب الذهاب والعودة.',
+        code: code,
       );
     }
     return unwrap ? payload['data'] as Map<String, dynamic> : payload;
@@ -183,6 +186,7 @@ class RoundTripApi {
     required int pickupId,
     required int dropoffId,
     required String date,
+    String? paymentMethod,
   }) => _request(
     'route-subscription-passes/$action',
     body: {
@@ -192,6 +196,7 @@ class RoundTripApi {
       'pickup_stop_id': pickupId,
       'dropoff_stop_id': dropoffId,
       'starts_at': date,
+      if (paymentMethod != null) 'payment_method': paymentMethod,
     },
   );
 

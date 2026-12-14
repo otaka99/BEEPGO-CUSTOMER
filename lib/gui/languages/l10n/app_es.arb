@@ -277,5 +277,8 @@
     "tooManyLoginAttemptsWait": "Demasiados intentos fallidos. Inténtalo en {seconds}s",
     "resendInSeconds": "Reenviar en {seconds}s",
     "tooManyAttemptsRetryAfter": "Demasiados intentos, inténtalo de nuevo en {seconds} segundos",
-    "comingSoon": "Próximamente"
+    "comingSoon": "Próximamente",
+    "accountNotFoundSignUpFirst": "Cuenta no encontrada. Por favor, regístrate primero.",
+    "subscriptionCashPendingTitle": "Solicitud de suscripción creada — paga en efectivo para activar",
+    "pendingPayment": "Pago pendiente"
 }

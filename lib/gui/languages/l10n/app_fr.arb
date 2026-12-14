@@ -279,5 +279,8 @@
     "tooManyLoginAttemptsWait": "Trop de tentatives échouées. Réessayez dans {seconds}s",
     "resendInSeconds": "Renvoyer dans {seconds}s",
     "tooManyAttemptsRetryAfter": "Trop de tentatives, réessayez dans {seconds} secondes",
-    "comingSoon": "Bientôt disponible"
+    "comingSoon": "Bientôt disponible",
+    "accountNotFoundSignUpFirst": "Compte introuvable. Veuillez vous inscrire d'abord.",
+    "subscriptionCashPendingTitle": "Demande d'abonnement créée — payez en espèces pour activer",
+    "pendingPayment": "Paiement en attente"
 }

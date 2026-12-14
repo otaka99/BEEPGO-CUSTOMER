@@ -3949,6 +3949,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Too many attempts, try again in {seconds} seconds'**
   String tooManyAttemptsRetryAfter(int seconds);
+
+  /// No description provided for @accountNotFoundSignUpFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Account not found. Please sign up first.'**
+  String get accountNotFoundSignUpFirst;
+
+  /// No description provided for @subscriptionCashPendingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscription request created — pay cash to activate'**
+  String get subscriptionCashPendingTitle;
+
+  /// No description provided for @pendingPayment.
+  ///
+  /// In en, this message translates to:
+  /// **'Pending payment'**
+  String get pendingPayment;
 }
 
 class _AppLocalizationsDelegate

@@ -1992,4 +1992,15 @@ class AppLocalizationsPt extends AppLocalizations {
   String tooManyAttemptsRetryAfter(int seconds) {
     return 'Too many attempts, try again in $seconds seconds';
   }
+
+  @override
+  String get accountNotFoundSignUpFirst =>
+      'Account not found. Please sign up first.';
+
+  @override
+  String get subscriptionCashPendingTitle =>
+      'Subscription request created — pay cash to activate';
+
+  @override
+  String get pendingPayment => 'Pending payment';
 }

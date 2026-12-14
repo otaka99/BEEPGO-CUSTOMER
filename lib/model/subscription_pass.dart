@@ -950,6 +950,16 @@ class SubscriptionPass {
   bool get isWeekly => (periodType ?? '').toLowerCase() == 'weekly';
   bool get isMonthly => (periodType ?? '').toLowerCase() == 'monthly';
 
+  bool get isPaidAndActive =>
+      status.toLowerCase() == 'active' &&
+      (paymentStatus ?? '').toLowerCase() == 'paid';
+
+  bool get isPendingPayment {
+    final s = status.toLowerCase();
+    final ps = (paymentStatus ?? '').toLowerCase();
+    return ps == 'pending' || ps == 'unpaid' || s == 'pending' || s == 'unpaid';
+  }
+
   /// Original Route Making route name when available; falls back only if empty.
   String primaryRouteTitle({String fallback = ''}) {
     final trimmed = routeName.trim();

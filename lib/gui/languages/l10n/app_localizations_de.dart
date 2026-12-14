@@ -1998,4 +1998,15 @@ class AppLocalizationsDe extends AppLocalizations {
   String tooManyAttemptsRetryAfter(int seconds) {
     return 'Zu viele Versuche, bitte in $seconds Sekunden erneut versuchen';
   }
+
+  @override
+  String get accountNotFoundSignUpFirst =>
+      'Konto nicht gefunden. Bitte registrieren Sie sich zuerst.';
+
+  @override
+  String get subscriptionCashPendingTitle =>
+      'Abo-Anfrage erstellt — bar bezahlen zum Aktivieren';
+
+  @override
+  String get pendingPayment => 'Zahlung ausstehend';
 }

@@ -43,6 +43,33 @@ class TooManyRequestsException implements Exception {
     String toString() => message;
 }
 
+class OtpRequiredException implements Exception {
+    final String message;
+
+    const OtpRequiredException([this.message = 'OTP verification required']);
+
+    @override
+    String toString() => message;
+}
+
+class OnlinePaymentsDisabledException implements Exception {
+    final String message;
+
+    const OnlinePaymentsDisabledException([this.message = 'Coming soon']);
+
+    @override
+    String toString() => message;
+}
+
+class AccountNotFoundException implements Exception {
+    final String message;
+
+    const AccountNotFoundException([this.message = 'Account not found. Please sign up first.']);
+
+    @override
+    String toString() => message;
+}
+
 class AllApis {
     static bool quoteCalled = false;
     static String lastPlanId = '';
@@ -159,6 +186,43 @@ class AllApis {
         return future;
     }
 
+    Future<AppLocalizations?> _loadL10n() async {
+        try {
+            final locale = await getLocale();
+            return lookupAppLocalizations(locale);
+        } catch (_) {
+            return null;
+        }
+    }
+
+    Future<void> _checkCommonError(Response resp) async {
+        await _checkRateLimit(resp);
+        if (resp.statusCode == 403) {
+            try {
+                final body = jsonDecode(resp.body);
+                if (body is Map) {
+                    final code = body['code']?.toString();
+                    if (code == 'otp_required') {
+                        final l10n = await _loadL10n();
+                        throw OtpRequiredException(
+                            l10n?.emailVerification ?? 'OTP verification required',
+                        );
+                    }
+                    if (code == 'online_payments_disabled') {
+                        final l10n = await _loadL10n();
+                        throw OnlinePaymentsDisabledException(
+                            l10n?.comingSoon ?? 'Coming soon',
+                        );
+                    }
+                }
+            } catch (e) {
+                if (e is OtpRequiredException || e is OnlinePaymentsDisabledException) {
+                    rethrow;
+                }
+            }
+        }
+    }
+
     Future<void> _checkRateLimit(Response resp) async {
         if (resp.statusCode != 429) return;
         final retryAfterHeader = resp.headers['retry-after'];
@@ -169,13 +233,7 @@ class AllApis {
                 seconds = parsed;
             }
         }
-        AppLocalizations? l10n;
-        try {
-            final locale = await getLocale();
-            l10n = lookupAppLocalizations(locale);
-        } catch (_) {
-            l10n = null;
-        }
+        final l10n = await _loadL10n();
         final message = l10n?.tooManyAttemptsRetryAfter(seconds) ??
             'Too many attempts, try again in $seconds seconds';
         throw TooManyRequestsException(seconds, message);
@@ -204,12 +262,21 @@ class AllApis {
             throw Exception(e.toString());
         });
 
-        await _checkRateLimit(resp);
+        await _checkCommonError(resp);
 
         try{
             var body = jsonDecode(resp.body);
             if (resp.statusCode == 200) {
                 return AuthResponse.fromJson(body);
+            } else if (resp.statusCode == 422 &&
+                body is Map &&
+                body["errors"] is Map &&
+                body["errors"]["role"] != null) {
+                final l10n = await _loadL10n();
+                throw AccountNotFoundException(
+                    l10n?.accountNotFoundSignUpFirst ??
+                        'Account not found. Please sign up first.',
+                );
             } else {
                 var error = body["errors"]["authentication"][0];
                 // If the server did not return a 200 OK response,
@@ -219,6 +286,12 @@ class AllApis {
         }
         catch(e)
         {
+            if (e is AccountNotFoundException ||
+                e is OtpRequiredException ||
+                e is OnlinePaymentsDisabledException ||
+                e is TooManyRequestsException) {
+                rethrow;
+            }
             throw Exception(e.toString());
         }
     }
@@ -286,12 +359,21 @@ class AllApis {
             throw Exception(e.toString());
         });
 
-        await _checkRateLimit(resp);
+        await _checkCommonError(resp);
 
         try{
             var body = jsonDecode(resp.body);
             if (resp.statusCode == 200) {
                 return AuthResponse.fromJson(body);
+            } else if (resp.statusCode == 422 &&
+                body is Map &&
+                body["errors"] is Map &&
+                body["errors"]["role"] != null) {
+                final l10n = await _loadL10n();
+                throw AccountNotFoundException(
+                    l10n?.accountNotFoundSignUpFirst ??
+                        'Account not found. Please sign up first.',
+                );
             } else {
                 var error = body["errors"]["authentication"][0];
                 // If the server did not return a 200 OK response,
@@ -301,6 +383,12 @@ class AllApis {
         }
         catch(e)
         {
+            if (e is AccountNotFoundException ||
+                e is OtpRequiredException ||
+                e is OnlinePaymentsDisabledException ||
+                e is TooManyRequestsException) {
+                rethrow;
+            }
             throw Exception(e.toString());
         }
     }
@@ -634,6 +722,8 @@ class AllApis {
             throw Exception(e.toString());
         });
 
+        await _checkCommonError(resp);
+
         try{
             var body = jsonDecode(resp.body);
 
@@ -676,6 +766,8 @@ class AllApis {
         ).catchError((e) {
             throw Exception(e.toString());
         });
+
+        await _checkCommonError(resp);
 
         try{
             var body = jsonDecode(resp.body);
@@ -965,9 +1057,6 @@ class AllApis {
         if (endStopID != null) {
             params['end_stop_id'] = endStopID.toString();
         }
-        if (price != null) {
-            params['price'] = price.toString();
-        }
         if (startAddress != null) {
             params['start_address'] = startAddress;
         }
@@ -1002,6 +1091,8 @@ class AllApis {
         ).catchError((e) {
             throw Exception(e.toString());
         });
+
+        await _checkCommonError(resp);
 
         try{
             var body = jsonDecode(resp.body);
@@ -1053,6 +1144,8 @@ class AllApis {
             throw Exception(e.toString());
         });
 
+        await _checkCommonError(resp);
+
         try{
             var body = jsonDecode(resp.body);
 
@@ -1101,6 +1194,8 @@ class AllApis {
         ).catchError((e) {
             throw Exception(e.toString());
         });
+
+        await _checkCommonError(resp);
 
         try{
             var body = jsonDecode(resp.body);
@@ -1151,6 +1246,8 @@ class AllApis {
             throw Exception(e.toString());
         });
 
+        await _checkCommonError(resp);
+
         try{
             var body = jsonDecode(resp.body);
 
@@ -1199,6 +1296,8 @@ class AllApis {
         ).catchError((e) {
             throw Exception(e.toString());
         });
+
+        await _checkCommonError(resp);
 
         try{
             var body = jsonDecode(resp.body);
@@ -2071,6 +2170,7 @@ class AllApis {
         if (kDebugMode) {
             debugPrint('[RoutePassPurchase] raw response = ${resp.body}');
         }
+        await _checkCommonError(resp);
         var body = jsonDecode(resp.body);
         if (resp.statusCode == 200 || resp.statusCode == 201) {
             var data = body;
@@ -2105,6 +2205,7 @@ class AllApis {
         if (kDebugMode) {
             debugPrint('[RoutePassPayment] payment response = ${resp.body}');
         }
+        await _checkCommonError(resp);
         var body = jsonDecode(resp.body);
         if (resp.statusCode == 200 || resp.statusCode == 201) {
             var data = body;

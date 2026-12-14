@@ -669,5 +669,8 @@
     "networkRequestFailed": "خطأ في الشبكة. يرجى التحقق من اتصالك.",
     "tooManyLoginAttemptsWait": "محاولات خاطئة كثيرة. حاول مرة أخرى خلال {seconds} ث",
     "resendInSeconds": "إعادة الإرسال خلال {seconds} ث",
-    "tooManyAttemptsRetryAfter": "محاولات كثيرة جدًا، حاول مرة أخرى خلال {seconds} ثانية"
+    "tooManyAttemptsRetryAfter": "محاولات كثيرة جدًا، حاول مرة أخرى خلال {seconds} ثانية",
+    "accountNotFoundSignUpFirst": "الحساب غير موجود. يرجى التسجيل أولاً.",
+    "subscriptionCashPendingTitle": "تم إنشاء طلب الاشتراك — ادفع نقدًا للتفعيل",
+    "pendingPayment": "بانتظار الدفع"
 }

@@ -1,6 +1,7 @@
 import 'package:beepgo_customer/connection/all_apis.dart';
 import 'package:beepgo_customer/connection/round_trip_api.dart';
 import 'package:beepgo_customer/gui/languages/language_constants.dart';
+import 'package:beepgo_customer/gui/screens/pin_code_verification_screen.dart';
 import 'package:beepgo_customer/gui/screens/regular_subscription_pass_screen.dart';
 import 'package:beepgo_customer/gui/widgets/round_trip_badge.dart';
 import 'package:beepgo_customer/model/subscription_pass.dart';
@@ -50,6 +51,7 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
   int _payment = 1;
   bool _saving = false, _retrySamePayment = false, _refreshQuote = false;
   SubscriptionPass? _paidPass;
+  SubscriptionPass? _cashPendingPass;
   bool get _onlinePaymentsEnabled =>
       serviceLocator<ThisApplicationViewModel>().onlinePaymentsEnabled;
 
@@ -104,7 +106,11 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
     _period = _plans.keys.first;
   }
 
-  Future<Map<String, dynamic>> _requestPlan(String action, String period) =>
+  Future<Map<String, dynamic>> _requestPlan(
+    String action,
+    String period, {
+    String? paymentMethod,
+  }) =>
       widget.api.subscriptionPlan(
         action,
         period: period,
@@ -112,6 +118,7 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
         pickupId: widget.pickupId,
         dropoffId: widget.dropoffId,
         date: widget.plannedDate,
+        paymentMethod: paymentMethod,
       );
 
   Future<void> _confirm() async {
@@ -133,13 +140,32 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
         );
         _bookingReference = booking['booking_reference'] as String;
       } else {
+        final period = _period!;
         if (!_onlinePaymentsEnabled) {
-          // BLOCKER: round-trip subscription passes only expose
-          // POST route-subscription-passes/{id}/pay-wallet; no cash endpoint exists.
-          _message = translation(context)?.comingSoon ?? 'Coming soon';
+          final purchase = await _requestPlan(
+            'purchase',
+            period,
+            paymentMethod: 'cash',
+          );
+          final passJson = purchase['pass'] as Map<String, dynamic>;
+          _pendingPassId = passJson['id'].toString();
+          var parsedPass = AllApis.enrichPassFromCatalog(
+            SubscriptionPass.fromJson(passJson),
+          );
+          if (parsedPass.routeName.trim().isEmpty &&
+              widget.routeName != null &&
+              widget.routeName!.trim().isNotEmpty) {
+            parsedPass =
+                parsedPass.copyWith(routeName: widget.routeName!.trim());
+          }
+          _cashPendingPass = parsedPass;
+          final passRef = parsedPass.passCode.trim().isNotEmpty
+              ? parsedPass.passCode.trim()
+              : parsedPass.id;
+          _message =
+              '${translation(context)?.subscriptionCashPendingTitle ?? 'Subscription request created — pay cash to activate'} ($passRef)';
           return;
         }
-        final period = _period!;
         if (_pendingPassId == null) {
           final purchase = await _requestPlan('purchase', period);
           final pass = purchase['pass'] as Map<String, dynamic>;
@@ -173,9 +199,25 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
       }
       _retrySamePayment = false;
     } on RoundTripApiError catch (error) {
-      _message = error.message == 'Insufficient wallet balance.'
-          ? 'رصيد المحفظة مش كافي.'
-          : error.message;
+      if (error.status == 403 && error.code == 'otp_required') {
+        if (!PinCodeVerificationScreen.isCurrentlyOpen && mounted) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => const PinCodeVerificationScreen(),
+            ),
+          );
+        }
+        _message = translation(context)?.emailVerification ??
+            'OTP verification required';
+      } else if (error.status == 403 &&
+          error.code == 'online_payments_disabled') {
+        _message = translation(context)?.comingSoon ?? 'Coming soon';
+      } else {
+        _message = error.message == 'Insufficient wallet balance.'
+            ? 'رصيد المحفظة مش كافي.'
+            : error.message;
+      }
       if (!widget.subscription &&
           (error.status == 409 || error.status == 422)) {
         _refreshQuote = true;
@@ -487,7 +529,7 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
             subtitle: Text('رقم الحجز $_bookingReference'),
           ),
 
-        if (_bookingReference == null)
+        if (_bookingReference == null && _cashPendingPass == null)
           FilledButton(
             style: FilledButton.styleFrom(
               backgroundColor: const Color(0xFFF58216),
@@ -496,12 +538,7 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
                 borderRadius: BorderRadius.circular(14),
               ),
             ),
-            onPressed: _saving ||
-                    (widget.subscription &&
-                        _paidPass == null &&
-                        !_onlinePaymentsEnabled)
-                ? null
-                : (_refreshQuote ? _reload : _confirm),
+            onPressed: _saving ? null : (_refreshQuote ? _reload : _confirm),
             child: Text(
               _saving
                   ? 'جاري التأكيد…'
@@ -512,7 +549,7 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
                   : widget.subscription
                   ? (_onlinePaymentsEnabled
                       ? 'ادفع من المحفظة'
-                      : (translation(context)?.comingSoon ?? 'Coming soon'))
+                      : (translation(context)?.cashPayment ?? 'Cash Payment'))
                   : 'أكد الحجز',
               style: const TextStyle(
                 fontWeight: FontWeight.w800,
@@ -521,15 +558,16 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
             ),
           ),
 
-        if (_paidPass != null)
+        if (_paidPass != null || _cashPendingPass != null)
           TextButton(
             onPressed: _saving
                 ? null
                 : () => Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (_) =>
-                          RegularSubscriptionPassScreen(pass: _paidPass),
+                      builder: (_) => RegularSubscriptionPassScreen(
+                        pass: _paidPass ?? _cashPendingPass,
+                      ),
                     ),
                   ),
             child: const Text('عرض الاشتراك'),
