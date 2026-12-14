@@ -1291,6 +1291,23 @@ class ThisApplicationViewModel extends ChangeNotifier {
     return null;
   }
 
+  /////////////////////Cancellation policy (terms section 6)///////////////////////////
+  Future<Map<String, dynamic>?> getCancellationStatusDirect(int reservationId) async {
+    if (apiToken == null) return null;
+    return _apiService.getCancellationStatus(apiToken!, reservationId);
+  }
+
+  Future<Map<String, dynamic>?> chooseCompanyCancelRemedyDirect(int reservationId, String choice) async {
+    if (apiToken == null) return null;
+    final res = await _apiService.chooseCompanyCancelRemedy(apiToken!, reservationId, choice);
+    if (res['wallet_balance'] != null && currentUser != null) {
+      currentUser!.wallet = double.tryParse(res['wallet_balance'].toString()) ?? currentUser!.wallet;
+    }
+    getReservationsEndpoint();
+    notifyListeners();
+    return res;
+  }
+
   /////////////////////Cancel Reservation///////////////////////////
   LoadingState cancelReservationLoadingState = LoadingState();
 
@@ -1302,7 +1319,7 @@ class ThisApplicationViewModel extends ChangeNotifier {
       final res = await _apiService.cancelReservation(apiToken!, reservationId, reason: reason);
       cancelReservationLoadingState.setError(null);
 
-      // Customer cancellation is financially passive; sync wallet only if the server actually refunded.
+      // the share due under the cancellation policy is credited to the wallet at once; sync it
       final refunded = double.tryParse(res['refunded_amount']?.toString() ?? '0') ?? 0.0;
       if (refunded > 0 && res['wallet_balance'] != null && currentUser != null) {
         currentUser!.wallet = double.tryParse(res['wallet_balance'].toString()) ?? currentUser!.wallet;
@@ -1428,6 +1445,9 @@ class ThisApplicationViewModel extends ChangeNotifier {
     double? endPointLat,
     double? endPointLng,
     int? seatsCount,
+    int? childSeatsCount,
+    int? infantsCount,
+    bool? minorsAccompaniedConfirmed,
     BookingConfirmationData? confirmationData,
   }) { // Pay for a trip
     if (apiToken == null) return;
@@ -1451,6 +1471,9 @@ class ThisApplicationViewModel extends ChangeNotifier {
       endPointLat: endPointLat,
       endPointLng: endPointLng,
       seatsCount: seatsCount,
+      childSeatsCount: childSeatsCount,
+      infantsCount: infantsCount,
+      minorsAccompaniedConfirmed: minorsAccompaniedConfirmed,
     ),
         payForTripLoadingState, this,
             (resp) {

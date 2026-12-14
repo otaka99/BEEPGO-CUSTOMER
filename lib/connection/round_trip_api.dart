@@ -166,13 +166,16 @@ class RoundTripApi {
   Future<Map<String, dynamic>> book(
     String quote,
     int paymentMethod,
-    String key,
-  ) => _request(
+    String key, {
+    // terms section 2 (children): child_seats_count, infants_count, minors_accompanied_confirmed
+    Map<String, dynamic>? passengers,
+  }) => _request(
     'round-trips/book',
     body: {
       'quote_token': quote,
       'payment_method': paymentMethod,
       'idempotency_key': key,
+      ...?passengers,
     },
   );
 

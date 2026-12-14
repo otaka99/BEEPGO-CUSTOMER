@@ -1064,8 +1064,8 @@ class _SubscriptionStopSelectionScreenState extends State<SubscriptionStopSelect
                               SizedBox(height: 2.h),
                               Text(
                                 isRtl
-                                    ? 'المواعيد تقريبية وقد تتغير حسب حركة المرور. يرجى التواجد في المحطة قبل الموعد بـ 5 دقائق على الأقل.'
-                                    : 'Times are approximate and may change with traffic. Please be at the stop at least 5 minutes early.',
+                                    ? 'المواعيد تقريبية وقد تتغير حسب حركة المرور. يرجى التواجد في المحطة قبل الموعد بـ 10 دقائق، وتنتظر المركبة 3 دقائق بعد الموعد كحد أقصى.'
+                                    : 'Times are approximate and may change with traffic. Please be at the stop 10 minutes early; the vehicle waits up to 3 minutes after the scheduled time.',
                                 style: TextStyle(fontSize: 10.5.sp, color: _neutral, height: 1.45),
                               ),
                             ],

@@ -166,7 +166,7 @@ class AboutScreenState extends State<AboutScreen> {
                 _buildSocialButton(Icons.email_outlined, () async {
                   final Uri emailUri = Uri(
                     scheme: 'mailto',
-                    path: 'support@beepgo.net',
+                    path: 'customerservice@beepgo.org',
                     query: 'subject=Support Inquiry&body=Hello BeepGo Team,',
                   );
                   if (await canLaunchUrl(emailUri)) {

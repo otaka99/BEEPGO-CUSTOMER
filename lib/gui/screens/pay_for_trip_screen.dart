@@ -11,6 +11,8 @@ import 'package:beepgo_customer/services/service_locator.dart';
 import 'package:beepgo_customer/services/trip_fare_service.dart';
 import 'package:beepgo_customer/services/route_segment_matcher.dart';
 import 'package:beepgo_customer/gui/screens/set_location_on_map_screen.dart';
+import 'package:beepgo_customer/gui/screens/terms_conditions_screen.dart';
+import 'package:beepgo_customer/gui/widgets/passenger_rules_card.dart';
 import 'package:beepgo_customer/utils/tools.dart';
 import 'package:beepgo_customer/utils/time_utils.dart';
 import 'package:beepgo_customer/utils/app_theme.dart';
@@ -69,6 +71,12 @@ class PayForTripScreenState extends State<PayForTripScreen> {
 
   PaymentFlowType get paymentFlowType => widget.subscriptionState != null ? PaymentFlowType.subscriptionPass : PaymentFlowType.trip;
   bool _useSubscriptionPass = false;
+
+  // terms section 2 (children): seats for children 2-11, under-2s on a lap, and the under-16 confirmation
+  int _childSeats = 0;
+  int _infants = 0;
+  bool _minorsConfirmed = false;
+  bool get _passengerRulesApply => paymentFlowType == PaymentFlowType.trip && !_useSubscriptionPass;
   SubscriptionPass? _matchingPass;
   bool _isSubmittingSubscriptionPayment = false;
   // subscriptions: the cancellation & compensation policy must be accepted before paying
@@ -319,6 +327,10 @@ class PayForTripScreenState extends State<PayForTripScreen> {
                         ],
                       ] else ...[
                         _buildSubscriptionPassOption(),
+                        SizedBox(height: 16.h),
+                      ],
+                      if (_passengerRulesApply) ...[
+                        _buildPassengersCard(),
                         SizedBox(height: 16.h),
                       ],
                       _buildSectionTitle(Localizations.localeOf(context).languageCode == 'ar' ? 'تفاصيل السعر' : 'Price details'),
@@ -1454,6 +1466,22 @@ class PayForTripScreenState extends State<PayForTripScreen> {
     );
   }
 
+  /// Who is riding (terms section 2); same rules are checked by the backend.
+  Widget _buildPassengersCard() {
+    return PassengerRulesCard(
+      seats: _selectedSeatsCount,
+      childSeats: _childSeats,
+      infants: _infants,
+      confirmed: _minorsConfirmed,
+      isRtl: Localizations.localeOf(context).languageCode == 'ar',
+      onChanged: (child, infants, confirmed) => setState(() {
+        _childSeats = child;
+        _infants = infants;
+        _minorsConfirmed = confirmed;
+      }),
+    );
+  }
+
   Widget _buildSectionTitle(String text) {
     return Text(
       text,
@@ -1566,17 +1594,19 @@ class PayForTripScreenState extends State<PayForTripScreen> {
     final points = isRtl
         ? [
             'رحلات الاشتراك لا يمكن إلغاؤها حالياً، وكل رحلة تُحسب من رصيد الاشتراك.',
-            'عدم الحضور في موعد الرحلة يُحسب رحلة مستخدمة.',
-            'لو ألغت BeepGo رحلة، نبلغك ونعالجها برحلة بديلة أو تعويض حسب السياسة المعتمدة.',
-            'مصير الرحلات غير المستخدمة بنهاية مدة الاشتراك حسب السياسة المعتمدة.',
-            'يمكنك طلب استرداد قيمة الرحلات غير المستخدمة، ويراجعه فريق خدمة العملاء ثم المالية.',
+            'عدم الحضور إلى المحطة في الموعد بعد انتظار المركبة 3 دقائق يُحسب رحلة مستخدمة.',
+            'لو ألغت BeepGo رحلة أو أغلقت الخط أو تعذّر التشغيل، تُعاد الرحلة إلى رصيد اشتراكك.',
+            'يمكنك طلب استرداد الرحلات غير المستخدمة: المبلغ المدفوع ناقص (عدد الرحلات المستخدمة × سعر الرحلة المفردة على الخط)، بعد خصم عمولة بوابات الدفع إن وُجدت.',
+            'تراجع خدمة العملاء الطلب ثم الحسابات، ويُضاف المبلغ إلى محفظتك.',
+            'سعر الاشتراك ثابت طوال مدته.',
           ]
         : [
             "Subscription rides can't be cancelled for now; every ride counts toward your pass.",
-            'Not showing up for a trip counts as a used ride.',
-            'If BeepGo cancels a trip, we notify you and offer a replacement or compensation under the approved policy.',
-            'What happens to unused rides at the end of the period follows the approved policy.',
-            'You can request a refund of unused rides; customer service then finance review it.',
+            'Not showing up at the stop on time, after the vehicle waits 3 minutes, counts as a used ride.',
+            'If BeepGo cancels a trip, closes the route or cannot operate, the ride goes back to your pass.',
+            'You can request a refund of unused rides: amount paid minus (rides used × the single-ride fare on the route), less payment gateway fees if any.',
+            'Customer service then finance review the request, and the amount is added to your wallet.',
+            'The subscription price stays fixed for its whole period.',
           ];
     showModalBottomSheet(
       context: context,
@@ -1604,6 +1634,13 @@ class PayForTripScreenState extends State<PayForTripScreen> {
                     ],
                   ),
                 ),
+              TextButton(
+                onPressed: () {
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => const TermsConditionsScreen()));
+                },
+                child: Text(isRtl ? 'اقرأ الشروط والأحكام كاملة' : 'Read the full Terms & Conditions',
+                    style: TextStyle(fontSize: 13.sp, fontWeight: FontWeight.w700, color: AppTheme.primary, decoration: TextDecoration.underline)),
+              ),
             ],
           ),
         ),
@@ -1640,7 +1677,8 @@ class PayForTripScreenState extends State<PayForTripScreen> {
 
     final bool isBusy = vm.payForTripLoadingState.inLoading() || _isSubmittingSubscriptionPayment;
     final bool needsPolicy = widget.subscriptionState != null && !_policyAccepted;
-    final bool isEnabled = isPriceAvailable && !isSoldOut && hasSufficientSeats && !isBusy && !needsPolicy;
+    final bool needsPassengerConfirm = _passengerRulesApply && !_minorsConfirmed;
+    final bool isEnabled = isPriceAvailable && !isSoldOut && hasSufficientSeats && !isBusy && !needsPolicy && !needsPassengerConfirm;
 
     return SizedBox(
       height: 52.h,
@@ -2216,6 +2254,9 @@ class PayForTripScreenState extends State<PayForTripScreen> {
               endPointLat: endPointLat,
               endPointLng: endPointLng,
               seatsCount: _selectedSeatsCount,
+              childSeatsCount: _passengerRulesApply ? _childSeats.clamp(0, PassengerRulesCard.maxChildSeats(_selectedSeatsCount)) : null,
+              infantsCount: _passengerRulesApply ? _infants.clamp(0, PassengerRulesCard.maxInfants(_selectedSeatsCount, _childSeats)) : null,
+              minorsAccompaniedConfirmed: _passengerRulesApply ? _minorsConfirmed : null,
               confirmationData: confirmationData,
             );
           }
@@ -2250,6 +2291,9 @@ class PayForTripScreenState extends State<PayForTripScreen> {
             endPointLat: endPointLat,
             endPointLng: endPointLng,
             seatsCount: _selectedSeatsCount,
+            childSeatsCount: _passengerRulesApply ? _childSeats.clamp(0, PassengerRulesCard.maxChildSeats(_selectedSeatsCount)) : null,
+            infantsCount: _passengerRulesApply ? _infants.clamp(0, PassengerRulesCard.maxInfants(_selectedSeatsCount, _childSeats)) : null,
+            minorsAccompaniedConfirmed: _passengerRulesApply ? _minorsConfirmed : null,
             confirmationData: confirmationData,
           );
         }

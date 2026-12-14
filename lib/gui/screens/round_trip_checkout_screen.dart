@@ -6,6 +6,7 @@ import 'package:beepgo_customer/model/waitlist.dart';
 import 'package:beepgo_customer/gui/screens/booking_confirmation_screen.dart';
 import 'package:beepgo_customer/gui/screens/regular_subscription_pass_screen.dart';
 import 'package:beepgo_customer/gui/widgets/round_trip_badge.dart';
+import 'package:beepgo_customer/gui/widgets/passenger_rules_card.dart';
 import 'package:beepgo_customer/model/subscription_pass.dart';
 import 'package:beepgo_customer/model/trip_occurrence_item.dart';
 import 'package:beepgo_customer/services/service_locator.dart';
@@ -54,6 +55,9 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
   int _payment = 1; // 0 wallet, 1 cash — cash preselected like the one-way checkout
   bool _saving = false, _retrySamePayment = false, _refreshQuote = false;
   SubscriptionPass? _paidPass;
+  // terms section 2 (children), ordinary round trips only
+  int _childSeats = 0, _infants = 0;
+  bool _minorsConfirmed = false;
 
   Future<void> _load() async {
     _plans.clear();
@@ -126,7 +130,11 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
     try {
       if (!widget.subscription) {
         final token = _fare!['quote_token'] as String;
-        final booking = await widget.api.book(token, _payment, token);
+        final booking = await widget.api.book(token, _payment, token, passengers: {
+          'child_seats_count': _childSeats.clamp(0, PassengerRulesCard.maxChildSeats(widget.seats)),
+          'infants_count': _infants.clamp(0, PassengerRulesCard.maxInfants(widget.seats, _childSeats)),
+          'minors_accompanied_confirmed': _minorsConfirmed,
+        });
         _bookingReference = booking['booking_reference'] as String;
       } else if (_paidPass != null) {
         final booking = await widget.api.bookPass(
@@ -558,6 +566,24 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
           SizedBox(height: 8.h),
         ],
 
+        // Who is riding (terms section 2) — ordinary round trips
+        if (!widget.subscription && _bookingReference == null) ...[
+          PassengerRulesCard(
+            seats: widget.seats,
+            childSeats: _childSeats,
+            infants: _infants,
+            confirmed: _minorsConfirmed,
+            isRtl: true,
+            enabled: !locked,
+            onChanged: (child, infants, confirmed) => setState(() {
+              _childSeats = child;
+              _infants = infants;
+              _minorsConfirmed = confirmed;
+            }),
+          ),
+          SizedBox(height: 16.h),
+        ],
+
         // Payment methods — same options and look as the one-way checkout
         if (_paidPass == null && _bookingReference == null) ...[
           _sectionTitle('طريقة الدفع'),
@@ -983,7 +1009,9 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
     return SizedBox(
       height: 52.h,
       child: ElevatedButton.icon(
-        onPressed: _saving ? null : (_refreshQuote ? _reload : _confirm),
+        onPressed: _saving || (!_refreshQuote && !widget.subscription && !_minorsConfirmed)
+            ? null
+            : (_refreshQuote ? _reload : _confirm),
         icon: _saving
             ? const SizedBox()
             : Icon(

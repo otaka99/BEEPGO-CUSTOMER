@@ -856,6 +856,9 @@ class AllApis {
         double? endPointLat,
         double? endPointLng,
         int? seatsCount,
+        int? childSeatsCount,
+        int? infantsCount,
+        bool? minorsAccompaniedConfirmed,
     }) async {
         final String paymentMethodValue = paymentMethod == PayMethod.WALLET ? '0' : '1';
         final String paymentMethodLabel = paymentMethod == PayMethod.WALLET ? 'Wallet' : 'Cash';
@@ -870,6 +873,12 @@ class AllApis {
         };
         if (seatsCount != null && seatsCount > 0) {
             params['seats_count'] = seatsCount.toString();
+        }
+        // terms section 2 (children): passenger breakdown + "no under-16 rides alone" confirmation
+        if (minorsAccompaniedConfirmed != null) {
+            params['child_seats_count'] = (childSeatsCount ?? 0).toString();
+            params['infants_count'] = (infantsCount ?? 0).toString();
+            params['minors_accompanied_confirmed'] = minorsAccompaniedConfirmed ? '1' : '0';
         }
         if (tripSearchResultID != null) {
             params['trip_search_result_id'] = tripSearchResultID.toString();
@@ -2127,6 +2136,45 @@ class AllApis {
         } catch (e) {
             throw Exception(e.toString().replaceAll('Exception: ', ''));
         }
+    }
+
+    // terms v1.0 section 6: refund quote before cancelling, or the choice owed after BeepGo cancelled
+    Future<Map<String, dynamic>> getCancellationStatus(String token, int reservationId) async {
+        final uri = getFullUrl('api/customer/reservations/$reservationId/cancellation-status');
+        Response resp = await http.get(uri, headers: {
+            'Accept': 'application/json',
+            'Authorization': 'Bearer $token',
+        }).timeout(Duration(seconds: Constant.timeOut), onTimeout: () {
+            throw Exception('Time out. Please try again later');
+        });
+        if (resp.statusCode == 401) {
+            throw Exception("unauthenticated");
+        }
+        var body = jsonDecode(resp.body);
+        if (resp.statusCode == 200 && body is Map && body['data'] is Map) {
+            return Map<String, dynamic>.from(body['data']);
+        }
+        throw Exception(body is Map ? (body['message'] ?? 'Failed to load cancellation details').toString() : 'Failed to load cancellation details');
+    }
+
+    // choice: 'wallet' (full refund to wallet) or 'rebook' (customer service books a replacement trip)
+    Future<Map<String, dynamic>> chooseCompanyCancelRemedy(String token, int reservationId, String choice) async {
+        final uri = getFullUrl('api/customer/reservations/$reservationId/company-cancel-choice');
+        Response resp = await http.post(uri, headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'Authorization': 'Bearer $token',
+        }, body: jsonEncode({'choice': choice})).timeout(Duration(seconds: Constant.timeOut), onTimeout: () {
+            throw Exception('Time out. Please try again later');
+        });
+        if (resp.statusCode == 401) {
+            throw Exception("unauthenticated");
+        }
+        var body = jsonDecode(resp.body);
+        if (resp.statusCode == 200 && body is Map) {
+            return Map<String, dynamic>.from(body);
+        }
+        throw Exception(body is Map ? (body['message'] ?? body['errors'] ?? 'Request failed').toString() : 'Request failed');
     }
 
     Future<RefundEligibility> checkRefundEligibility(String token, dynamic bookingId) async {

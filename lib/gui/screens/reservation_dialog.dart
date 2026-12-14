@@ -753,6 +753,9 @@ class ReservationDetailsState extends State<ReservationDetails> {
                   ],
                 ),
               ),
+              // BeepGo cancelled the trip: full refund to wallet or a replacement trip (terms section 6)
+              if (rideStatus == 4 && !res.isSubscription && res.id > 0)
+                _CompanyCancelChoiceCard(reservationId: res.id),
               // ── Refund Section (sequential: only after cancellation, or to track an existing request) ──
               RefundSectionWidget(
                 reservation: res,
@@ -976,7 +979,20 @@ class ReservationDetailsState extends State<ReservationDetails> {
             ),
           );
         } else {
-          body = isArabic ? "تم إلغاء حجزك." : "Your booking has been cancelled.";
+          // the policy share (if any) is already back in the wallet
+          final double refunded = double.tryParse(result['refunded_amount']?.toString() ?? '') ?? 0.0;
+          final String tier = result['refund_tier']?.toString() ?? '';
+          if (refunded > 0) {
+            body = isArabic
+                ? "تم إلغاء حجزك وإعادة ${refunded.toStringAsFixed(2)} ج.م إلى محفظتك."
+                : "Your booking has been cancelled and EGP ${refunded.toStringAsFixed(2)} was returned to your wallet.";
+          } else if (tier == 'none') {
+            body = isArabic
+                ? "تم إلغاء حجزك. لا يوجد استرداد لأن الإلغاء تم قبل موعد الرحلة بأقل من ساعة."
+                : "Your booking has been cancelled. No refund applies because it was cancelled less than 1 hour before the trip.";
+          } else {
+            body = isArabic ? "تم إلغاء حجزك." : "Your booking has been cancelled.";
+          }
         }
 
         return Container(
@@ -1028,10 +1044,70 @@ class ReservationDetailsState extends State<ReservationDetails> {
     );
   }
 
+  // what cancelling now refunds, from GET cancellation-status (null -> generic text)
+  Widget _buildCancelQuote(Map<String, dynamic>? q, bool isArabic) {
+    final textStyle = TextStyle(fontSize: 13.sp, color: AppTheme.normalGrey, height: 1.4);
+    if (q == null || q['state'] != 'cancellable') {
+      return Text(
+        isArabic ? "سيتم إلغاء الحجز وفق سياسة الإلغاء والاسترداد." : "Your booking will be cancelled under the cancellation & refund policy.",
+        textAlign: TextAlign.center,
+        style: textStyle,
+      );
+    }
+    final double paid = double.tryParse(q['paid_amount']?.toString() ?? '') ?? 0.0;
+    final double refund = double.tryParse(q['refund_amount']?.toString() ?? '') ?? 0.0;
+    final String tier = q['tier']?.toString() ?? '';
+    final Map policy = q['policy'] is Map ? q['policy'] as Map : const {};
+    String num(dynamic v, String d) {
+      final x = double.tryParse(v?.toString() ?? '');
+      if (x == null) return d;
+      return x == x.roundToDouble() ? x.toInt().toString() : x.toString();
+    }
+    final fullH = num(policy['full_refund_min_hours'], '3');
+    final partH = num(policy['partial_refund_min_hours'], '1');
+    final pct = num(policy['partial_refund_percent'], '50');
+
+    String headline;
+    Color color = AppTheme.primary;
+    if (paid <= 0) {
+      headline = isArabic ? "لم تدفع مبلغاً مقدماً لهذا الحجز، لذلك لا يوجد مبلغ للاسترداد." : "You didn't pay in advance for this booking, so there is nothing to refund.";
+    } else if (tier == 'full') {
+      headline = isArabic
+          ? "سيُعاد إليك ${refund.toStringAsFixed(2)} ج.م بالكامل إلى محفظتك فوراً."
+          : "EGP ${refund.toStringAsFixed(2)} (full amount) will go back to your wallet right away.";
+    } else if (tier == 'partial') {
+      headline = isArabic
+          ? "سيُعاد إليك ${refund.toStringAsFixed(2)} ج.م ($pct٪) إلى محفظتك لأن الإلغاء قبل الموعد بأقل من $fullH ساعات."
+          : "EGP ${refund.toStringAsFixed(2)} ($pct%) will go back to your wallet, because you're cancelling less than $fullH hours before the trip.";
+    } else {
+      color = Colors.red[700]!;
+      headline = isArabic
+          ? "لن يُسترد أي مبلغ لأن الإلغاء قبل موعد الرحلة بأقل من $partH ساعة."
+          : "No refund, because you're cancelling less than $partH hour before the trip.";
+    }
+
+    return Column(
+      children: [
+        Text(headline, textAlign: TextAlign.center, style: textStyle.copyWith(color: color, fontWeight: FontWeight.w700)),
+        SizedBox(height: 8.h),
+        Text(
+          isArabic
+              ? "سياسة الإلغاء: استرداد كامل قبل الموعد بـ $fullH ساعات أو أكثر، و$pct٪ حتى $partH ساعة قبل الموعد، ولا استرداد بعد ذلك أو عند عدم الحضور."
+              : "Policy: full refund $fullH+ hours before the trip, $pct% until $partH hour before, no refund after that or for a no-show.",
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 11.5.sp, color: AppTheme.normalGrey, height: 1.4),
+        ),
+      ],
+    );
+  }
+
   // ── Cancellation Bottom Sheet ──────────────────────────────────────────────
   void _showCancelConfirmationDialog(BuildContext context, Reservation res) {
     final bool isArabic = Localizations.localeOf(context).languageCode == 'ar';
     bool isCancelling = false;
+    // terms section 6: what the customer gets back if they cancel now (server decides)
+    final Future<Map<String, dynamic>?>? quoteFuture =
+        res.isSubscription ? null : thisAppModel.getCancellationStatusDirect(res.id).catchError((_) => null);
 
     showModalBottomSheet(
       context: context,
@@ -1079,21 +1155,35 @@ class ReservationDetailsState extends State<ReservationDetails> {
                     ),
                   ),
                   SizedBox(height: 10.h),
-                  Text(
-                    res.isSubscription
-                        ? (isArabic
-                            ? "سيتم إلغاء الحجز وإرجاع الرحلة إلى رصيد اشتراكك."
-                            : "Your booking will be cancelled and the ride returned to your subscription balance.")
-                        : (isArabic
-                            ? "سيتم إلغاء الحجز. إذا كان لديك مبلغ مدفوع مؤهل للاسترداد، ستتمكن بعد الإلغاء من تقديم طلب استرداد لمراجعته من خدمة العملاء."
-                            : "Your booking will be cancelled. If you paid an eligible amount, you will be able to submit a refund request for Customer Service review after cancellation."),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 13.sp,
-                      color: AppTheme.normalGrey,
-                      height: 1.4,
+                  if (res.isSubscription)
+                    Text(
+                      isArabic
+                          ? "سيتم إلغاء الحجز وإرجاع الرحلة إلى رصيد اشتراكك."
+                          : "Your booking will be cancelled and the ride returned to your subscription balance.",
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 13.sp,
+                        color: AppTheme.normalGrey,
+                        height: 1.4,
+                      ),
+                    )
+                  else
+                    FutureBuilder<Map<String, dynamic>?>(
+                      future: quoteFuture,
+                      builder: (context, snap) {
+                        if (snap.connectionState != ConnectionState.done) {
+                          return Padding(
+                            padding: EdgeInsets.symmetric(vertical: 8.h),
+                            child: SizedBox(
+                              height: 20.r,
+                              width: 20.r,
+                              child: const CircularProgressIndicator(strokeWidth: 2, color: AppTheme.primary),
+                            ),
+                          );
+                        }
+                        return _buildCancelQuote(snap.data, isArabic);
+                      },
                     ),
-                  ),
                   SizedBox(height: 24.h),
                   Row(
                     children: [
@@ -1294,5 +1384,131 @@ Future<void> confirmSkipSubscriptionDay(BuildContext context, Reservation res) a
     if (resp.statusCode == 200) vm.getReservationsEndpoint();
   } catch (e) {
     InAppBanner.show(title: Tools.friendlyError(e), type: InAppBannerType.error);
+  }
+}
+
+// ── BeepGo cancelled the trip: customer picks full wallet refund or a replacement trip ──
+class _CompanyCancelChoiceCard extends StatefulWidget {
+  final int reservationId;
+  const _CompanyCancelChoiceCard({required this.reservationId});
+
+  @override
+  State<_CompanyCancelChoiceCard> createState() => _CompanyCancelChoiceCardState();
+}
+
+class _CompanyCancelChoiceCardState extends State<_CompanyCancelChoiceCard> {
+  final ThisApplicationViewModel thisAppModel = serviceLocator<ThisApplicationViewModel>();
+  Map<String, dynamic>? _status;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    thisAppModel.getCancellationStatusDirect(widget.reservationId).then((s) {
+      if (mounted) setState(() => _status = s);
+    }).catchError((_) {});
+  }
+
+  Future<void> _choose(String choice) async {
+    setState(() => _busy = true);
+    try {
+      final res = await thisAppModel.chooseCompanyCancelRemedyDirect(widget.reservationId, choice);
+      if (!mounted) return;
+      final bool isArabic = Localizations.localeOf(context).languageCode == 'ar';
+      final double refunded = double.tryParse(res?['refunded_amount']?.toString() ?? '') ?? 0.0;
+      final String msg = isArabic
+          ? (res?['message']?.toString() ?? "تم تسجيل اختيارك.")
+          : (choice == 'wallet'
+              ? (refunded > 0 ? "EGP ${refunded.toStringAsFixed(2)} was returned to your wallet." : "Your choice was saved.")
+              : "Customer service will contact you to book a replacement trip${res?['ticket_code'] != null ? ' (ticket ${res!['ticket_code']})' : ''}.");
+      InAppBanner.show(title: msg, type: InAppBannerType.success);
+      setState(() {
+        _busy = false;
+        _status = {...?_status, 'choice_required': false, 'choice': choice};
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      InAppBanner.show(title: e.toString().replaceAll('Exception: ', ''), type: InAppBannerType.error);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = _status;
+    if (s == null || s['state'] != 'company_cancelled') return const SizedBox.shrink();
+    final bool isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    final double amount = double.tryParse(s['refund_amount']?.toString() ?? '') ?? 0.0;
+    final String? choice = s['choice']?.toString();
+    final bool required = s['choice_required'] == true;
+
+    Widget body;
+    if (!required) {
+      body = Text(
+        choice == 'rebook'
+            ? (isArabic ? "طلبت رحلة بديلة، وستتواصل معك خدمة العملاء." : "You asked for a replacement trip; customer service will contact you.")
+            : (isArabic ? "تم تعويضك عن إلغاء الرحلة." : "You've been compensated for this cancellation."),
+        style: TextStyle(fontSize: 13.sp, color: AppTheme.normalGrey, height: 1.4),
+      );
+    } else {
+      body = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            isArabic
+                ? "ألغت BeepGo هذه الرحلة. اختر التعويض المناسب لك:"
+                : "BeepGo cancelled this trip. Choose how you'd like to be compensated:",
+            style: TextStyle(fontSize: 13.sp, color: AppTheme.darkGrey, height: 1.4, fontWeight: FontWeight.w600),
+          ),
+          SizedBox(height: 12.h),
+          if (amount > 0) ...[
+            SizedBox(
+              height: 46.h,
+              child: ElevatedButton(
+                onPressed: _busy ? null : () => _choose('wallet'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTheme.gold,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
+                ),
+                child: Text(
+                  isArabic
+                      ? "استرداد ${amount.toStringAsFixed(2)} ج.م كاملة إلى المحفظة"
+                      : "Refund EGP ${amount.toStringAsFixed(2)} in full to my wallet",
+                  style: TextStyle(color: Colors.white, fontSize: 13.5.sp, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ),
+            SizedBox(height: 8.h),
+          ],
+          SizedBox(
+            height: 46.h,
+            child: OutlinedButton(
+              onPressed: _busy ? null : () => _choose('rebook'),
+              style: OutlinedButton.styleFrom(
+                side: const BorderSide(color: AppTheme.primary),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
+              ),
+              child: Text(
+                isArabic ? "احجزوا لي رحلة بديلة" : "Book me a replacement trip",
+                style: TextStyle(color: AppTheme.primary, fontSize: 13.5.sp, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    return Container(
+      margin: EdgeInsets.only(bottom: 14.h),
+      padding: EdgeInsets.all(16.r),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16.r),
+        border: Border.all(color: const Color(0xFFEFF2F6)),
+      ),
+      child: body,
+    );
   }
 }
