@@ -167,6 +167,7 @@ class AllApis {
                     'Accept': 'application/json',
                     'Authorization': 'Bearer $token',
                 }).timeout(const Duration(seconds: 5));
+                await _checkCommonError(resp);
                 if (resp.statusCode == 200) {
                     final body = jsonDecode(resp.body);
                     if (body is List) {
@@ -186,7 +187,7 @@ class AllApis {
         return future;
     }
 
-    Future<AppLocalizations?> _loadL10n() async {
+    static Future<AppLocalizations?> _loadL10n() async {
         try {
             final locale = await getLocale();
             return lookupAppLocalizations(locale);
@@ -195,7 +196,7 @@ class AllApis {
         }
     }
 
-    Future<void> _checkCommonError(Response resp) async {
+    static Future<void> checkCommonError(Response resp) async {
         await _checkRateLimit(resp);
         if (resp.statusCode == 403) {
             try {
@@ -223,7 +224,9 @@ class AllApis {
         }
     }
 
-    Future<void> _checkRateLimit(Response resp) async {
+    Future<void> _checkCommonError(Response resp) => checkCommonError(resp);
+
+    static Future<void> _checkRateLimit(Response resp) async {
         if (resp.statusCode != 429) return;
         final retryAfterHeader = resp.headers['retry-after'];
         int seconds = 60;
@@ -331,6 +334,7 @@ class AllApis {
         }
         catch(e)
         {
+            if (e is OtpRequiredException || e is OnlinePaymentsDisabledException || e is TooManyRequestsException || e is AccountNotFoundException) rethrow;
             throw Exception(e.toString());
         }
     }
@@ -519,6 +523,7 @@ class AllApis {
         }
         catch(e)
         {
+            if (e is OtpRequiredException || e is OnlinePaymentsDisabledException || e is TooManyRequestsException || e is AccountNotFoundException) rethrow;
             throw Exception(e.toString().replaceAll("Exception: ", ""));
         }
     }
@@ -540,6 +545,7 @@ class AllApis {
         ).catchError((e) {
             throw Exception(e.toString());
         });
+        await _checkCommonError(resp);
 
         try {
             var body = jsonDecode(resp.body);
@@ -563,6 +569,7 @@ class AllApis {
         }
         catch(e)
         {
+            if (e is OtpRequiredException || e is OnlinePaymentsDisabledException || e is TooManyRequestsException || e is AccountNotFoundException) rethrow;
             throw Exception(e.toString());
         }
 
@@ -591,6 +598,7 @@ class AllApis {
         ).catchError((e) {
             throw Exception(e.toString());
         });
+        await _checkCommonError(resp);
 
         var body = jsonDecode(resp.body);
 
@@ -639,6 +647,7 @@ class AllApis {
         ).catchError((e) {
             throw Exception(e.toString());
         });
+        await _checkCommonError(resp);
 
 
         if (resp.statusCode == 200) {
@@ -684,6 +693,7 @@ class AllApis {
         ).catchError((e) {
             throw Exception(e.toString());
         });
+        await _checkCommonError(resp);
 
 
         if (resp.statusCode == 200) {
@@ -745,6 +755,7 @@ class AllApis {
             }
         }
         catch(e){
+            if (e is OtpRequiredException || e is OnlinePaymentsDisabledException || e is TooManyRequestsException || e is AccountNotFoundException) rethrow;
             throw Exception(e.toString());
         }
     }
@@ -793,6 +804,7 @@ class AllApis {
             }
         }
         catch(e){
+            if (e is OtpRequiredException || e is OnlinePaymentsDisabledException || e is TooManyRequestsException || e is AccountNotFoundException) rethrow;
             throw Exception(e.toString());
         }
     }
@@ -812,6 +824,7 @@ class AllApis {
                 throw Exception('Time out. Please try again later');
             },
         );
+        await _checkCommonError(resp);
         try{
             var body = jsonDecode(resp.body);
 
@@ -833,6 +846,7 @@ class AllApis {
             }
         }
         catch(e){
+            if (e is OtpRequiredException || e is OnlinePaymentsDisabledException || e is TooManyRequestsException || e is AccountNotFoundException) rethrow;
             throw Exception(e.toString());
         }
     }
@@ -854,6 +868,7 @@ class AllApis {
                 throw Exception('Time out. Please try again later');
             },
         );
+        await _checkCommonError(resp);
         try{
             var body = jsonDecode(resp.body);
 
@@ -875,6 +890,7 @@ class AllApis {
             }
         }
         catch(e){
+            if (e is OtpRequiredException || e is OnlinePaymentsDisabledException || e is TooManyRequestsException || e is AccountNotFoundException) rethrow;
             throw Exception(e.toString());
         }
     }
@@ -904,6 +920,7 @@ class AllApis {
                 throw Exception('Time out. Please try again later');
             },
         );
+        await _checkCommonError(resp);
 
         dynamic body;
         try {
@@ -965,6 +982,7 @@ class AllApis {
         ).catchError((e) {
             throw Exception(e.toString());
         });
+        await _checkCommonError(resp);
 
         try {
             debugPrint('[TripSearchV2 Raw Response]: ${resp.body}');
@@ -1115,6 +1133,7 @@ class AllApis {
             }
         }
         catch(e){
+            if (e is OtpRequiredException || e is OnlinePaymentsDisabledException || e is TooManyRequestsException || e is AccountNotFoundException) rethrow;
             throw Exception(e.toString());
         }
     }
@@ -1167,6 +1186,7 @@ class AllApis {
             }
         }
         catch(e){
+            if (e is OtpRequiredException || e is OnlinePaymentsDisabledException || e is TooManyRequestsException || e is AccountNotFoundException) rethrow;
             throw Exception(e.toString());
         }
     }
@@ -1218,6 +1238,7 @@ class AllApis {
             }
         }
         catch(e){
+            if (e is OtpRequiredException || e is OnlinePaymentsDisabledException || e is TooManyRequestsException || e is AccountNotFoundException) rethrow;
             throw Exception(e.toString());
         }
     }
@@ -1269,6 +1290,7 @@ class AllApis {
             }
         }
         catch(e){
+            if (e is OtpRequiredException || e is OnlinePaymentsDisabledException || e is TooManyRequestsException || e is AccountNotFoundException) rethrow;
             throw Exception(e.toString());
         }
     }
@@ -1320,6 +1342,7 @@ class AllApis {
             }
         }
         catch(e){
+            if (e is OtpRequiredException || e is OnlinePaymentsDisabledException || e is TooManyRequestsException || e is AccountNotFoundException) rethrow;
             throw Exception(e.toString());
         }
     }
@@ -1355,6 +1378,7 @@ class AllApis {
         ).catchError((e) {
             throw Exception(e.toString());
         });
+        await _checkCommonError(resp);
 
 
         if (resp.statusCode == 200) {
@@ -1397,6 +1421,7 @@ class AllApis {
         ).catchError((e) {
             throw Exception(e.toString());
         });
+        await _checkCommonError(resp);
 
         var body = jsonDecode(resp.body);
 
@@ -1435,6 +1460,7 @@ class AllApis {
         ).catchError((e) {
             throw Exception(e.toString());
         });
+        await _checkCommonError(resp);
 
         try {
             var body = jsonDecode(resp.body);
@@ -1457,6 +1483,7 @@ class AllApis {
         }
         catch(e)
         {
+            if (e is OtpRequiredException || e is OnlinePaymentsDisabledException || e is TooManyRequestsException || e is AccountNotFoundException) rethrow;
             throw Exception(e.toString());
         }
 
@@ -1479,6 +1506,7 @@ class AllApis {
                     500);
             },
         );
+        await _checkCommonError(resp);
         try {
             var body = jsonDecode(resp.body);
 
@@ -1504,6 +1532,7 @@ class AllApis {
             }
         }
         catch (e) {
+            if (e is OtpRequiredException || e is OnlinePaymentsDisabledException || e is TooManyRequestsException || e is AccountNotFoundException) rethrow;
             throw Exception(e.toString());
         }
     }
@@ -1525,6 +1554,7 @@ class AllApis {
         ).catchError((e) {
             throw Exception(e.toString());
         });
+        await _checkCommonError(resp);
 
         try {
             var body = jsonDecode(resp.body);
@@ -1548,6 +1578,7 @@ class AllApis {
         }
         catch(e)
         {
+            if (e is OtpRequiredException || e is OnlinePaymentsDisabledException || e is TooManyRequestsException || e is AccountNotFoundException) rethrow;
             throw Exception(e.toString());
         }
 
@@ -1575,6 +1606,7 @@ class AllApis {
         ).catchError((e) {
             throw Exception(e.toString());
         });
+        await _checkCommonError(resp);
 
 
         if (resp.statusCode == 200) {
@@ -1618,6 +1650,7 @@ class AllApis {
         ).catchError((e) {
             throw Exception(e.toString());
         });
+        await _checkCommonError(resp);
 
         var body = jsonDecode(resp.body);
 
@@ -1695,6 +1728,7 @@ class AllApis {
         ).catchError((e) {
             throw Exception(e.toString());
         });
+        await _checkCommonError(resp);
 
 
         if (resp.statusCode == 200) {
@@ -1739,6 +1773,7 @@ class AllApis {
         ).catchError((e) {
             throw Exception(e.toString());
         });
+        await _checkCommonError(resp);
 
         var body = jsonDecode(resp.body);
         if (resp.statusCode == 200) {
@@ -1774,6 +1809,7 @@ class AllApis {
         ).catchError((e) {
             throw Exception(e.toString());
         });
+        await _checkCommonError(resp);
 
         var body = jsonDecode(resp.body);
         if (resp.statusCode == 200) {
@@ -1841,6 +1877,7 @@ class AllApis {
                 'Accept': 'application/json',
                 'Authorization': 'Bearer $token',
             }).timeout(Duration(seconds: Constant.timeOut));
+            await _checkCommonError(resp);
         } catch (e) {
             if (onDebugInfo != null) {
                 onDebugInfo({
@@ -1964,6 +2001,7 @@ class AllApis {
             'Accept': 'application/json',
             'Authorization': 'Bearer $token',
         }).timeout(Duration(seconds: Constant.timeOut));
+        await _checkCommonError(resp);
 
         var body = jsonDecode(resp.body);
         if (resp.statusCode == 200) {
@@ -2008,6 +2046,7 @@ class AllApis {
             'Accept': 'application/json',
             'Authorization': 'Bearer $token',
         }).timeout(Duration(seconds: Constant.timeOut));
+        await _checkCommonError(resp);
 
         var body = jsonDecode(resp.body);
         if (kDebugMode) {
@@ -2098,6 +2137,7 @@ class AllApis {
                 },
                 body: jsonEncode(bodyParams),
             ).timeout(Duration(seconds: Constant.timeOut));
+            await _checkCommonError(resp);
 
             AllApis.lastStatusCode = resp.statusCode;
             AllApis.lastRawResponse = resp.body;
@@ -2229,6 +2269,7 @@ class AllApis {
             'Accept': 'application/json',
             'Authorization': 'Bearer $token',
         }).timeout(Duration(seconds: Constant.timeOut));
+        await _checkCommonError(resp);
 
         var body = jsonDecode(resp.body);
         if (resp.statusCode == 200) {
@@ -2282,6 +2323,7 @@ class AllApis {
             'Accept': 'application/json',
             'Authorization': 'Bearer $token',
         }).timeout(Duration(seconds: Constant.timeOut));
+        await _checkCommonError(resp);
 
         var body = jsonDecode(resp.body);
         if (resp.statusCode == 200) {
@@ -2322,6 +2364,7 @@ class AllApis {
             },
             body: jsonEncode(bodyParams),
         ).timeout(Duration(seconds: Constant.timeOut));
+        await _checkCommonError(resp);
 
         var body = jsonDecode(resp.body);
         if (resp.statusCode == 200 || resp.statusCode == 201) {
@@ -2342,6 +2385,7 @@ class AllApis {
             'Accept': 'application/json',
             'Authorization': 'Bearer $token',
         }).timeout(Duration(seconds: Constant.timeOut));
+        await _checkCommonError(resp);
 
         var body = jsonDecode(resp.body);
         if (resp.statusCode == 200) {
@@ -2371,6 +2415,7 @@ class AllApis {
             'Accept': 'application/json',
             'Authorization': 'Bearer $token',
         }).timeout(Duration(seconds: Constant.timeOut));
+        await _checkCommonError(resp);
 
         var body = jsonDecode(resp.body);
         if (resp.statusCode == 200) {
@@ -2401,6 +2446,7 @@ class AllApis {
             'Accept': 'application/json',
             'Authorization': 'Bearer $token',
         }).timeout(Duration(seconds: Constant.timeOut));
+        await _checkCommonError(resp);
 
         var body = jsonDecode(resp.body);
         if (resp.statusCode == 200) {
@@ -2446,6 +2492,7 @@ class AllApis {
             },
             body: jsonEncode(payload),
         ).timeout(Duration(seconds: Constant.timeOut));
+        await _checkCommonError(resp);
 
         var body = jsonDecode(resp.body);
         if (resp.statusCode == 200 || resp.statusCode == 201) {
@@ -2469,6 +2516,7 @@ class AllApis {
             },
             body: jsonEncode(payload),
         ).timeout(Duration(seconds: Constant.timeOut));
+        await _checkCommonError(resp);
 
         var body = jsonDecode(resp.body);
         if (resp.statusCode == 200 || resp.statusCode == 201) {
@@ -2488,6 +2536,7 @@ class AllApis {
             'Accept': 'application/json',
             'Authorization': 'Bearer $token',
         }).timeout(Duration(seconds: Constant.timeOut));
+        await _checkCommonError(resp);
 
         var body = jsonDecode(resp.body);
         if (resp.statusCode == 200) {
@@ -2517,6 +2566,7 @@ class AllApis {
             'Accept': 'application/json',
             'Authorization': 'Bearer $token',
         }).timeout(Duration(seconds: Constant.timeOut));
+        await _checkCommonError(resp);
 
         var body = jsonDecode(resp.body);
         if (resp.statusCode == 200) {
@@ -2541,6 +2591,7 @@ class AllApis {
             'Accept': 'application/json',
             'Authorization': 'Bearer $token',
         }).timeout(Duration(seconds: Constant.timeOut));
+        await _checkCommonError(resp);
 
         var body = jsonDecode(resp.body);
         if (resp.statusCode == 200) {
@@ -2570,6 +2621,7 @@ class AllApis {
         }).catchError((e) {
             throw Exception(e.toString());
         });
+        await _checkCommonError(resp);
 
         try {
             var body = jsonDecode(resp.body);
@@ -2606,6 +2658,7 @@ class AllApis {
         }).catchError((e) {
             throw Exception(e.toString());
         });
+        await _checkCommonError(resp);
 
         try {
             var body = jsonDecode(resp.body);
@@ -2637,6 +2690,7 @@ class AllApis {
         }).catchError((e) {
             throw Exception(e.toString());
         });
+        await _checkCommonError(resp);
 
         try {
             var body = jsonDecode(resp.body);
@@ -2674,6 +2728,7 @@ class AllApis {
             Duration(seconds: Constant.timeOut),
             onTimeout: () => throw Exception('Time out. Please try again later'),
         ).catchError((e) => throw Exception(e.toString()));
+        await _checkCommonError(resp);
 
         try {
             var body = jsonDecode(resp.body);
@@ -2743,6 +2798,7 @@ class AllApis {
                 onTimeout: () => throw Exception('Time out. Please try again later'),
             );
             resp = await http.Response.fromStream(streamedResponse);
+            await _checkCommonError(resp);
         } else {
             final params = {
                 'booking_id': bookingId,
@@ -2760,6 +2816,7 @@ class AllApis {
                 Duration(seconds: Constant.timeOut),
                 onTimeout: () => throw Exception('Time out. Please try again later'),
             ).catchError((e) => throw Exception(e.toString()));
+            await _checkCommonError(resp);
         }
 
         try {
@@ -2792,6 +2849,7 @@ class AllApis {
             Duration(seconds: Constant.timeOut),
             onTimeout: () => throw Exception('Time out. Please try again later'),
         ).catchError((e) => throw Exception(e.toString()));
+        await _checkCommonError(resp);
 
         try {
             var body = jsonDecode(resp.body);
@@ -2826,6 +2884,7 @@ class AllApis {
             Duration(seconds: Constant.timeOut),
             onTimeout: () => throw Exception('Time out. Please try again later'),
         ).catchError((e) => throw Exception(e.toString()));
+        await _checkCommonError(resp);
 
         try {
             var body = jsonDecode(resp.body);
@@ -2893,6 +2952,7 @@ class AllApis {
                 onTimeout: () => throw Exception('انتهت مهلة الاتصال. يرجى المحاولة لاحقاً.'),
             );
             resp = await http.Response.fromStream(streamedResponse);
+            await _checkCommonError(resp);
         } else {
             final params = <String, dynamic>{
                 'category': category,
@@ -2924,6 +2984,7 @@ class AllApis {
                 Duration(seconds: Constant.timeOut),
                 onTimeout: () => throw Exception('انتهت مهلة الاتصال. يرجى المحاولة لاحقاً.'),
             ).catchError((e) => throw Exception(e.toString()));
+            await _checkCommonError(resp);
         }
 
         try {
@@ -2964,6 +3025,7 @@ class AllApis {
             Duration(seconds: Constant.timeOut),
             onTimeout: () => throw Exception('انتهت مهلة الاتصال.'),
         ).catchError((e) => throw Exception(e.toString()));
+        await _checkCommonError(resp);
 
         try {
             var body = jsonDecode(resp.body);
@@ -2990,6 +3052,7 @@ class AllApis {
             Duration(seconds: Constant.timeOut),
             onTimeout: () => throw Exception('انتهت مهلة الاتصال.'),
         ).catchError((e) => throw Exception(e.toString()));
+        await _checkCommonError(resp);
 
         try {
             var body = jsonDecode(resp.body);
@@ -3019,6 +3082,7 @@ class AllApis {
             Duration(seconds: Constant.timeOut),
             onTimeout: () => throw Exception('انتهت مهلة الاتصال.'),
         ).catchError((e) => throw Exception(e.toString()));
+        await _checkCommonError(resp);
 
         try {
             var body = jsonDecode(resp.body);
@@ -3061,6 +3125,7 @@ class AllApis {
                 onTimeout: () => throw Exception('انتهت مهلة الاتصال.'),
             );
             resp = await http.Response.fromStream(streamedResponse);
+            await _checkCommonError(resp);
         } else {
             resp = await http.post(
                 uri,
@@ -3074,6 +3139,7 @@ class AllApis {
                 Duration(seconds: Constant.timeOut),
                 onTimeout: () => throw Exception('انتهت مهلة الاتصال.'),
             ).catchError((e) => throw Exception(e.toString()));
+            await _checkCommonError(resp);
         }
 
         try {

@@ -1,8 +1,11 @@
 import 'dart:convert';
 
 import 'package:beepgo_customer/connection/all_apis.dart';
+import 'package:beepgo_customer/gui/screens/pin_code_verification_screen.dart';
+import 'package:beepgo_customer/main.dart';
 import 'package:beepgo_customer/model/constant.dart';
 import 'package:beepgo_customer/model/trip_occurrence_item.dart';
+import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 class RoundTripApiError implements Exception {
@@ -40,6 +43,25 @@ class RoundTripApi {
                     body: jsonEncode(body),
                   ))
             .timeout(Duration(seconds: Constant.timeOut));
+    try {
+      await AllApis.checkCommonError(response);
+    } on OtpRequiredException catch (e) {
+      if (!PinCodeVerificationScreen.isCurrentlyOpen) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (PinCodeVerificationScreen.isCurrentlyOpen) return;
+          appNavigatorKey.currentState?.push(
+            MaterialPageRoute(
+              builder: (_) => const PinCodeVerificationScreen(),
+            ),
+          );
+        });
+      }
+      throw RoundTripApiError(403, e.message, code: 'otp_required');
+    } on OnlinePaymentsDisabledException catch (e) {
+      throw RoundTripApiError(403, e.message, code: 'online_payments_disabled');
+    } on TooManyRequestsException catch (e) {
+      throw RoundTripApiError(429, e.message, code: 'too_many_requests');
+    }
     final decoded = utf8.decode(response.bodyBytes);
     Object? payload;
     try {
