@@ -1831,6 +1831,16 @@ class ThisApplicationViewModel extends ChangeNotifier {
     );
   }
 
+  Future<Map<String, dynamic>> startPassCardPaymentDirect(String passId, {bool policyAccepted = false, String lang = 'ar'}) async {
+    if (apiToken == null) throw Exception("unauthenticated");
+    return await _apiService.startPassCardPayment(apiToken!, passId, policyAccepted: policyAccepted, lang: lang);
+  }
+
+  Future<Map<String, dynamic>> getCardPaymentDirect(int paymentId) async {
+    if (apiToken == null) throw Exception("unauthenticated");
+    return await _apiService.getCardPayment(apiToken!, paymentId);
+  }
+
   Future<SubscriptionPass> paySubscriptionPassWithWalletDirect(String passId) async {
     if (apiToken == null) throw Exception("unauthenticated");
     return await _apiService.paySubscriptionPassWithWallet(apiToken!, passId);

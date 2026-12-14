@@ -11,6 +11,7 @@ import 'package:beepgo_customer/model/waitlist.dart';
 import 'package:beepgo_customer/services/service_locator.dart';
 import 'package:beepgo_customer/utils/app_theme.dart';
 import 'package:beepgo_customer/view_models/this_application_view_model.dart';
+import 'package:beepgo_customer/gui/widgets/card_payment_flow.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
@@ -83,25 +84,28 @@ class _WaitlistCheckoutScreenState extends State<WaitlistCheckoutScreen> {
     final passId = _pass?['id']?.toString();
     if (passId == null || _paying) return;
     final vm = serviceLocator<ThisApplicationViewModel>();
-    final balance = vm.currentUser?.wallet ?? 0;
-    if (balance < _total) {
-      // the wallet can't be topped up by customers (credit from refunds / customer service only)
-      InAppBanner.show(title: 'رصيدك غير كافٍ لإتمام الاشتراك', message: 'تواصل مع خدمة العملاء قبل انتهاء المهلة.', type: InAppBannerType.warning);
-      return;
-    }
     setState(() => _paying = true);
     try {
-      final paid = await widget.api.payPass(passId, policyAccepted: _policyAccepted);
-      final wallet = paid['wallet'];
-      if (wallet is Map && vm.currentUser != null) {
-        vm.currentUser!.wallet = double.tryParse(wallet['balance_after']?.toString() ?? '') ?? vm.currentUser!.wallet;
+      // subscriptions are paid by card only (PayTabs payment page)
+      final outcome = await CardPaymentFlow.payPass(context, passId: passId, policyAccepted: _policyAccepted);
+      if (outcome != CardPaymentOutcome.paid) {
+        if (!mounted) return;
+        setState(() => _paying = false);
+        InAppBanner.show(
+          title: CardPaymentFlow.messageFor(outcome, true),
+          type: outcome == CardPaymentOutcome.cancelled ? InAppBannerType.info : InAppBannerType.warning,
+        );
+        return;
       }
+      final passes = await AllApis().getMySubscriptionPasses(vm.apiToken!);
       vm.getMySubscriptionPassesEndpoint();
       vm.getReservationsEndpoint();
       if (!mounted) return;
       InAppBanner.show(title: 'تم تفعيل اشتراكك', message: 'ويظهر في الاشتراكات ورحلاتي.', type: InAppBannerType.success);
-      final passJson = paid['pass'] is Map ? Map<String, dynamic>.from(paid['pass']) : _pass!;
-      final pass = AllApis.enrichPassFromCatalog(SubscriptionPass.fromJson(passJson));
+      final pass = passes.firstWhere(
+        (p) => p.id.toString() == passId,
+        orElse: () => AllApis.enrichPassFromCatalog(SubscriptionPass.fromJson(_pass!)),
+      );
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(builder: (_) => RegularSubscriptionPassScreen(pass: pass)),
@@ -117,7 +121,6 @@ class _WaitlistCheckoutScreenState extends State<WaitlistCheckoutScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final vm = serviceLocator<ThisApplicationViewModel>();
     final expired = _left <= Duration.zero;
     final ridesLimit = _pass?['rides_limit']?.toString() ?? '${req.requiredTrips}';
 
@@ -226,10 +229,9 @@ class _WaitlistCheckoutScreenState extends State<WaitlistCheckoutScreen> {
         ),
         SizedBox(height: 16.h),
         const FlowSectionTitle('طريقة الدفع'),
-        _paymentOption(Icons.account_balance_wallet_rounded, 'محفظة BeepGo',
-            'الرصيد المتاح: ${(vm.currentUser?.wallet ?? 0).toStringAsFixed(2)} ج.م', selected: true),
-        SizedBox(height: 8.h),
-        _paymentOption(Icons.money_rounded, 'الدفع نقدًا', null, comingSoon: true),
+        // subscriptions are paid by card only
+        _paymentOption(Icons.credit_card_rounded, 'بطاقة ائتمان',
+            'الاشتراكات تُدفع بالبطاقة فقط عبر صفحة دفع آمنة.', selected: true),
         SizedBox(height: 16.h),
         const FlowSectionTitle('تفاصيل السعر'),
         Container(

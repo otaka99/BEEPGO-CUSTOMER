@@ -13,6 +13,7 @@ import 'package:beepgo_customer/services/route_segment_matcher.dart';
 import 'package:beepgo_customer/gui/screens/set_location_on_map_screen.dart';
 import 'package:beepgo_customer/gui/screens/terms_conditions_screen.dart';
 import 'package:beepgo_customer/gui/widgets/passenger_rules_card.dart';
+import 'package:beepgo_customer/gui/widgets/card_payment_flow.dart';
 import 'package:beepgo_customer/utils/tools.dart';
 import 'package:beepgo_customer/utils/time_utils.dart';
 import 'package:beepgo_customer/utils/app_theme.dart';
@@ -215,8 +216,9 @@ class PayForTripScreenState extends State<PayForTripScreen> {
     print("[SHUTTLE_CHECKOUT] planned_trip_id=$checkoutPtId, start_stop_id=$checkoutStartId, start_stop_name=$checkoutStartName, end_stop_id=$checkoutEndId, end_stop_name=$checkoutEndName, seats_count=${widget.seatsCount}");
 
     if (paymentFlowType == PaymentFlowType.subscriptionPass) {
-      payMethod = PayMethod.WALLET;
-      selectedPaymentOption = "Wallet";
+      // subscriptions are paid by card only (PayTabs)
+      payMethod = PayMethod.CARD;
+      selectedPaymentOption = "Credit Card";
     }
 
     thisAppModel.addListener(_onViewModelChanged);
@@ -1059,6 +1061,25 @@ class PayForTripScreenState extends State<PayForTripScreen> {
     final balance = thisAppModel.currentUser?.wallet ?? 0.0;
     final balanceText = Tools.formatPrice(thisAppModel, balance, Localizations.localeOf(context).languageCode);
 
+    if (paymentFlowType == PaymentFlowType.subscriptionPass) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            translation(context)?.paymentMethod ?? "Payment Method",
+            style: TextStyle(fontSize: 14.sp, fontWeight: FontWeight.bold, color: AppTheme.primary),
+          ),
+          SizedBox(height: 10.h),
+          _buildPaymentMethodOption(
+            "Credit Card",
+            Icons.credit_card_rounded,
+            translation(context)?.creditCard ?? "Credit Card",
+            subtitle: isRtl ? "الاشتراكات تُدفع بالبطاقة فقط عبر صفحة دفع آمنة." : "Subscriptions are paid by card only, on a secure payment page.",
+          ),
+        ],
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1096,8 +1117,9 @@ class PayForTripScreenState extends State<PayForTripScreen> {
     final isRtl = Localizations.localeOf(context).languageCode == 'ar';
     final bool isSubscription = paymentFlowType == PaymentFlowType.subscriptionPass;
     // Card and Fawry have no gateway in the booking API yet (they would be booked as cash), so they stay "coming soon" in every flow
-    final bool isOptionDisabled = (isSubscription && option != "Wallet") || option == "Credit Card" || option == "Fawry";
-    final isSelected = isSubscription ? (option == "Wallet") : (selectedPaymentOption == option);
+    // subscriptions: card only. Trips: card and Fawry are not available yet ("coming soon")
+    final bool isOptionDisabled = isSubscription ? option != "Credit Card" : (option == "Credit Card" || option == "Fawry");
+    final isSelected = isSubscription ? (option == "Credit Card") : (selectedPaymentOption == option);
 
     return GestureDetector(
       onTap: isOptionDisabled
@@ -1597,7 +1619,7 @@ class PayForTripScreenState extends State<PayForTripScreen> {
             'عدم الحضور إلى المحطة في الموعد بعد انتظار المركبة 3 دقائق يُحسب رحلة مستخدمة.',
             'لو ألغت BeepGo رحلة أو أغلقت الخط أو تعذّر التشغيل، تُعاد الرحلة إلى رصيد اشتراكك.',
             'يمكنك طلب استرداد الرحلات غير المستخدمة: المبلغ المدفوع ناقص (عدد الرحلات المستخدمة × سعر الرحلة المفردة على الخط)، بعد خصم عمولة بوابات الدفع إن وُجدت.',
-            'تراجع خدمة العملاء الطلب ثم الحسابات، ويُضاف المبلغ إلى محفظتك.',
+            'تراجع خدمة العملاء الطلب ثم الحسابات، ويُرد المبلغ إلى البطاقة التي دفعت بها.',
             'سعر الاشتراك ثابت طوال مدته.',
           ]
         : [
@@ -1605,7 +1627,7 @@ class PayForTripScreenState extends State<PayForTripScreen> {
             'Not showing up at the stop on time, after the vehicle waits 3 minutes, counts as a used ride.',
             'If BeepGo cancels a trip, closes the route or cannot operate, the ride goes back to your pass.',
             'You can request a refund of unused rides: amount paid minus (rides used × the single-ride fare on the route), less payment gateway fees if any.',
-            'Customer service then finance review the request, and the amount is added to your wallet.',
+            'Customer service then finance review the request, and the amount is refunded to the card you paid with.',
             'The subscription price stays fixed for its whole period.',
           ];
     showModalBottomSheet(
@@ -1955,18 +1977,11 @@ class PayForTripScreenState extends State<PayForTripScreen> {
         if (!available || !mounted) return;
       }
 
-      if (payMethod == PayMethod.WALLET) {
-        final userWallet = user.wallet ?? 0.0;
+      // subscriptions are paid by card only (PayTabs payment page)
+      {
         final price = widget.subscriptionQuote?.totalPrice ?? widget.subscriptionQuote?.price ?? 0.0;
         if (price <= 0) {
           showErrorToast(context, translation(context)?.tripPriceNotAvailable ?? "Subscription price is not available.");
-          return;
-        }
-        if (userWallet < price) {
-          showErrorDialog(
-            context,
-            translation(context)?.notEnoughMoney ?? "You don't have enough money in your wallet.",
-          );
           return;
         }
 
@@ -1994,7 +2009,7 @@ class PayForTripScreenState extends State<PayForTripScreen> {
                   startStopId: startStopId,
                   endStopId: endStopId,
                   startDate: formattedDate,
-                  paymentMethod: "Wallet",
+                  paymentMethod: "Card",
                   tripId: _altSubscriptionTripId?.toString(),
                   policyAccepted: _policyAccepted,
                 );
@@ -2005,17 +2020,26 @@ class PayForTripScreenState extends State<PayForTripScreen> {
                 throw Exception("فشل إنشاء الاشتراك، لم يتم استلام رقم الاشتراك");
               }
               
-              final paidPass = await thisApplicationViewModel.paySubscriptionPassWithWalletDirect(pass.id);
-              
-              if (thisApplicationViewModel.currentUser != null) {
-                thisApplicationViewModel.currentUser!.wallet = userWallet - price;
-              }
+              final outcome = await CardPaymentFlow.payPass(context, passId: pass.id, policyAccepted: _policyAccepted);
 
               setState(() {
                 _isSubmittingSubscriptionPayment = false;
                 thisApplicationViewModel.payForTripLoadingState.setLoadingStatus(ScreenState.FINISH, thisApplicationViewModel);
                 thisApplicationViewModel.payForTripLoadingState.setError(null);
               });
+
+              if (outcome != CardPaymentOutcome.paid) {
+                // a refunded pass can no longer be paid: start over with a new one next time
+                if (outcome == CardPaymentOutcome.refunded || outcome == CardPaymentOutcome.needsSupport) {
+                  _pendingSubscriptionPass = null;
+                }
+                thisApplicationViewModel.getMySubscriptionPassesEndpoint();
+                if (mounted) {
+                  showErrorDialog(context, CardPaymentFlow.messageFor(outcome, Localizations.localeOf(context).languageCode == 'ar'));
+                }
+                return;
+              }
+              final SubscriptionPass paidPass = pass;
 
               final String rawPaidPassId = paidPass.id.toString().trim();
               final String rawPassId = pass.id.toString().trim();
@@ -2054,7 +2078,7 @@ class PayForTripScreenState extends State<PayForTripScreen> {
                       passId: normalizedPassId,
                       selectionState: widget.subscriptionState,
                       quote: widget.subscriptionQuote,
-                      paymentMethod: "Wallet",
+                      paymentMethod: "Card",
                     ),
                   ),
                 );
@@ -2068,8 +2092,6 @@ class PayForTripScreenState extends State<PayForTripScreen> {
             }
           }
         });
-      } else {
-        showErrorToast(context, "This payment method is not supported for subscriptions yet. Please use Wallet.");
       }
       return;
     }

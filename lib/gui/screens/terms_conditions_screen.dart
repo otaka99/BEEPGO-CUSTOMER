@@ -27,7 +27,7 @@ class TermsConditionsScreenState extends State<TermsConditionsScreen> {
     _activeTab = widget.initialTab;
   }
 
-  // --- BeepGo Terms & Conditions v1.1 (generated from the final T&C source; Arabic version prevails) ---
+  // --- BeepGo Terms & Conditions v1.2 (generated from the final T&C source; Arabic version prevails) ---
   // privacy tab shows section 10 (personal data) of the same document
   static const String supportEmail = 'customerservice@beepgo.org';
   // customer service WhatsApp / phone: fill in when announced; the line is hidden while empty
@@ -45,7 +45,7 @@ class TermsConditionsScreenState extends State<TermsConditionsScreen> {
       ' • Address: $_addressEn.</li>';
 
   static String get _termsHtmlAr => """
-<p><b>BeepGo — شروط وأحكام استخدام المنصة</b><br/>النسخة العربية المعتمدة | الإصدار 1.1 | تاريخ السريان: 1 يناير 2027</p>
+<p><b>BeepGo — شروط وأحكام استخدام المنصة</b><br/>النسخة العربية المعتمدة | الإصدار 1.2 | تاريخ السريان: 1 يناير 2027</p>
 <h3>1. مقدمة وتعريفات</h3>
 <p>تحكم هذه الشروط والأحكام استخدامك لمنصة BeepGo (تطبيق العميل وتطبيق السائق والموقع www.beepgo.net)، وهي منصة رقمية لتنظيم نقل الركاب عبر خطوط ثابتة. وباستخدامك المنصة أو بإتمام الحجز، فأنت تقر بأنك قرأت هذه الشروط ووافقت عليها.</p>
 <ul>
@@ -56,7 +56,7 @@ class TermsConditionsScreenState extends State<TermsConditionsScreen> {
 <li><b>الرحلة:</b> انتقال واحد على خط (ذهاب أو عودة).</li>
 <li><b>موعد الرحلة:</b> موعد الركوب المعلن في محطة ركوب الراكب كما يظهر في التطبيق.</li>
 <li><b>الاشتراك:</b> باقة رحلات مدفوعة مسبقًا (أسبوعي 10 رحلات، شهري 44 رحلة، وفق ما يُعلن في التطبيق).</li>
-<li><b>المحفظة:</b> رصيد العميل داخل تطبيق BeepGo، ويُشحن ببطاقة الدفع، وتُدفع منه الحجوزات والاشتراكات.</li>
+<li><b>المحفظة:</b> رصيد العميل داخل تطبيق BeepGo، يُضاف إليه ما يُرد له من مبالغ أو ما يُقرره فريق خدمة العملاء من تعويضات، ولا يُشحن من التطبيق، ويُستخدم لدفع رحلات الذهاب أو الذهاب والعودة.</li>
 </ul>
 <h3>2. قبول الشروط والأهلية</h3>
 <ul>
@@ -87,7 +87,8 @@ class TermsConditionsScreenState extends State<TermsConditionsScreen> {
 <ul>
 <li>تُعرض الأسعار بالجنيه المصري في التطبيق قبل الحجز، شاملةً كل الضرائب والرسوم، دون أي مبالغ إضافية مخفية.</li>
 <li>السعر المؤكد لك عند الحجز لا يتغير، وأي تعديل لاحق يسري على الحجوزات الجديدة فقط. وسعر الاشتراك ثابت طوال مدته.</li>
-<li>تُدفع الحجوزات من المحفظة أو نقدًا عند الركوب حسب الخيارات المتاحة في التطبيق، وتُدفع الاشتراكات من المحفظة.</li>
+<li>تُدفع رحلات الذهاب أو الذهاب والعودة نقدًا عند الركوب أو من رصيد المحفظة حسب الخيارات المتاحة في التطبيق.</li>
+<li><b>الاشتراكات:</b> تُدفع بالبطاقة البنكية فقط عبر صفحة دفع آمنة لدى مزود الدفع، ولا تُقبل بالمحفظة أو نقدًا، ولا يُفعَّل الاشتراك إلا بعد تأكيد مزود الدفع لنجاح العملية. وإذا تم الدفع وتعذّر تفعيل الاشتراك (مثل تغيّر توفر المقاعد أثناء الدفع)، يُرد المبلغ كاملًا إلى البطاقة تلقائيًا.</li>
 <li>تُنفَّذ معاملات الدفع عبر مزودي دفع مرخَّصين، ولا تحتفظ BeepGo ببيانات بطاقتك الكاملة.</li>
 <li>في حال فشل الدفع أو رفضه، لا يثبت الحجز.</li>
 <li><b>العروض وأكواد الخصم:</b> قد تُتيح BeepGo عروضًا أو أكوادًا ترويجية لمدة وشروط مُعلنة، وهي شخصية وغير قابلة للتحويل أو التحويل إلى نقد، ويجوز إيقافها مستقبلًا دون المساس بما استُخدم منها فعلًا.</li>
@@ -103,7 +104,7 @@ class TermsConditionsScreenState extends State<TermsConditionsScreen> {
 <li>لا يمكن إلغاء رحلات الاشتراك بشكل منفرد، وتُحسب كل رحلة محجوزة من رصيد الاشتراك. ويُعدّ عدم الحضور إلى المحطة في الموعد، بعد انتظار المركبة 3 دقائق، رحلةً مستخدمة.</li>
 <li>إذا ألغت BeepGo رحلة من رحلات الاشتراك أو أغلقت الخط أو تعذّر التشغيل، تُعاد الرحلة إلى رصيد اشتراكك.</li>
 <li>في حالة رحلة تمت بشكل منقوص أو بخلل من جانب BeepGo: تعويض أو استرداد حسب الحالة وبما يقضي به القانون، بعد خصم عمولة بوابات الدفع الإلكتروني إن وُجدت.</li>
-<li>يجوز لك في أي وقت طلب استرداد قيمة الرحلات غير المستخدمة من الاشتراك عبر التطبيق، محسوبة على الأساس الآتي: (المبلغ المدفوع) ناقص (عدد الرحلات المستخدمة مضروبًا في سعر الرحلة المفردة المعلن على الخط)، فإن كان الناتج صفرًا أو أقل فلا يُستحق استرداد، ويُخصم من المستحق عمولة بوابات الدفع الإلكتروني إن وُجدت. ويُراجع الطلب من خدمة العملاء ثم الحسابات، ويُضاف المبلغ المعتمد إلى محفظتك، ويُنهى الاشتراك عند تنفيذ الاسترداد.</li>
+<li>يجوز لك في أي وقت طلب استرداد قيمة الرحلات غير المستخدمة من الاشتراك عبر التطبيق، محسوبة على الأساس الآتي: (المبلغ المدفوع) ناقص (عدد الرحلات المستخدمة مضروبًا في سعر الرحلة المفردة المعلن على الخط)، فإن كان الناتج صفرًا أو أقل فلا يُستحق استرداد، ويُخصم من المستحق عمولة بوابات الدفع الإلكتروني إن وُجدت. ويُراجع الطلب من خدمة العملاء ثم الحسابات، ويُرد المبلغ المعتمد إلى البطاقة التي دُفع بها الاشتراك، ويُنهى الاشتراك عند تنفيذ الاسترداد.</li>
 </ul>
 <h4>ثانيًا: رحلات الذهاب أو الذهاب والعودة</h4>
 <ul>
@@ -185,7 +186,7 @@ $_contactAr
 """;
 
   static String get _termsHtmlEn => """
-<p><b>BeepGo — Platform Terms &amp; Conditions</b><br/>Version 1.1 | Effective date: 1 January 2027. This is a translation; the Arabic version is the approved version and prevails in case of any conflict.</p>
+<p><b>BeepGo — Platform Terms &amp; Conditions</b><br/>Version 1.2 | Effective date: 1 January 2027. This is a translation; the Arabic version is the approved version and prevails in case of any conflict.</p>
 <h3>1. Introduction and Definitions</h3>
 <p>These Terms and Conditions govern your use of the BeepGo platform (the customer app, the driver app and the website www.beepgo.net), a digital platform for organising passenger transport on fixed routes. By using the platform or completing a booking, you confirm that you have read and agreed to these terms.</p>
 <ul>
@@ -196,7 +197,7 @@ $_contactAr
 <li><b>Trip:</b> a single journey on a route (outbound or return).</li>
 <li><b>Trip time:</b> the pickup time announced for the passenger's pickup stop, as shown in the app.</li>
 <li><b>Subscription:</b> a prepaid bundle of trips (weekly 10 trips, monthly 44 trips, as announced in the app).</li>
-<li><b>Wallet:</b> the customer's balance in the BeepGo app, topped up by payment card and used to pay for bookings and subscriptions.</li>
+<li><b>Wallet:</b> the customer's balance in the BeepGo app. It is credited with refunds and with compensation granted by customer service, cannot be topped up in the app, and is used to pay for one-way and round trips.</li>
 </ul>
 <h3>2. Acceptance of Terms and Eligibility</h3>
 <ul>
@@ -227,7 +228,8 @@ $_contactAr
 <ul>
 <li>Prices are shown in Egyptian pounds in the app before booking, including all taxes and fees, with no hidden extra charges.</li>
 <li>The price confirmed to you at booking does not change; any later change applies to new bookings only. The subscription price is fixed for its full duration.</li>
-<li>Bookings are paid from the wallet or in cash at boarding, depending on the options available in the app; subscriptions are paid from the wallet.</li>
+<li>One-way and round trips are paid in cash at boarding or from the wallet balance, depending on the options available in the app.</li>
+<li><b>Subscriptions:</b> are paid by bank card only, on the payment provider's secure payment page; the wallet and cash are not accepted, and a subscription is activated only after the payment provider confirms the payment. If the payment goes through but the subscription cannot be activated (for example, seat availability changed during payment), the full amount is refunded to the card automatically.</li>
 <li>Payments are processed through licensed payment providers. BeepGo does not keep your full card details.</li>
 <li>If a payment fails or is declined, the booking is not confirmed.</li>
 <li><b>Offers and discount codes:</b> BeepGo may offer promotions or promo codes for an announced period and on announced terms. They are personal, cannot be transferred or exchanged for cash, and may be stopped in future without affecting what has already been used.</li>
@@ -243,7 +245,7 @@ $_contactAr
 <li>Subscription rides cannot be cancelled one by one; every booked ride counts against the subscription balance. Not arriving at the stop on time, after the vehicle has waited 3 minutes, counts as a used ride.</li>
 <li>If BeepGo cancels a subscription ride, closes the route or is unable to operate, the ride is returned to your subscription balance.</li>
 <li>If a trip was incomplete or faulty on BeepGo's side: compensation or refund depending on the case and as required by law, after deducting electronic payment gateway fees, if any.</li>
-<li>You may at any time ask, through the app, for a refund of the value of the unused subscription trips, calculated as: (amount paid) minus (number of trips used multiplied by the single-trip fare announced on the route). If the result is zero or less, no refund is due. Electronic payment gateway fees, if any, are deducted from the amount due. Customer service then finance review the request, the approved amount is added to your wallet, and the subscription ends once the refund is made.</li>
+<li>You may at any time ask, through the app, for a refund of the value of the unused subscription trips, calculated as: (amount paid) minus (number of trips used multiplied by the single-trip fare announced on the route). If the result is zero or less, no refund is due. Electronic payment gateway fees, if any, are deducted from the amount due. Customer service then finance review the request, the approved amount is refunded to the card the subscription was paid with, and the subscription ends once the refund is made.</li>
 </ul>
 <h4>Second: One-way or round trips</h4>
 <ul>
@@ -325,11 +327,11 @@ $_contactEn
 """;
 
   static String get _privacyHtmlAr => """
-<p>تمثل هذه الصفحة البند 10 من شروط وأحكام استخدام منصة BeepGo (الإصدار 1.1).</p>
+<p>تمثل هذه الصفحة البند 10 من شروط وأحكام استخدام منصة BeepGo (الإصدار 1.2).</p>
 """ + _privacySectionAr;
 
   static String get _privacyHtmlEn => """
-<p>This page is section 10 of the BeepGo Platform Terms &amp; Conditions (version 1.1). The Arabic version prevails in case of any conflict.</p>
+<p>This page is section 10 of the BeepGo Platform Terms &amp; Conditions (version 1.2). The Arabic version prevails in case of any conflict.</p>
 """ + _privacySectionEn;
 
   Widget displayHtml(bool isRtl) {

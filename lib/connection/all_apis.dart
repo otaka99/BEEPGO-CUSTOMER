@@ -1889,6 +1889,42 @@ class AllApis {
         }
     }
 
+    // subscriptions are paid by card only: opens a PayTabs payment page for a pending pass
+    Future<Map<String, dynamic>> startPassCardPayment(String token, String passId, {bool policyAccepted = false, String lang = 'ar'}) async {
+        final uri = getFullUrl('api/route-subscription-passes/$passId/pay-card');
+        Response resp = await http.post(uri, headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'Authorization': 'Bearer $token',
+        }, body: jsonEncode({'lang': lang, if (policyAccepted) 'policy_accepted': true}))
+            .timeout(Duration(seconds: Constant.timeOut));
+        if (resp.statusCode == 401) {
+            throw Exception("unauthenticated");
+        }
+        var body = jsonDecode(resp.body);
+        if (resp.statusCode == 200 && body is Map && body['data'] is Map) {
+            return Map<String, dynamic>.from(body['data']);
+        }
+        throw Exception(body is Map ? (body['message'] ?? 'Failed to open the payment page').toString() : 'Failed to open the payment page');
+    }
+
+    // state: pending | paid | failed | refunded | needs_support
+    Future<Map<String, dynamic>> getCardPayment(String token, int paymentId) async {
+        final uri = getFullUrl('api/card-payments/$paymentId');
+        Response resp = await http.get(uri, headers: {
+            'Accept': 'application/json',
+            'Authorization': 'Bearer $token',
+        }).timeout(Duration(seconds: Constant.timeOut));
+        if (resp.statusCode == 401) {
+            throw Exception("unauthenticated");
+        }
+        var body = jsonDecode(resp.body);
+        if (resp.statusCode == 200 && body is Map && body['data'] is Map) {
+            return Map<String, dynamic>.from(body['data']);
+        }
+        throw Exception(body is Map ? (body['message'] ?? 'Failed to check the payment').toString() : 'Failed to check the payment');
+    }
+
     Future<List<SubscriptionPass>> getMySubscriptionPasses(String token) async {
         final uri = getFullUrl('api/route-subscription-passes/my-passes');
         Response resp = await http.get(uri, headers: {

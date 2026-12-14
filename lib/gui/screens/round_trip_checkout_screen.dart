@@ -7,6 +7,7 @@ import 'package:beepgo_customer/gui/screens/booking_confirmation_screen.dart';
 import 'package:beepgo_customer/gui/screens/regular_subscription_pass_screen.dart';
 import 'package:beepgo_customer/gui/widgets/round_trip_badge.dart';
 import 'package:beepgo_customer/gui/widgets/passenger_rules_card.dart';
+import 'package:beepgo_customer/gui/widgets/card_payment_flow.dart';
 import 'package:beepgo_customer/model/subscription_pass.dart';
 import 'package:beepgo_customer/model/trip_occurrence_item.dart';
 import 'package:beepgo_customer/services/service_locator.dart';
@@ -163,11 +164,22 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
             return;
           }
         }
-        final payment = await widget.api.payPass(_pendingPassId!);
-        var parsedPass = AllApis.enrichPassFromCatalog(
-          SubscriptionPass.fromJson(
-            payment['pass'] as Map<String, dynamic>,
-          ),
+        // subscriptions are paid by card only (PayTabs payment page)
+        final outcome = await CardPaymentFlow.payPass(context, passId: _pendingPassId!);
+        if (outcome != CardPaymentOutcome.paid) {
+          // a refunded pass can no longer be paid: a new one is created next time
+          if (outcome == CardPaymentOutcome.refunded || outcome == CardPaymentOutcome.needsSupport) {
+            _pendingPassId = null;
+          }
+          _message = CardPaymentFlow.messageFor(outcome, true);
+          return;
+        }
+        final vm = serviceLocator<ThisApplicationViewModel>();
+        final passes = await AllApis().getMySubscriptionPasses(vm.apiToken!);
+        vm.getMySubscriptionPassesEndpoint();
+        var parsedPass = passes.firstWhere(
+          (p) => p.id.toString() == _pendingPassId,
+          orElse: () => throw Exception('تعذر تحميل الاشتراك بعد الدفع.'),
         );
         if (parsedPass.routeName.trim().isEmpty &&
             widget.routeName != null &&
@@ -584,8 +596,22 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
           SizedBox(height: 16.h),
         ],
 
+        // Subscriptions are paid by card only (PayTabs payment page)
+        if (widget.subscription && _paidPass == null && _bookingReference == null) ...[
+          _sectionTitle('طريقة الدفع'),
+          SizedBox(height: 10.h),
+          _paymentOption(
+            value: 2,
+            icon: Icons.credit_card_rounded,
+            title: 'بطاقة ائتمان',
+            subtitle: 'الاشتراكات تُدفع بالبطاقة فقط عبر صفحة دفع آمنة.',
+            enabled: true,
+            locked: locked,
+          ),
+          SizedBox(height: 16.h),
+        ],
         // Payment methods — same options and look as the one-way checkout
-        if (_paidPass == null && _bookingReference == null) ...[
+        if (!widget.subscription && _paidPass == null && _bookingReference == null) ...[
           _sectionTitle('طريقة الدفع'),
           SizedBox(height: 10.h),
           _paymentOption(
@@ -710,7 +736,7 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
     required bool locked,
   }) {
     final bool isSelected = enabled &&
-        (widget.subscription ? value == 0 : _payment == value);
+        (widget.subscription ? value == 2 : _payment == value);
     return GestureDetector(
       onTap: !enabled || locked || widget.subscription || value == null
           ? null
@@ -1004,7 +1030,7 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
         : _paidPass != null
         ? 'احجز الرحلتين بالاشتراك'
         : widget.subscription
-        ? 'ادفع من المحفظة'
+        ? 'ادفع بالبطاقة'
         : 'تأكيد الحجز';
     return SizedBox(
       height: 52.h,
