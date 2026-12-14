@@ -193,10 +193,14 @@ class WalletScreenState extends State<WalletScreen> {
                       width: double.infinity,
                       height: 48,
                       child: ElevatedButton.icon(
-                        onPressed: () => _showRechargeBottomSheet(context),
+                        onPressed: thisApplicationViewModel.onlinePaymentsEnabled
+                            ? () => _showRechargeBottomSheet(context)
+                            : null,
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppTheme.colorSecondary,
                           foregroundColor: Colors.white,
+                          disabledBackgroundColor: Colors.white.withOpacity(0.18),
+                          disabledForegroundColor: Colors.white70,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
                           ),
@@ -204,7 +208,9 @@ class WalletScreenState extends State<WalletScreen> {
                         ),
                         icon: const Icon(Icons.add_circle_outline_rounded, size: 20),
                         label: Text(
-                          translation(context)?.deposit ?? "Recharge Balance",
+                          thisApplicationViewModel.onlinePaymentsEnabled
+                              ? (translation(context)?.deposit ?? "Recharge Balance")
+                              : "${translation(context)?.deposit ?? "Recharge Balance"} (${translation(context)?.comingSoon ?? "Coming soon"})",
                           style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                         ),
                       ),
@@ -221,7 +227,12 @@ class WalletScreenState extends State<WalletScreen> {
                   _buildQuickAction(
                     icon: Icons.add_card_rounded,
                     label: translation(context)?.addMoney ?? "Add Money",
-                    onTap: () => _showRechargeBottomSheet(context),
+                    badgeText: thisApplicationViewModel.onlinePaymentsEnabled
+                        ? null
+                        : (translation(context)?.comingSoon ?? "Coming soon"),
+                    onTap: thisApplicationViewModel.onlinePaymentsEnabled
+                        ? () => _showRechargeBottomSheet(context)
+                        : null,
                   ),
                   _buildQuickAction(
                     icon: Icons.credit_card_rounded,
@@ -437,50 +448,72 @@ class WalletScreenState extends State<WalletScreen> {
     );
   }
 
-  Widget _buildQuickAction({required IconData icon, required String label, required VoidCallback onTap}) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        width: (MediaQuery.of(context).size.width - 64) / 3,
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.02),
-              blurRadius: 8,
-              offset: const Offset(0, 4),
-            )
-          ],
-        ),
-        child: Column(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: const BoxDecoration(
-                color: Color(0xFFF5F7FB),
-                shape: BoxShape.circle,
+  Widget _buildQuickAction({
+    required IconData icon,
+    required String label,
+    required VoidCallback? onTap,
+    String? badgeText,
+  }) {
+    final bool isDisabled = onTap == null;
+    return Opacity(
+      opacity: isDisabled ? 0.6 : 1.0,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          width: (MediaQuery.of(context).size.width - 64) / 3,
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.02),
+                blurRadius: 8,
+                offset: const Offset(0, 4),
+              )
+            ],
+          ),
+          child: Column(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: const BoxDecoration(
+                  color: Color(0xFFF5F7FB),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, color: AppTheme.primary, size: 22),
               ),
-              child: Icon(icon, color: AppTheme.primary, size: 22),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              label,
-              style: const TextStyle(
-                color: AppTheme.primary,
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
+              const SizedBox(height: 8),
+              Text(
+                label,
+                style: const TextStyle(
+                  color: AppTheme.primary,
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
-            ),
-          ],
+              if (badgeText != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  badgeText,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Colors.grey.shade600,
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );
   }
 
   void _showRechargeBottomSheet(BuildContext context) {
+    if (!thisAppModel.onlinePaymentsEnabled) return;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,

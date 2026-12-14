@@ -1758,7 +1758,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get flexibleSubscription => 'Flexible Subscription';
 
   @override
-  String get comingSoon => 'Coming Soon';
+  String get comingSoon => 'Bientôt disponible';
 
   @override
   String get filterTimeAll => 'All';

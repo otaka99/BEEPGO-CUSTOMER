@@ -359,7 +359,7 @@ class SignInWithEmailPasswordFormState extends State<SignInWithEmailPasswordForm
                           });
                           if (token != null) {
                             await _resetThrottleState();
-                            if (!mounted) return;
+                            if (!context.mounted) return;
                             thisAppModel.signInLoadingState!.setError(0);
                             thisAppModel.signInLoadingState!.loadState = ScreenState.FINISH;
                             if (thisAppModel.settings?.otpRequired == true) {

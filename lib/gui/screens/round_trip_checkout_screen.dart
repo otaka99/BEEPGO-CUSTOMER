@@ -1,10 +1,13 @@
 import 'package:beepgo_customer/connection/all_apis.dart';
 import 'package:beepgo_customer/connection/round_trip_api.dart';
+import 'package:beepgo_customer/gui/languages/language_constants.dart';
 import 'package:beepgo_customer/gui/screens/regular_subscription_pass_screen.dart';
 import 'package:beepgo_customer/gui/widgets/round_trip_badge.dart';
 import 'package:beepgo_customer/model/subscription_pass.dart';
 import 'package:beepgo_customer/model/trip_occurrence_item.dart';
+import 'package:beepgo_customer/services/service_locator.dart';
 import 'package:beepgo_customer/utils/app_theme.dart';
+import 'package:beepgo_customer/view_models/this_application_view_model.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
@@ -44,9 +47,11 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
   Map<String, dynamic>? _fare;
   final Map<String, Map<String, dynamic>> _plans = {};
   String? _period, _pendingPassId, _bookingReference, _message;
-  int _payment = 0;
+  int _payment = 1;
   bool _saving = false, _retrySamePayment = false, _refreshQuote = false;
   SubscriptionPass? _paidPass;
+  bool get _onlinePaymentsEnabled =>
+      serviceLocator<ThisApplicationViewModel>().onlinePaymentsEnabled;
 
   Future<void> _load() async {
     _plans.clear();
@@ -128,6 +133,12 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
         );
         _bookingReference = booking['booking_reference'] as String;
       } else {
+        if (!_onlinePaymentsEnabled) {
+          // BLOCKER: round-trip subscription passes only expose
+          // POST route-subscription-passes/{id}/pay-wallet; no cash endpoint exists.
+          _message = translation(context)?.comingSoon ?? 'Coming soon';
+          return;
+        }
         final period = _period!;
         if (_pendingPassId == null) {
           final purchase = await _requestPlan('purchase', period);
@@ -390,15 +401,58 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
           const SizedBox(height: 10),
           if (_bookingReference == null)
             DropdownButtonFormField<int>(
-              initialValue: _payment,
+              initialValue: _onlinePaymentsEnabled ? _payment : 1,
               decoration: const InputDecoration(labelText: 'طريقة الدفع'),
-              items: const [
-                DropdownMenuItem(value: 0, child: Text('المحفظة')),
-                DropdownMenuItem(value: 1, child: Text('نقدًا')),
+              items: [
+                DropdownMenuItem(
+                  value: 0,
+                  enabled: _onlinePaymentsEnabled,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'المحفظة',
+                        style: TextStyle(
+                          color: _onlinePaymentsEnabled ? null : Colors.grey,
+                        ),
+                      ),
+                      if (!_onlinePaymentsEnabled) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.grey.shade100,
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(
+                              color: Colors.grey.shade300,
+                              width: 0.5,
+                            ),
+                          ),
+                          child: Text(
+                            translation(context)?.comingSoon ?? 'Coming soon',
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: Colors.grey.shade600,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const DropdownMenuItem(value: 1, child: Text('نقدًا')),
               ],
               onChanged: locked
                   ? null
-                  : (value) => setState(() => _payment = value!),
+                  : (value) {
+                      if (value == null) return;
+                      if (value == 0 && !_onlinePaymentsEnabled) return;
+                      setState(() => _payment = value);
+                    },
             ),
           const SizedBox(height: 10),
         ],
@@ -442,7 +496,12 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
                 borderRadius: BorderRadius.circular(14),
               ),
             ),
-            onPressed: _saving ? null : (_refreshQuote ? _reload : _confirm),
+            onPressed: _saving ||
+                    (widget.subscription &&
+                        _paidPass == null &&
+                        !_onlinePaymentsEnabled)
+                ? null
+                : (_refreshQuote ? _reload : _confirm),
             child: Text(
               _saving
                   ? 'جاري التأكيد…'
@@ -451,7 +510,9 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
                   : _paidPass != null
                   ? 'احجز الرحلتين بالاشتراك'
                   : widget.subscription
-                  ? 'ادفع من المحفظة'
+                  ? (_onlinePaymentsEnabled
+                      ? 'ادفع من المحفظة'
+                      : (translation(context)?.comingSoon ?? 'Coming soon'))
                   : 'أكد الحجز',
               style: const TextStyle(
                 fontWeight: FontWeight.w800,

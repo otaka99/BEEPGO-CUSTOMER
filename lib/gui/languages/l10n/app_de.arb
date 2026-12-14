@@ -277,5 +277,6 @@
     "networkRequestFailed": "Netzwerkfehler. Bitte überprüfen Sie Ihre Verbindung.",
     "tooManyLoginAttemptsWait": "Zu viele fehlgeschlagene Versuche. Erneut in {seconds}s",
     "resendInSeconds": "Erneut senden in {seconds}s",
-    "tooManyAttemptsRetryAfter": "Zu viele Versuche, bitte in {seconds} Sekunden erneut versuchen"
+    "tooManyAttemptsRetryAfter": "Zu viele Versuche, bitte in {seconds} Sekunden erneut versuchen",
+    "comingSoon": "Demnächst verfügbar"
 }

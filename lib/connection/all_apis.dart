@@ -917,18 +917,25 @@ class AllApis {
         double? endPointLat,
         double? endPointLng,
         int? seatsCount,
+        String? idempotencyKey,
     }) async {
         final String paymentMethodValue = paymentMethod == PayMethod.WALLET ? '0' : '1';
         final String paymentMethodLabel = paymentMethod == PayMethod.WALLET ? 'Wallet' : 'Cash';
 
-        print('[Payment Debug Log] Selected Payment Method Label: $paymentMethodLabel');
-        print('[Payment Debug Log] Payment Method Value Sent: $paymentMethodValue');
-        print('[Payment Debug Log] Planned Trip ID: $plannedTripID');
-        print('[Payment Debug Log] Price: $price');
+        if (kDebugMode) {
+            debugPrint('[Payment Debug Log] Selected Payment Method Label: $paymentMethodLabel');
+            debugPrint('[Payment Debug Log] Payment Method Value Sent: $paymentMethodValue');
+            debugPrint('[Payment Debug Log] Planned Trip ID: $plannedTripID');
+            debugPrint('[Payment Debug Log] Price: $price');
+            debugPrint('[Payment Debug Log] Idempotency Key: $idempotencyKey');
+        }
 
         final params = <String, String>{
             'payment_method': paymentMethodValue,
         };
+        if (idempotencyKey != null && idempotencyKey.isNotEmpty) {
+            params['idempotency_key'] = idempotencyKey;
+        }
         if (seatsCount != null && seatsCount > 0) {
             params['seats_count'] = seatsCount.toString();
         }

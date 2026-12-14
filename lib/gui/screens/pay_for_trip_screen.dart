@@ -1,10 +1,12 @@
 
 import 'dart:async';
+import 'dart:math';
 
 import 'package:beepgo_customer/connection/response/trip_search_response.dart';
 import 'package:beepgo_customer/connection/response/prepare_booking_response.dart';
 import 'package:beepgo_customer/model/place.dart';
 import 'package:beepgo_customer/model/stop.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:beepgo_customer/gui/widgets/app_bar.dart';
@@ -102,7 +104,32 @@ class PayForTripScreenState extends State<PayForTripScreen> {
   BuildContext? myBuildContext;
   TextEditingController promoCodeTextEditingController = TextEditingController();
   PayMethod payMethod = PayMethod.CASH;
-  String selectedPaymentOption = "Cash"; // Cash, Credit Card, Apple Pay, Fawry
+  String selectedPaymentOption = "Cash"; // Cash, Wallet, Credit Card, Apple Pay, Fawry
+  late String _idempotencyKey;
+  String _lastBookingSignature = '';
+
+  static String _generateUuidV4() {
+    final random = Random.secure();
+    final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20, 32)}';
+  }
+
+  void _regenerateIdempotencyKey() {
+    _idempotencyKey = _generateUuidV4();
+  }
+
+  String _currentBookingSignature({
+    required int? plannedTripId,
+    required int? tripSearchResultId,
+    required int? startStopId,
+    required int? endStopId,
+    required int seatsCount,
+  }) {
+    return '$plannedTripId|$tripSearchResultId|$startStopId|$endStopId|$seatsCount';
+  }
 
   MapEntry<String, double>? _resolvedPriceEntry;
 
@@ -185,6 +212,7 @@ class PayForTripScreenState extends State<PayForTripScreen> {
   void initState() {
     super.initState();
     _selectedSeatsCount = widget.seatsCount > 0 ? widget.seatsCount : 1;
+    _regenerateIdempotencyKey();
     _fetchUserLocation();
     thisAppModel.payForTripLoadingState.error = null;
     thisAppModel.payForTripLoadingState.loadError = null;
@@ -227,11 +255,21 @@ class PayForTripScreenState extends State<PayForTripScreen> {
     final checkoutStartName = widget.prepareBookingResponse?.startStop?.name ?? widget.tripSearchResult?.startStop?.name ?? selectedStartPlace?.name ?? matchedPickupStop?.name;
     final checkoutEndId = widget.prepareBookingResponse?.endStop?.id ?? widget.tripSearchResult?.endStop?.id ?? selectedDestinationPlace?.id ?? matchedDropoffStop?.id;
     final checkoutEndName = widget.prepareBookingResponse?.endStop?.name ?? widget.tripSearchResult?.endStop?.name ?? selectedDestinationPlace?.name ?? matchedDropoffStop?.name;
-    print("[SHUTTLE_CHECKOUT] planned_trip_id=$checkoutPtId, start_stop_id=$checkoutStartId, start_stop_name=$checkoutStartName, end_stop_id=$checkoutEndId, end_stop_name=$checkoutEndName, seats_count=${widget.seatsCount}");
+    if (kDebugMode) {
+      debugPrint("[SHUTTLE_CHECKOUT] planned_trip_id=$checkoutPtId, start_stop_id=$checkoutStartId, start_stop_name=$checkoutStartName, end_stop_id=$checkoutEndId, end_stop_name=$checkoutEndName, seats_count=${widget.seatsCount}");
+    }
 
     if (paymentFlowType == PaymentFlowType.subscriptionPass) {
-      payMethod = PayMethod.WALLET;
-      selectedPaymentOption = "Wallet";
+      if (thisAppModel.onlinePaymentsEnabled) {
+        payMethod = PayMethod.WALLET;
+        selectedPaymentOption = "Wallet";
+      } else {
+        payMethod = PayMethod.CASH;
+        selectedPaymentOption = "Cash";
+      }
+    } else if (!thisAppModel.onlinePaymentsEnabled) {
+      payMethod = PayMethod.CASH;
+      selectedPaymentOption = "Cash";
     }
 
     thisAppModel.addListener(_onViewModelChanged);
@@ -288,16 +326,18 @@ class PayForTripScreenState extends State<PayForTripScreen> {
           });
         }
         if (thisAppModel.payForTripLoadingState.loadingFinished()) {
-          final error = thisAppModel.payForTripLoadingState.error ?? 
-              (thisAppModel.payForTripLoadingState.loadError is String 
-                  ? thisAppModel.payForTripLoadingState.loadError as String 
-                  : null);
+              final error = thisAppModel.payForTripLoadingState.error ?? 
+                  (thisAppModel.payForTripLoadingState.loadError is String 
+                      ? thisAppModel.payForTripLoadingState.loadError as String 
+                      : null);
           if (error != null) {
             WidgetsBinding.instance.addPostFrameCallback((_) {
               showErrorToast(context, "${translation(context)?.paymentFailed ?? 'Payment failed'}: $error");
               thisAppModel.payForTripLoadingState.error = null;
               thisAppModel.payForTripLoadingState.loadError = null;
             });
+          } else {
+            _regenerateIdempotencyKey();
           }
         }
         return Scaffold(
@@ -731,7 +771,10 @@ class PayForTripScreenState extends State<PayForTripScreen> {
                 onSelected: (selected) {
                   if (selected) {
                     setState(() {
-                      _selectedSeatsCount = cnt;
+                      if (_selectedSeatsCount != cnt) {
+                        _selectedSeatsCount = cnt;
+                        _regenerateIdempotencyKey();
+                      }
                     });
                   }
                 },
@@ -929,6 +972,7 @@ class PayForTripScreenState extends State<PayForTripScreen> {
     setState(() {
       matchedPickupStop = matchResult.pickupStop;
       matchedDropoffStop = matchResult.dropoffStop;
+      _regenerateIdempotencyKey();
       matchedDistanceKm = matchResult.distanceKm;
       segmentError = matchResult.errorMessage;
     });
@@ -1597,8 +1641,9 @@ class PayForTripScreenState extends State<PayForTripScreen> {
   }
 
   Widget _buildPaymentMethodsSection() {
-    final isWalletActive = payMethod == PayMethod.WALLET;
+    final bool onlineEnabled = thisAppModel.onlinePaymentsEnabled;
     final bool isSubscription = paymentFlowType == PaymentFlowType.subscriptionPass;
+    final isWalletActive = onlineEnabled && payMethod == PayMethod.WALLET;
     final double opacityValue = isSubscription ? 1.0 : (isWalletActive ? 0.5 : 1.0);
     final bool shouldAbsorb = isSubscription ? false : isWalletActive;
 
@@ -1622,11 +1667,9 @@ class PayForTripScreenState extends State<PayForTripScreen> {
               absorbing: shouldAbsorb,
               child: Column(
                 children: [
-                  if (isSubscription) ...[
-                    _buildPaymentMethodOption("Wallet", Icons.account_balance_wallet_rounded, translation(context)?.wallet ?? "Wallet"),
-                    SizedBox(height: 12.h),
-                  ],
                   _buildPaymentMethodOption("Cash", Icons.money_rounded, translation(context)?.cashPayment ?? "Cash Payment"),
+                  SizedBox(height: 12.h),
+                  _buildPaymentMethodOption("Wallet", Icons.account_balance_wallet_rounded, translation(context)?.wallet ?? "Wallet"),
                   SizedBox(height: 12.h),
                   _buildPaymentMethodOption("Credit Card", Icons.credit_card_rounded, translation(context)?.creditCard ?? "Credit Card"),
                   SizedBox(height: 12.h),
@@ -1643,10 +1686,16 @@ class PayForTripScreenState extends State<PayForTripScreen> {
   }
 
   Widget _buildPaymentMethodOption(String option, IconData icon, String title) {
-    final isRtl = Localizations.localeOf(context).languageCode == 'ar';
+    final bool onlineEnabled = thisAppModel.onlinePaymentsEnabled;
     final bool isSubscription = paymentFlowType == PaymentFlowType.subscriptionPass;
-    final bool isOptionDisabled = isSubscription && option != "Wallet";
-    final isSelected = isSubscription ? (option == "Wallet") : (selectedPaymentOption == option);
+    final bool hasImplementedFlow = option == "Cash" || option == "Wallet";
+    final bool isOnlineOption = option != "Cash";
+    final bool isOptionDisabled = (!onlineEnabled && isOnlineOption) ||
+        (onlineEnabled && !hasImplementedFlow) ||
+        (isSubscription && onlineEnabled && option != "Wallet");
+    final isSelected = (!onlineEnabled)
+        ? (option == "Cash")
+        : (isSubscription ? (option == "Wallet") : (selectedPaymentOption == option));
 
     return GestureDetector(
       onTap: isOptionDisabled
@@ -1654,7 +1703,11 @@ class PayForTripScreenState extends State<PayForTripScreen> {
           : () {
               setState(() {
                 selectedPaymentOption = option;
-                payMethod = PayMethod.CASH; // Cash alternatives are cash flow in the endpoint
+                if (option == "Cash") {
+                  payMethod = PayMethod.CASH;
+                } else if (option == "Wallet") {
+                  payMethod = PayMethod.WALLET;
+                }
               });
             },
       child: Opacity(
@@ -1706,7 +1759,7 @@ class PayForTripScreenState extends State<PayForTripScreen> {
                     border: Border.all(color: Colors.grey.shade300, width: 0.5.w),
                   ),
                   child: Text(
-                    isRtl ? "قريبًا" : "Coming soon",
+                    translation(context)?.comingSoon ?? "Coming soon",
                     style: TextStyle(
                       fontSize: 10.sp,
                       color: Colors.grey.shade600,
@@ -2174,6 +2227,16 @@ class PayForTripScreenState extends State<PayForTripScreen> {
         return;
       }
 
+      if (!thisApplicationViewModel.onlinePaymentsEnabled) {
+        // BLOCKER: backend contract for cash subscription purchase is unconfirmed;
+        // do not invent a cash payment_method value.
+        showErrorToast(
+          context,
+          translation(context)?.comingSoon ?? "Coming soon",
+        );
+        return;
+      }
+
       if (payMethod == PayMethod.WALLET) {
         final userWallet = user.wallet ?? 0.0;
         final price = widget.subscriptionQuote?.totalPrice ?? widget.subscriptionQuote?.price ?? 0.0;
@@ -2430,21 +2493,41 @@ class PayForTripScreenState extends State<PayForTripScreen> {
             : (widget.prepareBookingResponse?.endStop?.lng != null ? double.tryParse(widget.prepareBookingResponse!.endStop!.lng!) : (widget.tripSearchResult?.endPoint?.longitude ?? selectedDestinationPlace?.longitude)))
         : null;
 
-    print("[SHUTTLE_PAYMENT] planned_trip_id=$plannedTripId, start_stop_id=$startStopId, end_stop_id=$endStopId, seats_count=$_selectedSeatsCount, price=$rawPrice, payment_method=$selectedPaymentOption");
+    final signature = _currentBookingSignature(
+      plannedTripId: plannedTripId,
+      tripSearchResultId: tripSearchResultId,
+      startStopId: startStopId,
+      endStopId: endStopId,
+      seatsCount: _selectedSeatsCount,
+    );
+    if (_lastBookingSignature.isNotEmpty && _lastBookingSignature != signature) {
+      _regenerateIdempotencyKey();
+    }
+    _lastBookingSignature = signature;
+
+    if (kDebugMode) {
+      debugPrint("[SHUTTLE_PAYMENT] planned_trip_id=$plannedTripId, start_stop_id=$startStopId, end_stop_id=$endStopId, seats_count=$_selectedSeatsCount, price=$rawPrice, payment_method=$selectedPaymentOption, idempotency_key=$_idempotencyKey");
+    }
 
     if (isDirectOrSegment && (startStopId == null || endStopId == null)) {
       showErrorToast(context, translation(context)?.tripDetailsNotAvailable ?? "Trip stops are incomplete, cannot book.");
       return;
     }
 
-    print("[Booking Debug] Executing Pay Flow:");
-    print("  - isDirectBooking: ${widget.isDirectBooking}");
-    print("  - plannedTripId: $plannedTripId");
-    print("  - tripSearchResultId: $tripSearchResultId");
-    print("  - price: $rawPrice");
-    print("  - selected payment method: $selectedPaymentOption");
+    if (kDebugMode) {
+      debugPrint("[Booking Debug] Executing Pay Flow:");
+      debugPrint("  - isDirectBooking: ${widget.isDirectBooking}");
+      debugPrint("  - plannedTripId: $plannedTripId");
+      debugPrint("  - tripSearchResultId: $tripSearchResultId");
+      debugPrint("  - price: $rawPrice");
+      debugPrint("  - selected payment method: $selectedPaymentOption");
+      debugPrint("  - idempotency_key: $_idempotencyKey");
+    }
 
-    if (payMethod == PayMethod.WALLET) {
+    final effectivePayMethod =
+        thisApplicationViewModel.onlinePaymentsEnabled ? payMethod : PayMethod.CASH;
+
+    if (effectivePayMethod == PayMethod.WALLET) {
       if (user.wallet != null && user.wallet! >= price) {
         showConfirmDialog(
           context,
@@ -2457,7 +2540,7 @@ class PayForTripScreenState extends State<PayForTripScreen> {
               myBuildContext,
               tripSearchResultID: tripSearchResultId,
               plannedTripID: plannedTripId,
-              paymentMethod: payMethod,
+              paymentMethod: effectivePayMethod,
               promoCode: promoCode,
               seat: null,
               startStopID: startStopId,
@@ -2469,6 +2552,7 @@ class PayForTripScreenState extends State<PayForTripScreen> {
               endPointLat: endPointLat,
               endPointLng: endPointLng,
               seatsCount: _selectedSeatsCount,
+              idempotencyKey: _idempotencyKey,
             );
           }
         });
@@ -2490,7 +2574,7 @@ class PayForTripScreenState extends State<PayForTripScreen> {
             myBuildContext,
             tripSearchResultID: tripSearchResultId,
             plannedTripID: plannedTripId,
-            paymentMethod: payMethod,
+            paymentMethod: effectivePayMethod,
             promoCode: promoCode,
             seat: null,
             startStopID: startStopId,
@@ -2502,6 +2586,7 @@ class PayForTripScreenState extends State<PayForTripScreen> {
             endPointLat: endPointLat,
             endPointLng: endPointLng,
             seatsCount: _selectedSeatsCount,
+            idempotencyKey: _idempotencyKey,
           );
         }
       });

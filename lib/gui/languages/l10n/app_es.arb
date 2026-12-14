@@ -276,5 +276,6 @@
     "networkRequestFailed": "Error de red. Por favor, comprueba tu conexión.",
     "tooManyLoginAttemptsWait": "Demasiados intentos fallidos. Inténtalo en {seconds}s",
     "resendInSeconds": "Reenviar en {seconds}s",
-    "tooManyAttemptsRetryAfter": "Demasiados intentos, inténtalo de nuevo en {seconds} segundos"
+    "tooManyAttemptsRetryAfter": "Demasiados intentos, inténtalo de nuevo en {seconds} segundos",
+    "comingSoon": "Próximamente"
 }

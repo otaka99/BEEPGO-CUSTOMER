@@ -1515,11 +1515,15 @@ class ThisApplicationViewModel extends ChangeNotifier {
     double? endPointLat,
     double? endPointLng,
     int? seatsCount,
+    String? idempotencyKey,
   }) { // Pay for a trip
     if (apiToken == null) return;
 
-    print('[Payment Debug] planned_trip_id: $plannedTripID');
-    print('[Payment Debug] trip_search_result_id: $tripSearchResultID');
+    if (kDebugMode) {
+      debugPrint('[Payment Debug] planned_trip_id: $plannedTripID');
+      debugPrint('[Payment Debug] trip_search_result_id: $tripSearchResultID');
+      debugPrint('[Payment Debug] idempotency_key: $idempotencyKey');
+    }
 
     callEndpoint(_apiService.payForTrip(
       apiToken!,
@@ -1537,6 +1541,7 @@ class ThisApplicationViewModel extends ChangeNotifier {
       endPointLat: endPointLat,
       endPointLng: endPointLng,
       seatsCount: seatsCount,
+      idempotencyKey: idempotencyKey,
     ),
         payForTripLoadingState, this,
             (resp) {
@@ -1846,6 +1851,8 @@ class ThisApplicationViewModel extends ChangeNotifier {
   
   /////////////////////// Settings //////////////////////////////////
   Setting? settings;
+  bool get onlinePaymentsEnabled =>
+      settings?.onlinePaymentsEnabled ?? Config.onlinePaymentsEnabled;
   ///////////////////////////////Favorite places //////////////////////////////
   List<Place>? favoritePlaces = [];
   List<LoadingState> deleteFavoritePlacesLoadingStates = [];

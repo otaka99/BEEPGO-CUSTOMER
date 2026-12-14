@@ -13,6 +13,7 @@ class Config {
   static String socketUrl = "https://beepgo.net";
   static String socketPort = "443";
   static bool liveSocketEnabled = true;
+  static bool onlinePaymentsEnabled = false;
 
   static String googleApikey = "AIzaSyCJbLRFo-sjGCNJQ4WMYVStJ3nBobW3NTw";
   static String systemName = "BeepGo";
