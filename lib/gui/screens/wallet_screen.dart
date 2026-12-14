@@ -166,7 +166,7 @@ class WalletScreenState extends State<WalletScreen> {
                       style: TextStyle(color: Colors.white, fontSize: 28.sp, fontWeight: FontWeight.w900)),
                 ),
                 SizedBox(height: 6.h),
-                Text(ar ? 'تقدر تدفع بيه رحلاتك واشتراكاتك.' : 'Use it to pay for trips and subscriptions.',
+                Text(ar ? 'يمكنك استخدامه لدفع رحلاتك واشتراكاتك.' : 'Use it to pay for trips and subscriptions.',
                     style: TextStyle(color: AppTheme.gold, fontSize: 12.5.sp, fontWeight: FontWeight.w700)),
               ],
             ),
@@ -203,11 +203,11 @@ class WalletScreenState extends State<WalletScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(ar ? 'إزاي بيتضاف الرصيد؟' : 'How does credit get added?',
+          Text(ar ? 'كيف يُضاف الرصيد؟' : 'How does credit get added?',
               style: TextStyle(fontSize: 14.sp, fontWeight: FontWeight.w800, color: AppTheme.primary)),
           SizedBox(height: 6.h),
           row(Icons.assignment_return_rounded,
-              ar ? 'لما يتم استرداد مبلغ رحلة أو اشتراك لك.' : 'When a trip or subscription amount is refunded to you.'),
+              ar ? 'عند استرداد مبلغ رحلة أو اشتراك لك.' : 'When a trip or subscription amount is refunded to you.'),
           row(Icons.support_agent_rounded,
               ar ? 'تعويض أو إضافة من خدمة العملاء.' : 'Compensation or credit from customer service.'),
           row(Icons.info_outline_rounded,

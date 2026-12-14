@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:beepgo_customer/gui/widgets/beepgo_app_header.dart';
 import 'package:beepgo_customer/gui/widgets/form_error.dart';
 import 'package:beepgo_customer/model/loading_state.dart';
-import 'package:beepgo_customer/widgets.dart';
 import 'package:beepgo_customer/services/service_locator.dart';
 import 'package:beepgo_customer/utils/app_theme.dart';
 import 'package:beepgo_customer/utils/keyboard.dart';
@@ -304,65 +303,6 @@ class MyProfileScreenState extends State<MyProfileScreen> {
             ),
             SizedBox(height: 16.h),
 
-            // Delete Account Warning Card
-            Container(
-              padding: EdgeInsets.all(16.r),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFEE2E2),
-                borderRadius: BorderRadius.circular(16.r),
-                border: Border.all(color: Colors.red.withOpacity(0.2)),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: EdgeInsets.all(10.r),
-                    decoration: BoxDecoration(
-                      color: Colors.red.withOpacity(0.1),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(Icons.delete_forever_rounded, color: Colors.red, size: 24.sp),
-                  ),
-                  SizedBox(width: 14.w),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          translation(context)?.deleteAccount ?? "Delete Account",
-                          style: TextStyle(
-                            fontSize: 15.sp,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.red.shade900,
-                          ),
-                        ),
-                        SizedBox(height: 2.h),
-                        Text(
-                          translation(context)?.deleteAccountWarning ?? "Your data will be permanently removed.",
-                          style: TextStyle(
-                            fontSize: 12.sp,
-                            color: Colors.red.shade700,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () {
-                      _showDeleteDialog(thisAppModel);
-                    },
-                    style: TextButton.styleFrom(
-                      foregroundColor: Colors.red,
-                      backgroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10.r),
-                      ),
-                      padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 8.h),
-                    ),
-                    child: Text(translation(context)?.delete ?? "Delete", style: const TextStyle(fontWeight: FontWeight.bold)),
-                  ),
-                ],
-              ),
-            ),
             SizedBox(height: 24.h),
 
             FormError(errors: errors),
@@ -564,22 +504,6 @@ class MyProfileScreenState extends State<MyProfileScreen> {
         borderSide: const BorderSide(color: AppTheme.lightGrey),
       ),
     );
-  }
-
-  void _showDeleteDialog(ThisApplicationViewModel thisApplicationViewModel) {
-    showBeepGoActionSheet(
-      context,
-      icon: Icons.delete_forever_rounded,
-      title: translation(context)?.deleteAccount ?? "Delete Account",
-      message: translation(context)?.deleteAccountConfirmMessage ?? "Are you sure you want to delete your account? This action cannot be undone.",
-      confirmText: translation(context)?.delete ?? "Delete",
-      cancelText: translation(context)?.cancel ?? "Cancel",
-      destructive: true,
-    ).then((confirmed) {
-      if (confirmed == true) {
-        thisApplicationViewModel.requestDeleteAccountEndpoint();
-      }
-    });
   }
 
   @override

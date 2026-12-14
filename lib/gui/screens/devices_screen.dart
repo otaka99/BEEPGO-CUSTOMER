@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:beepgo_customer/gui/widgets/in_app_banner.dart';
 import 'package:beepgo_customer/gui/widgets/form_error.dart';
 import 'package:beepgo_customer/gui/widgets/beepgo_app_header.dart';
 import 'package:beepgo_customer/model/constant.dart';
@@ -13,6 +12,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:provider/provider.dart';
 import '../../widgets.dart';
 import '../languages/language_constants.dart';
+import 'support/support_home_screen.dart';
 
 class DevicesScreen extends StatefulWidget {
   const DevicesScreen({Key? key}) : super(key: key);
@@ -202,8 +202,12 @@ class DevicesScreenState extends State<DevicesScreen> {
                           ),
                           SizedBox(height: 4.h),
                           GestureDetector(
+                            // opens the support hub so the customer can report the device
                             onTap: () {
-                              InAppBanner.show(title: translation(context)?.contactingSupport ?? "Contacting BeepGo Support...", type: InAppBannerType.info);
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(builder: (context) => const SupportHomeScreen()),
+                              );
                             },
                             child: Text(
                               translation(context)?.contactSupportImmediately ?? "Contact support immediately",

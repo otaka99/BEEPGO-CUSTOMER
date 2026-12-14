@@ -35,8 +35,8 @@ class _SupportHomeScreenState extends State<SupportHomeScreen> {
 
         return Scaffold(
           backgroundColor: AppTheme.backgroundColor,
-          appBar: const BeepGoAppHeader(
-            title: 'الدعم والشكاوى',
+          appBar: BeepGoAppHeader(
+            title: Localizations.localeOf(context).languageCode == 'ar' ? 'الدعم والشكاوى' : 'Support & Complaints',
             showBackButton: true,
           ),
           body: RefreshIndicator(
