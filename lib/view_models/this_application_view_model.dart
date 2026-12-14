@@ -13,6 +13,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -139,6 +140,8 @@ class ThisApplicationViewModel extends ChangeNotifier {
   Auth auth = serviceLocator<Auth>();
   bool? isLoggedIn;
   String? apiToken;
+  static const FlutterSecureStorage _secureStorage = FlutterSecureStorage();
+  static const String _apiTokenKey = 'apiToken';
   DbUser? currentUser;
 
 
@@ -384,10 +387,18 @@ class ThisApplicationViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<String?> getApiToken() async { // Gets the api token from the shared preferences
+  Future<String?> getApiToken() async { // Gets the api token from secure storage (migrating from shared preferences if needed)
     if (apiToken == null) {
-      SharedPreferences prefs = await SharedPreferences.getInstance();
-      apiToken = prefs.getString('apiToken');
+      apiToken = await _secureStorage.read(key: _apiTokenKey);
+      if (apiToken == null || apiToken!.isEmpty) {
+        SharedPreferences prefs = await SharedPreferences.getInstance();
+        String? legacyToken = prefs.getString(_apiTokenKey);
+        if (legacyToken != null && legacyToken.isNotEmpty) {
+          await _secureStorage.write(key: _apiTokenKey, value: legacyToken);
+          await prefs.remove(_apiTokenKey);
+          apiToken = legacyToken;
+        }
+      }
     }
     if (kDebugMode) {
       print(apiToken);
@@ -424,8 +435,16 @@ class ThisApplicationViewModel extends ChangeNotifier {
       isLoggedIn = false;
 
       try {
+        await _secureStorage.delete(key: _apiTokenKey);
+      } catch (e) {
+        if (kDebugMode) {
+          print("Secure storage removal error during sign out: $e");
+        }
+      }
+
+      try {
         SharedPreferences prefs = await SharedPreferences.getInstance();
-        await prefs.remove('apiToken');
+        await prefs.remove(_apiTokenKey);
         await prefs.remove('currentUser');
         await prefs.remove('otpRequired');
       } catch (e) {
@@ -490,9 +509,10 @@ class ThisApplicationViewModel extends ChangeNotifier {
     }
 
     if (apiToken != null && currentUser != null) {
-      //save to shared pref here
+      //save token to secure storage and non-sensitive data to shared pref
+      await _secureStorage.write(key: _apiTokenKey, value: apiToken!);
       SharedPreferences prefs = await SharedPreferences.getInstance();
-      await prefs.setString('apiToken', apiToken!);
+      await prefs.remove(_apiTokenKey);
       //check if otp is required
       if (authResponse != null && authResponse.settings != null) {
         settings ??= Setting();
@@ -583,11 +603,19 @@ class ThisApplicationViewModel extends ChangeNotifier {
     signInLoadingState?.setError(null);
     apiToken = null;
     signInLoadingState?.setLoadingStatus(ScreenState.LOADING, this);
-    String? token = await auth.signIn(email!, password!).catchError((e) async {
+    String? token;
+    try {
+      token = await auth.signIn(email!, password!);
+    } on FirebaseAuthException catch (e) {
+      signInLoadingState?.setLoadingStatus(ScreenState.FINISH, this);
+      final localizedMessage = await Auth.mapFirebaseAuthError(e);
+      await onError(AuthFailureException(e.code, localizedMessage), signInLoadingState!);
+      return null;
+    } catch (e) {
       signInLoadingState?.setLoadingStatus(ScreenState.FINISH, this);
       await onError(e, signInLoadingState!);
       return null;
-    });
+    }
     if (token != null) {
       await authWithOurServer(null, token, true);
     }

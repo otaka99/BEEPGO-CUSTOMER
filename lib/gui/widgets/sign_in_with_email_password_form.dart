@@ -1,5 +1,7 @@
 
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:beepgo_customer/gui/screens/forget_password_screen.dart';
 import 'package:beepgo_customer/services/service_locator.dart';
 import 'package:beepgo_customer/utils/keyboard.dart';
@@ -36,10 +38,113 @@ class SignInWithEmailPasswordFormState extends State<SignInWithEmailPasswordForm
   ThisApplicationViewModel thisAppModel = serviceLocator<ThisApplicationViewModel>();
   bool rememberMe=false;
 
+  static const int _maxFailedAttempts = 5;
+  static const int _lockoutDurationSeconds = 60;
+  static const String _failedAttemptsKey = 'login_failed_attempts';
+  static const String _lockoutUntilKey = 'login_lockout_until_ms';
+
+  int _failedAttempts = 0;
+  int _lockoutSecondsRemaining = 0;
+  Timer? _lockoutTimer;
+
+  bool get _isLockedOut => _lockoutSecondsRemaining > 0;
+
   @override
   void initState() {
     thisAppModel.signInLoadingState = LoadingState();
     super.initState();
+    _loadThrottleState();
+  }
+
+  @override
+  void dispose() {
+    _lockoutTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _loadThrottleState() async {
+    final prefs = await SharedPreferences.getInstance();
+    final attempts = prefs.getInt(_failedAttemptsKey) ?? 0;
+    final lockoutUntilMs = prefs.getInt(_lockoutUntilKey) ?? 0;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final remaining = ((lockoutUntilMs - nowMs) / 1000).ceil();
+
+    if (!mounted) return;
+    if (remaining > 0) {
+      setState(() {
+        _failedAttempts = attempts;
+        _lockoutSecondsRemaining = remaining;
+      });
+      _startLockoutTimer(lockoutUntilMs);
+    } else if (lockoutUntilMs > 0) {
+      await prefs.remove(_lockoutUntilKey);
+      await prefs.setInt(_failedAttemptsKey, 0);
+      if (!mounted) return;
+      setState(() {
+        _failedAttempts = 0;
+        _lockoutSecondsRemaining = 0;
+      });
+    } else {
+      setState(() {
+        _failedAttempts = attempts;
+      });
+    }
+  }
+
+  void _startLockoutTimer(int lockoutUntilMs) {
+    _lockoutTimer?.cancel();
+    _lockoutTimer = Timer.periodic(const Duration(seconds: 1), (timer) async {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      final remaining = ((lockoutUntilMs - nowMs) / 1000).ceil();
+      if (remaining > 0) {
+        setState(() {
+          _lockoutSecondsRemaining = remaining;
+        });
+      } else {
+        timer.cancel();
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.remove(_lockoutUntilKey);
+        await prefs.setInt(_failedAttemptsKey, 0);
+        if (!mounted) return;
+        setState(() {
+          _failedAttempts = 0;
+          _lockoutSecondsRemaining = 0;
+        });
+      }
+    });
+  }
+
+  Future<void> _recordFailedAttempt() async {
+    final prefs = await SharedPreferences.getInstance();
+    _failedAttempts += 1;
+    await prefs.setInt(_failedAttemptsKey, _failedAttempts);
+    if (_failedAttempts >= _maxFailedAttempts) {
+      final lockoutUntilMs = DateTime.now()
+          .add(const Duration(seconds: _lockoutDurationSeconds))
+          .millisecondsSinceEpoch;
+      await prefs.setInt(_lockoutUntilKey, lockoutUntilMs);
+      if (!mounted) return;
+      setState(() {
+        _lockoutSecondsRemaining = _lockoutDurationSeconds;
+      });
+      _startLockoutTimer(lockoutUntilMs);
+    }
+  }
+
+  Future<void> _resetThrottleState() async {
+    _lockoutTimer?.cancel();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_failedAttemptsKey);
+    await prefs.remove(_lockoutUntilKey);
+    if (!mounted) return;
+    setState(() {
+      _failedAttempts = 0;
+      _lockoutSecondsRemaining = 0;
+    });
   }
 
   void addError({String? error}) {
@@ -238,7 +343,7 @@ class SignInWithEmailPasswordFormState extends State<SignInWithEmailPasswordForm
                 SizedBox(
                   height: 52.h,
                   child: ElevatedButton(
-                    onPressed: isLoading ? null : () {
+                    onPressed: (isLoading || _isLockedOut) ? null : () {
                       errors.clear();
                       if (_formKey.currentState!.validate()) {
                         _formKey.currentState!.save();
@@ -247,11 +352,14 @@ class SignInWithEmailPasswordFormState extends State<SignInWithEmailPasswordForm
                           isLoading = true;
                         });
 
-                        thisAppModel.signIn(email, password).then((token) {
+                        thisAppModel.signIn(email, password).then((token) async {
+                          if (!mounted) return;
                           setState(() {
                             isLoading = false;
                           });
                           if (token != null) {
+                            await _resetThrottleState();
+                            if (!mounted) return;
                             thisAppModel.signInLoadingState!.setError(0);
                             thisAppModel.signInLoadingState!.loadState = ScreenState.FINISH;
                             if (thisAppModel.settings?.otpRequired == true) {
@@ -278,6 +386,8 @@ class SignInWithEmailPasswordFormState extends State<SignInWithEmailPasswordForm
                               }
                             }
                           } else {
+                            await _recordFailedAttempt();
+                            if (!mounted) return;
                             if (thisAppModel.signInLoadingState!.loadError == 1) {
                               errors.clear();
                               addError(error: thisAppModel.signInLoadingState!.error);
@@ -303,10 +413,14 @@ class SignInWithEmailPasswordFormState extends State<SignInWithEmailPasswordForm
                             ),
                           )
                         : Text(
-                            translation(context)?.login ?? 'Sign In',
+                            _isLockedOut
+                                ? (translation(context)?.tooManyLoginAttemptsWait(_lockoutSecondsRemaining) ??
+                                    'Too many failed attempts. Try again in ${_lockoutSecondsRemaining}s')
+                                : (translation(context)?.login ?? 'Sign In'),
+                            textAlign: TextAlign.center,
                             style: TextStyle(
                               color: Colors.white,
-                              fontSize: 16.sp,
+                              fontSize: _isLockedOut ? 13.sp : 16.sp,
                               
                               fontWeight: FontWeight.w700,
                             ),

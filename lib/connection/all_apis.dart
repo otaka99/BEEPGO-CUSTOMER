@@ -21,6 +21,8 @@ import 'package:beepgo_customer/model/user.dart';
 import 'package:http/http.dart';
 import 'package:http/http.dart' as http;
 
+import '../gui/languages/l10n/app_localizations.dart';
+import '../gui/languages/language_constants.dart';
 import '../model/place.dart';
 import '../model/seat.dart';
 import '../utils/config.dart';
@@ -31,6 +33,15 @@ import 'package:beepgo_customer/model/private_car.dart';
 import 'package:beepgo_customer/model/private_car_request.dart';
 import 'package:beepgo_customer/model/refund_request.dart';
 
+class TooManyRequestsException implements Exception {
+    final int retryAfterSeconds;
+    final String message;
+
+    const TooManyRequestsException(this.retryAfterSeconds, this.message);
+
+    @override
+    String toString() => message;
+}
 
 class AllApis {
     static bool quoteCalled = false;
@@ -148,7 +159,28 @@ class AllApis {
         return future;
     }
 
-    bool localTest = true;
+    Future<void> _checkRateLimit(Response resp) async {
+        if (resp.statusCode != 429) return;
+        final retryAfterHeader = resp.headers['retry-after'];
+        int seconds = 60;
+        if (retryAfterHeader != null && retryAfterHeader.trim().isNotEmpty) {
+            final parsed = int.tryParse(retryAfterHeader.trim());
+            if (parsed != null && parsed > 0) {
+                seconds = parsed;
+            }
+        }
+        AppLocalizations? l10n;
+        try {
+            final locale = await getLocale();
+            l10n = lookupAppLocalizations(locale);
+        } catch (_) {
+            l10n = null;
+        }
+        final message = l10n?.tooManyAttemptsRetryAfter(seconds) ??
+            'Too many attempts, try again in $seconds seconds';
+        throw TooManyRequestsException(seconds, message);
+    }
+
     Future<AuthResponse?> loginViaToken(String token, String deviceName,
         String firebaseToken) async { // login via token
         final params = {
@@ -171,6 +203,8 @@ class AllApis {
         ).catchError((e) {
             throw Exception(e.toString());
         });
+
+        await _checkRateLimit(resp);
 
         try{
             var body = jsonDecode(resp.body);
@@ -197,10 +231,6 @@ class AllApis {
             'otp': otp,
         };
 
-        if(localTest) {
-            await Future.delayed(const Duration(seconds: 1));
-        }
-
         Response resp = await http.post(uri,
             headers: {
                 'Content-Type': 'application/json',
@@ -216,6 +246,8 @@ class AllApis {
         ).catchError((e) {
             throw Exception(e.toString());
         });
+
+        await _checkRateLimit(resp);
 
         try{
             if (resp.statusCode == 200) {
@@ -238,10 +270,6 @@ class AllApis {
             'device_name': deviceName,
         };
 
-        if(localTest) {
-            await Future.delayed(const Duration(seconds: 1));
-        }
-
         Response resp = await http.post(uri,
             headers: {
                 'Content-Type': 'application/json',
@@ -257,6 +285,8 @@ class AllApis {
         ).catchError((e) {
             throw Exception(e.toString());
         });
+
+        await _checkRateLimit(resp);
 
         try{
             var body = jsonDecode(resp.body);
@@ -295,6 +325,8 @@ class AllApis {
             throw Exception(e.toString());
         });
 
+        await _checkRateLimit(resp);
+
         try {
             var body = jsonDecode(resp.body);
             if (resp.statusCode == 200 && body['success'] == true) {
@@ -330,6 +362,8 @@ class AllApis {
         ).catchError((e) {
             throw Exception(e.toString());
         });
+
+        await _checkRateLimit(resp);
 
         try {
             var body = jsonDecode(resp.body);
@@ -380,6 +414,8 @@ class AllApis {
         ).catchError((e) {
             throw Exception(e.toString());
         });
+
+        await _checkRateLimit(resp);
 
         try
         {
@@ -451,9 +487,6 @@ class AllApis {
 
         final uri = getFullUrl('api/users/revoke-token');
 
-        if(localTest) {
-          await Future.delayed(const Duration(seconds: 1));
-        }
 
         Response resp = await http.delete(uri,
             headers: {
@@ -502,9 +535,6 @@ class AllApis {
             'avatar': avatarBase64
         };
 
-        if(localTest) {
-            await Future.delayed(const Duration(seconds: 1));
-        }
 
         Response resp = await http.post(uri,
             headers: {
@@ -550,9 +580,6 @@ class AllApis {
             'tel_number': telNumber.toString(),
         };
 
-        if(localTest) {
-          await Future.delayed(const Duration(seconds: 1));
-        }
 
         Response resp = await http.post(uri,
             headers: {
@@ -592,9 +619,6 @@ class AllApis {
     Future<PlacesResponse> getFavoritesOrRecentPlaces(String token, bool fav) async {
         final uri = fav ? getFullUrl('api/places/favorite-places') : getFullUrl('api/places/recent-places');
 
-        if(localTest) {
-          await Future.delayed(const Duration(seconds: 3));
-        }
 
         Response resp = await http.get(uri,
             headers: {
@@ -638,9 +662,6 @@ class AllApis {
     Future<RoutesResponse> getRoutes(String token) async {
         final uri = getFullUrl('api/routes/all');
 
-        if(localTest) {
-            await Future.delayed(const Duration(seconds: 1));
-        }
 
         Response resp = await http.get(uri,
             headers: {
@@ -687,9 +708,6 @@ class AllApis {
     Future<RouteDetails> getRouteDetails(String token, int? id) async {
         final uri = getFullUrl('api/routes/$id');
 
-        if(localTest) {
-            await Future.delayed(const Duration(seconds: 1));
-        }
 
         Response resp = await http.get(uri,
             headers: {
@@ -732,9 +750,6 @@ class AllApis {
 
         final uri = getFullUrl('api/planned-trips/$id');
 
-        if(localTest) {
-            await Future.delayed(const Duration(seconds: 1));
-        }
 
         Response resp = await http.get(uri,
             headers: {
@@ -841,9 +856,6 @@ class AllApis {
 
         Uri uri = getFullUrl('api/trips/search-v2', params);
 
-        if (localTest) {
-            await Future.delayed(const Duration(seconds: 1));
-        }
 
         Map<String, String> headers = {
             'Content-Type': 'application/json',
@@ -967,9 +979,6 @@ class AllApis {
 
         final uri = getFullUrl('api/trips/pay');
 
-        if(localTest) {
-            await Future.delayed(const Duration(seconds: 1));
-        }
 
         Response resp = await http.post(uri,
             headers: {
@@ -1020,9 +1029,6 @@ class AllApis {
 
         final uri = getFullUrl('api/users/nonce');
 
-        if(localTest) {
-            await Future.delayed(const Duration(seconds: 1));
-        }
 
         Response resp = await http.post(uri,
             headers: {
@@ -1072,9 +1078,6 @@ class AllApis {
 
         final uri = getFullUrl('api/users/capture-razorpay-payment');
 
-        if(localTest) {
-            await Future.delayed(const Duration(seconds: 1));
-        }
 
         Response resp = await http.post(uri,
             headers: {
@@ -1124,9 +1127,6 @@ class AllApis {
 
         final uri = getFullUrl('api/users/capture-paytabs-payment');
 
-        if(localTest) {
-            await Future.delayed(const Duration(seconds: 1));
-        }
 
         Response resp = await http.post(uri,
             headers: {
@@ -1176,9 +1176,6 @@ class AllApis {
 
         final uri = getFullUrl('api/users/verify-transaction');
 
-        if(localTest) {
-            await Future.delayed(const Duration(seconds: 1));
-        }
 
         Response resp = await http.post(uri,
             headers: {
@@ -1236,9 +1233,6 @@ class AllApis {
             params['planned_trip_id'] = plannedTripID.toString();
         }
 
-        if (localTest) {
-            await Future.delayed(const Duration(seconds: 1));
-        }
 
         Response resp = await http.post(uri,
             headers: {
@@ -1282,9 +1276,6 @@ class AllApis {
     Future<String> requestDeleteAccount(String token) async {
         final uri = getFullUrl('api/users/request-delete-driver');
 
-        if(localTest) {
-            await Future.delayed(const Duration(seconds: 1));
-        }
 
         Response resp = await http.post(uri,
             headers: {
@@ -1369,9 +1360,6 @@ class AllApis {
     Future<Reservation> getReservationDetails(String token, int? id) async {
         final uri = getFullUrl('api/reservations/reservation/$id');
 
-        if(localTest) {
-            await Future.delayed(const Duration(seconds: 3));
-        }
 
         Response resp = await http.get(uri,
             headers: {
@@ -1417,9 +1405,6 @@ class AllApis {
     Future<ReservationsResponse> getReservations(String token) async {
         final uri = getFullUrl('api/users/reservations');
 
-        if(localTest) {
-            await Future.delayed(const Duration(seconds: 2));
-        }
 
         Response resp = await http.get(uri,
             headers: {
@@ -1466,9 +1451,6 @@ class AllApis {
         final params = {
             'place': place.toJson(),
         };
-        if(localTest) {
-          await Future.delayed(const Duration(seconds: 3));
-        }
         //token = token+"11";
         final uri = getFullUrl('api/places/add-edit-place');
 
@@ -1512,10 +1494,6 @@ class AllApis {
             'id': id,
         };
 
-        if(localTest) {
-            await Future.delayed(const Duration(seconds: 3));
-            return "";
-        }
 
         final uri = getFullUrl('api/places/delete-place');
 
@@ -2474,9 +2452,6 @@ class AllApis {
 
     Future<DriverRatingStatus> getDriverRatingStatus(String token, int reservationId) async {
         final uri = getFullUrl('api/customer/reservations/$reservationId/driver-rating');
-        if (localTest) {
-            await Future.delayed(const Duration(milliseconds: 300));
-        }
 
         Response resp = await http.get(uri, headers: {
             'Content-Type': 'application/json',
@@ -2513,9 +2488,6 @@ class AllApis {
             params['comment'] = comment.trim();
         }
 
-        if (localTest) {
-            await Future.delayed(const Duration(milliseconds: 500));
-        }
 
         Response resp = await http.post(uri, headers: {
             'Content-Type': 'application/json',
@@ -2547,9 +2519,6 @@ class AllApis {
             params['reason'] = reason.trim();
         }
 
-        if (localTest) {
-            await Future.delayed(const Duration(milliseconds: 500));
-        }
 
         Response resp = await http.post(uri, headers: {
             'Content-Type': 'application/json',

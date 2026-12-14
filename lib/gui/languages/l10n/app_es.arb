@@ -269,5 +269,12 @@
     "offerSent": "Offer sent",
     "rejected": "Rejected",
     "cancelled": "Cancelled",
-    "completed": "Completed"
+    "completed": "Completed",
+    "invalidEmailOrPassword": "Correo electrónico o contraseña no válidos",
+    "tooManyRequests": "Demasiados intentos. Inténtalo de nuevo más tarde.",
+    "userDisabled": "Esta cuenta ha sido deshabilitada.",
+    "networkRequestFailed": "Error de red. Por favor, comprueba tu conexión.",
+    "tooManyLoginAttemptsWait": "Demasiados intentos fallidos. Inténtalo en {seconds}s",
+    "resendInSeconds": "Reenviar en {seconds}s",
+    "tooManyAttemptsRetryAfter": "Demasiados intentos, inténtalo de nuevo en {seconds} segundos"
 }

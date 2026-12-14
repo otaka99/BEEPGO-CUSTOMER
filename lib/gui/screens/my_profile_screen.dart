@@ -1,5 +1,6 @@
 
 import 'dart:io';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:beepgo_customer/gui/widgets/beepgo_app_header.dart';
 import 'package:beepgo_customer/gui/widgets/form_error.dart';
@@ -165,12 +166,12 @@ class MyProfileScreenState extends State<MyProfileScreen> {
                 children: [
                   thisAppModel.isLoggedIn == true && thisAppModel.currentUser?.avatar != null
                       ? ClipOval(
-                          child: Image.network(
-                            Config.buildAvatarUrl(thisAppModel.currentUser?.avatar),
+                          child: CachedNetworkImage(
+                            imageUrl: Config.buildAvatarUrl(thisAppModel.currentUser?.avatar),
                             width: 108.w,
                             height: 108.w,
                             fit: BoxFit.cover,
-                            errorBuilder: (context, error, stackTrace) {
+                            errorWidget: (context, url, error) {
                               return Image.asset(
                                 "assets/images/avatar.png",
                                 width: 108.w,

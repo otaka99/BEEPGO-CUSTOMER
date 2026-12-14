@@ -8,6 +8,7 @@ class Config {
 
   static String webUrl = "beepgo.net/backend";
   static String serverUrl = "https://$webUrl";
+  static String cdnBaseUrl = "";
 
   static String socketUrl = "https://beepgo.net";
   static String socketPort = "443";
@@ -57,7 +58,9 @@ class Config {
       return avatarPath;
     }
     
-    String base = serverUrl.trim();
+    String base = cdnBaseUrl.trim().isNotEmpty
+        ? cdnBaseUrl.trim()
+        : serverUrl.trim();
     String path = avatarPath.trim();
     
     // Ensure base doesn't end with slash

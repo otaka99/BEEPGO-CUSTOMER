@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:unicons/unicons.dart';
@@ -153,12 +154,12 @@ class BeepGoAppHeader extends StatelessWidget implements PreferredSizeWidget {
                           ),
                           child: userAvatar != null && userAvatar.isNotEmpty
                               ? ClipOval(
-                                  child: Image.network(
-                                    Config.buildAvatarUrl(userAvatar),
+                                  child: CachedNetworkImage(
+                                    imageUrl: Config.buildAvatarUrl(userAvatar),
                                     width: 30.r,
                                     height: 30.r,
                                     fit: BoxFit.cover,
-                                    errorBuilder: (context, error, stackTrace) {
+                                    errorWidget: (context, url, error) {
                                       return Image.asset(
                                         "assets/images/avatar.png",
                                         width: 30.r,

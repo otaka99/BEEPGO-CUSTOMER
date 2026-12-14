@@ -270,5 +270,12 @@
     "offerSent": "Offer sent",
     "rejected": "Rejected",
     "cancelled": "Cancelled",
-    "completed": "Completed"
+    "completed": "Completed",
+    "invalidEmailOrPassword": "Ungültige E-Mail-Adresse oder falsches Passwort",
+    "tooManyRequests": "Zu viele Versuche. Bitte versuchen Sie es später erneut.",
+    "userDisabled": "Dieses Konto wurde deaktiviert.",
+    "networkRequestFailed": "Netzwerkfehler. Bitte überprüfen Sie Ihre Verbindung.",
+    "tooManyLoginAttemptsWait": "Zu viele fehlgeschlagene Versuche. Erneut in {seconds}s",
+    "resendInSeconds": "Erneut senden in {seconds}s",
+    "tooManyAttemptsRetryAfter": "Zu viele Versuche, bitte in {seconds} Sekunden erneut versuchen"
 }

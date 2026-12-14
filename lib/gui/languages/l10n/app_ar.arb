@@ -662,5 +662,12 @@
     "refundStage2": "مراجعة خدمة العملاء",
     "refundStage3": "المراجعة المالية",
     "refundStage4": "تنفيذ الاسترداد",
-    "refundStage5": "مكتمل"
+    "refundStage5": "مكتمل",
+    "invalidEmailOrPassword": "البريد الإلكتروني أو كلمة المرور غير صحيحة",
+    "tooManyRequests": "محاولات كثيرة جدًا. يرجى المحاولة مرة أخرى لاحقًا.",
+    "userDisabled": "تم تعطيل هذا الحساب.",
+    "networkRequestFailed": "خطأ في الشبكة. يرجى التحقق من اتصالك.",
+    "tooManyLoginAttemptsWait": "محاولات خاطئة كثيرة. حاول مرة أخرى خلال {seconds} ث",
+    "resendInSeconds": "إعادة الإرسال خلال {seconds} ث",
+    "tooManyAttemptsRetryAfter": "محاولات كثيرة جدًا، حاول مرة أخرى خلال {seconds} ثانية"
 }

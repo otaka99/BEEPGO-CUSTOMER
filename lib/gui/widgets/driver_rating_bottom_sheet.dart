@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:fluttertoast/fluttertoast.dart';
@@ -220,7 +221,7 @@ class _DriverRatingBottomSheetState extends State<DriverRatingBottomSheet> {
                         radius: 22.r,
                         backgroundColor: brandNavy.withOpacity(0.1),
                         backgroundImage: (driver.avatar != null && driver.avatar!.isNotEmpty)
-                            ? NetworkImage(driver.avatar!)
+                            ? CachedNetworkImageProvider(driver.avatar!)
                             : null,
                         child: (driver.avatar == null || driver.avatar!.isEmpty)
                             ? Icon(Icons.person_rounded, color: brandNavy, size: 24.sp)

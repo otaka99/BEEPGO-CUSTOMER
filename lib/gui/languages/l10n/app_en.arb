@@ -661,5 +661,33 @@
     "refundStage2": "CS Review",
     "refundStage3": "Finance Review",
     "refundStage4": "Execution",
-    "refundStage5": "Completed"
+    "refundStage5": "Completed",
+    "invalidEmailOrPassword": "Invalid email or password",
+    "tooManyRequests": "Too many attempts. Please try again later.",
+    "userDisabled": "This account has been disabled.",
+    "networkRequestFailed": "Network error. Please check your connection.",
+    "tooManyLoginAttemptsWait": "Too many failed attempts. Try again in {seconds}s",
+    "@tooManyLoginAttemptsWait": {
+        "placeholders": {
+            "seconds": {
+                "type": "int"
+            }
+        }
+    },
+    "resendInSeconds": "Resend in {seconds}s",
+    "@resendInSeconds": {
+        "placeholders": {
+            "seconds": {
+                "type": "int"
+            }
+        }
+    },
+    "tooManyAttemptsRetryAfter": "Too many attempts, try again in {seconds} seconds",
+    "@tooManyAttemptsRetryAfter": {
+        "placeholders": {
+            "seconds": {
+                "type": "int"
+            }
+        }
+    }
 }

@@ -3907,6 +3907,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Completed'**
   String get refundStage5;
+
+  /// No description provided for @invalidEmailOrPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid email or password'**
+  String get invalidEmailOrPassword;
+
+  /// No description provided for @tooManyRequests.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many attempts. Please try again later.'**
+  String get tooManyRequests;
+
+  /// No description provided for @userDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'This account has been disabled.'**
+  String get userDisabled;
+
+  /// No description provided for @networkRequestFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Network error. Please check your connection.'**
+  String get networkRequestFailed;
+
+  /// No description provided for @tooManyLoginAttemptsWait.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many failed attempts. Try again in {seconds}s'**
+  String tooManyLoginAttemptsWait(int seconds);
+
+  /// No description provided for @resendInSeconds.
+  ///
+  /// In en, this message translates to:
+  /// **'Resend in {seconds}s'**
+  String resendInSeconds(int seconds);
+
+  /// No description provided for @tooManyAttemptsRetryAfter.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many attempts, try again in {seconds} seconds'**
+  String tooManyAttemptsRetryAfter(int seconds);
 }
 
 class _AppLocalizationsDelegate

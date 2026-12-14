@@ -1964,4 +1964,32 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get refundStage5 => 'Completed';
+
+  @override
+  String get invalidEmailOrPassword => 'Invalid email or password';
+
+  @override
+  String get tooManyRequests => 'Too many attempts. Please try again later.';
+
+  @override
+  String get userDisabled => 'This account has been disabled.';
+
+  @override
+  String get networkRequestFailed =>
+      'Network error. Please check your connection.';
+
+  @override
+  String tooManyLoginAttemptsWait(int seconds) {
+    return 'Too many failed attempts. Try again in ${seconds}s';
+  }
+
+  @override
+  String resendInSeconds(int seconds) {
+    return 'Resend in ${seconds}s';
+  }
+
+  @override
+  String tooManyAttemptsRetryAfter(int seconds) {
+    return 'Too many attempts, try again in $seconds seconds';
+  }
 }

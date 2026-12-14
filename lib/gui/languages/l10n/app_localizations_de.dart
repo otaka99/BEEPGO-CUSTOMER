@@ -1968,4 +1968,34 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get refundStage5 => 'Completed';
+
+  @override
+  String get invalidEmailOrPassword =>
+      'Ungültige E-Mail-Adresse oder falsches Passwort';
+
+  @override
+  String get tooManyRequests =>
+      'Zu viele Versuche. Bitte versuchen Sie es später erneut.';
+
+  @override
+  String get userDisabled => 'Dieses Konto wurde deaktiviert.';
+
+  @override
+  String get networkRequestFailed =>
+      'Netzwerkfehler. Bitte überprüfen Sie Ihre Verbindung.';
+
+  @override
+  String tooManyLoginAttemptsWait(int seconds) {
+    return 'Zu viele fehlgeschlagene Versuche. Erneut in ${seconds}s';
+  }
+
+  @override
+  String resendInSeconds(int seconds) {
+    return 'Erneut senden in ${seconds}s';
+  }
+
+  @override
+  String tooManyAttemptsRetryAfter(int seconds) {
+    return 'Zu viele Versuche, bitte in $seconds Sekunden erneut versuchen';
+  }
 }

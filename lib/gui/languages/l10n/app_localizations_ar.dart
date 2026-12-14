@@ -1947,4 +1947,33 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get refundStage5 => 'مكتمل';
+
+  @override
+  String get invalidEmailOrPassword =>
+      'البريد الإلكتروني أو كلمة المرور غير صحيحة';
+
+  @override
+  String get tooManyRequests =>
+      'محاولات كثيرة جدًا. يرجى المحاولة مرة أخرى لاحقًا.';
+
+  @override
+  String get userDisabled => 'تم تعطيل هذا الحساب.';
+
+  @override
+  String get networkRequestFailed => 'خطأ في الشبكة. يرجى التحقق من اتصالك.';
+
+  @override
+  String tooManyLoginAttemptsWait(int seconds) {
+    return 'محاولات خاطئة كثيرة. حاول مرة أخرى خلال $seconds ث';
+  }
+
+  @override
+  String resendInSeconds(int seconds) {
+    return 'إعادة الإرسال خلال $seconds ث';
+  }
+
+  @override
+  String tooManyAttemptsRetryAfter(int seconds) {
+    return 'محاولات كثيرة جدًا، حاول مرة أخرى خلال $seconds ثانية';
+  }
 }

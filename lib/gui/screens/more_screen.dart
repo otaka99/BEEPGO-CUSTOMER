@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:beepgo_customer/gui/screens/sign_in_screen.dart';
 import 'package:beepgo_customer/gui/screens/wallet_screen.dart';
 import 'package:unicons/unicons.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:beepgo_customer/connection/utils.dart';
 import 'package:beepgo_customer/services/service_locator.dart';
@@ -190,12 +191,12 @@ class ProfileScreen extends State<MoreScreen> {
                       children: [
                         thisApplicationViewModel.isLoggedIn == true && thisApplicationViewModel.currentUser?.avatar != null
                             ? ClipOval(
-                                child: Image.network(
-                                  Config.buildAvatarUrl(thisApplicationViewModel.currentUser?.avatar),
+                                child: CachedNetworkImage(
+                                  imageUrl: Config.buildAvatarUrl(thisApplicationViewModel.currentUser?.avatar),
                                   width: 72.w,
                                   height: 72.w,
                                   fit: BoxFit.cover,
-                                  errorBuilder: (context, error, stackTrace) {
+                                  errorWidget: (context, url, error) {
                                     return Image.asset(
                                       "assets/images/avatar.png",
                                       width: 72.w,

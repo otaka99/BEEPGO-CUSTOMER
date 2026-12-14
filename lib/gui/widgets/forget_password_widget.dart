@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:beepgo_customer/gui/widgets/form_error.dart';
 import 'package:beepgo_customer/model/loading_state.dart';
@@ -26,10 +27,40 @@ class ForgetPasswordWidgetState extends State<ForgetPasswordWidget> {
 
   ThisApplicationViewModel thisAppModel = serviceLocator<ThisApplicationViewModel>();
 
+  static const int _cooldownSeconds = 60;
+  int _resendSeconds = 0;
+  Timer? _timer;
+
   @override
   void initState() {
     thisAppModel.resetPasswordLoadingState = LoadingState();
     super.initState();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _startResendTimer() {
+    setState(() {
+      _resendSeconds = _cooldownSeconds;
+    });
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_resendSeconds > 0) {
+        setState(() {
+          _resendSeconds--;
+        });
+      } else {
+        timer.cancel();
+      }
+    });
   }
 
   void addError({String? error}) {
@@ -254,13 +285,16 @@ class ForgetPasswordWidgetState extends State<ForgetPasswordWidget> {
                 SizedBox(
                   height: 52.h,
                   child: ElevatedButton(
-                    onPressed: thisAppModel.resetPasswordLoadingState.inLoading() == true ? null : () {
-                      if (_formKey.currentState!.validate()) {
-                        _formKey.currentState!.save();
-                        KeyboardUtil.hideKeyboard(context);
-                        thisAppModel.resetPassword(email!, context);
-                      }
-                    },
+                    onPressed: (thisAppModel.resetPasswordLoadingState.inLoading() == true || _resendSeconds > 0)
+                        ? null
+                        : () {
+                            if (_formKey.currentState!.validate()) {
+                              _formKey.currentState!.save();
+                              KeyboardUtil.hideKeyboard(context);
+                              _startResendTimer();
+                              thisAppModel.resetPassword(email!, context);
+                            }
+                          },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppTheme.primary,
                       shape: RoundedRectangleBorder(
@@ -277,26 +311,36 @@ class ForgetPasswordWidgetState extends State<ForgetPasswordWidget> {
                               strokeWidth: 2.5,
                             ),
                           )
-                        : Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                translation(context)?.resetPassword ?? 'Send Verification Code',
+                        : _resendSeconds > 0
+                            ? Text(
+                                translation(context)?.resendInSeconds(_resendSeconds) ??
+                                    'Resend in ${_resendSeconds}s',
                                 style: TextStyle(
                                   color: Colors.white,
                                   fontSize: 16.sp,
-                                  
                                   fontWeight: FontWeight.w700,
                                 ),
+                              )
+                            : Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(
+                                    translation(context)?.resetPassword ?? 'Send Verification Code',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 16.sp,
+                                      
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  SizedBox(width: 8.w),
+                                  Icon(
+                                    Icons.send_rounded,
+                                    color: Colors.white,
+                                    size: 18.sp,
+                                  ),
+                                ],
                               ),
-                              SizedBox(width: 8.w),
-                              Icon(
-                                Icons.send_rounded,
-                                color: Colors.white,
-                                size: 18.sp,
-                              ),
-                            ],
-                          ),
                   ),
                 ),
                 SizedBox(height: 24.h),

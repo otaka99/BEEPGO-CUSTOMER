@@ -9,6 +9,8 @@ import 'package:beepgo_customer/utils/network_check.dart';
 import 'package:beepgo_customer/view_models/this_application_view_model.dart';
 import 'package:geolocator/geolocator.dart';
 
+import 'package:beepgo_customer/connection/all_apis.dart';
+import 'package:beepgo_customer/utils/auth.dart';
 import '../gui/languages/language_constants.dart';
 import '../gui/screens/sign_in_screen.dart';
 
@@ -42,16 +44,26 @@ onError(e, LoadingState loadState) async {
   }
 
   try {
-    String message = e is String
-        ? e
-        : (e.toString().replaceAll("Exception: ", ""));
+    String message;
+    if (e is TooManyRequestsException) {
+      message = e.message;
+    } else if (e is AuthFailureException) {
+      message = e.message;
+    } else if (e is String) {
+      message = e;
+    } else {
+      message = e.toString().replaceAll("Exception: ", "");
+    }
     loadState.loadError = 1;
     bool connect = connectivityResult != null &&
         (connectivityResult.contains(ConnectivityResult.mobile) ||
             connectivityResult.contains(ConnectivityResult.wifi));
 
     if (connect) {
-      if (message.contains("unauthenticated") || message.contains("unauthorized")) {
+      if (e is TooManyRequestsException || e is AuthFailureException) {
+        loadState.failState = FailState.GENERAL;
+        loadState.error = message;
+      } else if (message.contains("unauthenticated") || message.contains("unauthorized")) {
         loadState.failState = FailState.UNAUTHENTICATED;
         loadState.error = Constant.notAuthenticatedText;
       } else {

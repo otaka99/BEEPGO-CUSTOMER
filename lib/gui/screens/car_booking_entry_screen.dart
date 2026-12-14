@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:provider/provider.dart';
@@ -730,10 +731,10 @@ class _CarBookingEntryScreenState extends State<CarBookingEntryScreen> {
     if (url.isEmpty) {
       return _buildCarThumbnailPlaceholder();
     }
-    return Image.network(
-      url,
+    return CachedNetworkImage(
+      imageUrl: url,
       fit: BoxFit.cover,
-      errorBuilder: (context, error, stackTrace) {
+      errorWidget: (context, url, error) {
         debugPrint('FAILED TO LOAD CAR THUMBNAIL: URL=$url, ERROR=$error');
         return Container(
           color: AppTheme.veryLightGrey,
@@ -851,11 +852,11 @@ class _AnimatedCarPreviewImageState extends State<AnimatedCarPreviewImage>
         );
       },
       child: widget.imageUrl.isNotEmpty
-          ? Image.network(
-              widget.imageUrl,
+          ? CachedNetworkImage(
+              imageUrl: widget.imageUrl,
               height: 90.h,
               fit: BoxFit.contain,
-              errorBuilder: (context, error, stackTrace) {
+              errorWidget: (context, url, error) {
                 debugPrint('FAILED TO LOAD CAR PREVIEW: URL=${widget.imageUrl}, ERROR=$error');
                 return Container(
                   height: 90.h,
