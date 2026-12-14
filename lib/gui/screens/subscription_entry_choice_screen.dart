@@ -131,24 +131,15 @@ class SubscriptionEntryChoiceScreen extends StatelessWidget {
                             fontWeight: FontWeight.w800,
                           ),
                         ),
-                        SizedBox(height: 2.h),
-                        Text(
-                          isRtl
-                              ? 'اختر نوع الاشتراك المناسب لأسلوب تنقلك'
-                              : 'Choose the subscription that fits how you travel',
-                          style: TextStyle(
-                            color: Colors.white.withOpacity(0.75),
-                            fontSize: 12.5.sp,
-                          ),
-                        ),
                       ],
                     ),
                   ),
 
                   // White Panel with Subscription Type Cards
                   Container(
-                    margin: EdgeInsets.fromLTRB(16.w, MediaQuery.of(context).padding.top + 160.h, 16.w, 0),
-                    padding: EdgeInsets.all(14.r),
+                    // a little lower, so the cards fill more of the page
+                    margin: EdgeInsets.fromLTRB(16.w, MediaQuery.of(context).padding.top + 180.h, 16.w, 0),
+                    padding: EdgeInsets.all(16.r),
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(20.r),
@@ -197,53 +188,6 @@ class SubscriptionEntryChoiceScreen extends StatelessWidget {
                             ],
                           ),
                         ),
-                        SizedBox(height: 12.h),
-                        // Info Note
-                        Container(
-                          padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF1F5F9),
-                            borderRadius: BorderRadius.circular(12.r),
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 26.r,
-                                height: 26.r,
-                                decoration: const BoxDecoration(
-                                  color: _navy,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: Icon(Icons.info_outline_rounded, color: Colors.white, size: 16.sp),
-                              ),
-                              SizedBox(width: 10.w),
-                              Expanded(
-                                child: Text.rich(
-                                  TextSpan(
-                                    style: TextStyle(fontSize: 11.5.sp, color: _neutral, height: 1.5),
-                                    children: isRtl
-                                        ? [
-                                            const TextSpan(text: 'الاشتراكات لدينا مبنية على '),
-                                            TextSpan(
-                                              text: 'المسارات والرحلات،',
-                                              style: TextStyle(fontWeight: FontWeight.w800, color: _txtPrimary),
-                                            ),
-                                            const TextSpan(text: ' وليس على نقاط الصعود أو النزول.'),
-                                          ]
-                                        : [
-                                            const TextSpan(text: 'Our subscriptions are built on '),
-                                            TextSpan(
-                                              text: 'routes and trips,',
-                                              style: TextStyle(fontWeight: FontWeight.w800, color: _txtPrimary),
-                                            ),
-                                            const TextSpan(text: ' not on boarding or drop-off points.'),
-                                          ],
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
                       ],
                     ),
                   ),
@@ -252,9 +196,10 @@ class SubscriptionEntryChoiceScreen extends StatelessWidget {
 
               // Continue Button
               Padding(
-                padding: EdgeInsets.fromLTRB(16.w, 20.h, 16.w, 24.h),
+                // moves down with the cards; the grey page shows between them
+                padding: EdgeInsets.fromLTRB(16.w, 36.h, 16.w, 24.h),
                 child: SizedBox(
-                  height: 52.h,
+                  height: 54.h,
                   child: ElevatedButton(
                     onPressed: () => _openFixedRouteSubscription(context),
                     style: ElevatedButton.styleFrom(
@@ -303,7 +248,7 @@ class SubscriptionEntryChoiceScreen extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(16.r),
         child: Container(
-          padding: EdgeInsets.fromLTRB(10.w, 14.h, 10.w, 12.h),
+          padding: EdgeInsets.fromLTRB(12.w, 26.h, 12.w, 20.h),
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(16.r),
@@ -316,8 +261,8 @@ class SubscriptionEntryChoiceScreen extends StatelessWidget {
             children: [
               // Icon Circle
               Container(
-                width: 58.r,
-                height: 58.r,
+                width: 66.r,
+                height: 66.r,
                 decoration: BoxDecoration(
                   color: isActive ? const Color(0xFFF1F5F9) : const Color(0xFFF8FAFC),
                   shape: BoxShape.circle,

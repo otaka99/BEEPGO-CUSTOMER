@@ -637,13 +637,6 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
             enabled: true,
             locked: locked,
           ),
-          SizedBox(height: 8.h),
-          _paymentOption(
-            icon: Icons.qr_code_scanner_rounded,
-            title: 'فوري',
-            enabled: false,
-            locked: locked,
-          ),
           SizedBox(height: 16.h),
         ],
 

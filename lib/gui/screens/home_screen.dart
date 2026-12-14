@@ -24,7 +24,6 @@ import 'package:beepgo_customer/gui/widgets/driver_rating_bottom_sheet.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'track_bus_screen.dart';
 import 'notifications_screen.dart';
-import 'regular_subscription_my_subscriptions_screen.dart';
 import 'support/support_home_screen.dart';
 import 'wallet_screen.dart';
 import 'subscription_discovery_screen.dart';
@@ -202,14 +201,9 @@ class HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
     final balanceText = balance != null ? Tools.formatPrice(m, balance, Localizations.localeOf(context).languageCode) : null;
 
     // Shortcuts not already on this screen (booking is the search bar above):
-    // My passes · Wallet · My places (one-tap booking from saved places) · Support.
+    // Wallet · My places (one-tap booking from saved places) · Support.
+    // Subscriptions are not here: they have their own tab in the bottom bar.
     final actions = [
-      {
-        'icon': Icons.card_membership_rounded,
-        'title': isArabic ? 'اشتراكاتي' : 'My Passes',
-        'color': _navy,
-        'page': const RegularSubscriptionMySubscriptionsScreen(),
-      },
       {
         'icon': Icons.account_balance_wallet_rounded,
         'title': isArabic ? 'المحفظة' : 'Wallet',
@@ -250,7 +244,7 @@ class HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
                   Navigator.push(context, MaterialPageRoute(builder: (_) => a['page'] as Widget));
                 },
                 child: Container(
-                  padding: EdgeInsets.symmetric(vertical: 12.h, horizontal: 4.w),
+                  padding: EdgeInsets.symmetric(vertical: 14.h, horizontal: 6.w),
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(16.r),
@@ -267,20 +261,20 @@ class HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Container(
-                        width: 40.r,
-                        height: 40.r,
+                        width: 46.r,
+                        height: 46.r,
                         decoration: BoxDecoration(
                           color: _navy.withValues(alpha: 0.07),
-                          borderRadius: BorderRadius.circular(12.r),
+                          borderRadius: BorderRadius.circular(14.r),
                         ),
-                        child: Icon(a['icon'] as IconData, color: _navy, size: 21.sp),
+                        child: Icon(a['icon'] as IconData, color: _navy, size: 24.sp),
                       ),
                       SizedBox(height: 8.h),
                       Text(
                         a['title'] as String,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 12.sp, fontWeight: FontWeight.w800, color: _txtPrimary),
+                        style: TextStyle(fontSize: 13.5.sp, fontWeight: FontWeight.w800, color: _txtPrimary),
                       ),
                       if (a['subtitle'] != null) ...[
                         SizedBox(height: 1.h),

@@ -535,6 +535,7 @@ class _SubscriptionDiscoveryScreenState extends State<SubscriptionDiscoveryScree
       routeTitle: routeTitle,
       routeSubtitle: routeSubtitle,
       previewDates: previewDates,
+      operatingWeekdays: weekdaysInComingWeek(route.occurrences.map((o) => o.plannedDate)),
       supportsRoundTrip: route.supportsRoundTrip,
       originName: firstStopName,
       destinationName: lastStopName,

@@ -35,16 +35,7 @@ bool beepGoMatchesPeriodFilter(
   if (match == null) return false;
   final hour = int.tryParse(match.group(1)!);
   if (hour == null) return false;
-  switch (filter) {
-    case ShuttleTimeFilter.early:
-      return hour >= 0 && hour < 12;
-    case ShuttleTimeFilter.midday:
-      return hour >= 12 && hour < 17;
-    case ShuttleTimeFilter.late:
-      return hour >= 17 && hour < 24;
-    case ShuttleTimeFilter.all:
-      return true;
-  }
+  return shuttleHourMatches(hour, filter);
 }
 
 String formatArabicFullDate(String yyyyMmDd, {required bool isArabic}) {
@@ -1430,11 +1421,6 @@ class _TimePeriodFilterRow extends StatelessWidget {
         ShuttleTimeFilter.early,
         isArabic ? 'الصباح' : 'Morning',
         Icons.wb_sunny_outlined,
-      ),
-      (
-        ShuttleTimeFilter.midday,
-        isArabic ? 'منتصف اليوم' : 'Midday',
-        Icons.light_mode_rounded,
       ),
       (
         ShuttleTimeFilter.late,

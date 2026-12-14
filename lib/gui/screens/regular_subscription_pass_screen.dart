@@ -1,5 +1,4 @@
 import 'package:beepgo_customer/connection/round_trip_api.dart';
-import 'package:beepgo_customer/gui/widgets/subscription_alerts_card.dart';
 import 'package:beepgo_customer/gui/widgets/subscription_refund_card.dart';
 import 'package:beepgo_customer/gui/screens/support/support_home_screen.dart';
 import 'package:beepgo_customer/connection/waitlist_api.dart';
@@ -8,7 +7,6 @@ import 'package:beepgo_customer/gui/screens/round_trip_pass_booking_screen.dart'
 import 'package:beepgo_customer/gui/widgets/round_trip_badge.dart';
 import 'package:beepgo_customer/gui/widgets/subscription_allowance_breakdown.dart';
 import 'package:flutter/material.dart';
-import 'package:beepgo_customer/gui/widgets/in_app_banner.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:intl/intl.dart' hide TextDirection;
@@ -40,6 +38,9 @@ class RegularSubscriptionPassScreen extends StatefulWidget {
 }
 
 class _RegularSubscriptionPassScreenState extends State<RegularSubscriptionPassScreen> {
+  // changing the subscription time is not working yet: the button is hidden, its code is kept
+  static const bool _timeChangeEnabled = false;
+
   SubscriptionPass? _currentPass;
   bool _isRefreshing = false;
 
@@ -81,12 +82,6 @@ class _RegularSubscriptionPassScreenState extends State<RegularSubscriptionPassS
     }
   }
 
-  void _copyToClipboard(String text, String successMsg) {
-    if (text.isEmpty || text == '—') return;
-    Clipboard.setData(ClipboardData(text: text));
-    InAppBanner.show(title: successMsg, type: InAppBannerType.success);
-  }
-
   String _formatDate(String? rawDate, String locale) {
     if (rawDate == null || rawDate.trim().isEmpty) return '—';
     try {
@@ -100,14 +95,8 @@ class _RegularSubscriptionPassScreenState extends State<RegularSubscriptionPassS
   String _formatTime(String? rawTime, String locale) {
     if (rawTime == null || rawTime.trim().isEmpty) return '—';
     final localized = Tools.formatTimeLocalized(rawTime, locale);
-    final formatted = Tools.formatEstimatedTime(localized);
-    return "~$formatted";
-  }
-
-  String _formatCurrency(double? amount, BuildContext context, String locale) {
-    if (amount == null) return '—';
-    final vm = Provider.of<ThisApplicationViewModel>(context, listen: false);
-    return Tools.formatPrice(vm, amount, locale) ?? '$amount ${locale == 'ar' ? 'ج.م' : 'EGP'}';
+    // formatEstimatedTime already adds the "~" (approximate) mark
+    return Tools.formatEstimatedTime(localized);
   }
 
   @override
@@ -142,26 +131,6 @@ class _RegularSubscriptionPassScreenState extends State<RegularSubscriptionPassS
         ? pass!.toStop
         : (state?.toPlace?.name ?? state?.selectedRoute.to ?? '—');
 
-    // Plan & Duration
-    final planName = pass != null
-        ? pass.getLocalizedPlanName(locale)
-        : (state != null ? getLocalizedValue(context, state.selectedPlan.name) : '—');
-
-    final periodType = pass?.periodType;
-    final durationDays = pass?.durationDays ?? state?.selectedPlan.durationDays;
-    String durationLabel = '';
-    if (durationDays != null && durationDays > 0) {
-      durationLabel = isRtl ? "$durationDays يوم" : "$durationDays Days";
-    } else if (periodType != null && periodType.isNotEmpty) {
-      if (periodType.toLowerCase() == 'monthly') {
-        durationLabel = isRtl ? "شهري (30 يوم)" : "Monthly (30 Days)";
-      } else if (periodType.toLowerCase() == 'weekly') {
-        durationLabel = isRtl ? "أسبوعي (7 أيام)" : "Weekly (7 Days)";
-      } else {
-        durationLabel = periodType;
-      }
-    }
-
     // Schedule / Times (Store only real scheduled departure)
     final departureTime = pass?.tripFirstStopTime ?? pass?.selectedTime ?? state?.selectedTime;
     final arrivalTime = pass?.tripLastStopTime;
@@ -174,18 +143,29 @@ class _RegularSubscriptionPassScreenState extends State<RegularSubscriptionPassS
     final formattedExpiryDate = _formatDate(expiryDateRaw, locale);
 
     final remainingDays = pass?.remainingDays;
+    final typeLabel = pass != null
+        ? pass.getLocalizedPlanName(locale)
+        : (state != null ? getLocalizedValue(context, state.selectedPlan.name) : '—');
+    // days left counts down to the end date; before the start it says when it starts
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final startD = DateTime.tryParse(startDateRaw ?? '');
+    final endD = DateTime.tryParse(expiryDateRaw ?? '');
+    final bool notStartedYet = startD != null && today.isBefore(startD);
+    int? daysLeft = remainingDays;
+    if (endD != null) {
+      final from = notStartedYet ? startD : today;
+      final d = endD.difference(from).inDays + 1;
+      daysLeft = d < 0 ? 0 : d;
+    }
+    final String daysText = notStartedYet
+        ? (isRtl ? "يبدأ $formattedStartDate" : "Starts $formattedStartDate")
+        : (daysLeft != null && daysLeft > 0
+            ? "$daysLeft ${isRtl ? 'يوم' : (daysLeft == 1 ? 'day' : 'days')}"
+            : (isExpired ? (isRtl ? "منتهي" : "Expired") : "—"));
     // left = total − completed (booked rides still count as left); confirmed = booked, not taken yet
     final remainingRides = pass?.ridesLeftToTake;
-    final confirmedRides = pass?.confirmedRides ?? 0;
-    final cancelledRides = pass?.companyCancelledTrips ?? 0;
-    final ridesUsed = pass?.ridesUsed ?? 0;
     final ridesLimit = pass?.ridesLimit ?? state?.selectedPlan.ridesLimit ?? state?.selectedPlan.totalRides;
-
-    // Pricing
-    final totalPrice = pass?.totalPrice ?? (state?.selectedPlan.price);
-    final singleRideFare = pass?.singleRideFare;
-    final discountPercent = pass?.discountPercent;
-    final paymentStatus = pass?.paymentStatus ?? (isActive ? 'paid' : status);
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -233,7 +213,7 @@ class _RegularSubscriptionPassScreenState extends State<RegularSubscriptionPassS
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // ── 1. Top Hero / Pass Summary Card ───────────────────────────
+              // ── 1. Pass card: status, type, rides and days left (no booking reference) ──
               _buildHeroPassCard(
                 context: context,
                 isRtl: isRtl,
@@ -247,289 +227,84 @@ class _RegularSubscriptionPassScreenState extends State<RegularSubscriptionPassS
                 routeName: routeName,
                 fromStop: fromStop,
                 toStop: toStop,
-                planName: planName,
+                planName: typeLabel,
                 remainingRides: remainingRides,
-                remainingDays: remainingDays,
+                remainingDays: daysLeft,
                 ridesLimit: ridesLimit,
+                daysText: daysText,
               ),
 
               SizedBox(height: 14.h),
 
-              // ── 2. Route & Stops Section ───────────────────────────────────
+              // ── 2. Stops with their times ──
               _buildSectionCard(
-                title: isRtl ? "مسار الرحلة والمحطات" : "Route & Stops",
+                title: isRtl ? "المحطات" : "Stops",
                 icon: Icons.alt_route_rounded,
                 content: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (routeName.isNotEmpty) ...[
-                      Container(
-                        padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 6.h),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF1F5F9),
-                          borderRadius: BorderRadius.circular(8.r),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.directions_bus_filled_rounded, size: 14.sp, color: AppTheme.primary),
-                            SizedBox(width: 6.w),
-                            Expanded(
-                              child: Text(
-                                routeName,
-                                style: TextStyle(
-                                  color: AppTheme.primary,
-                                  fontSize: 12.sp,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      SizedBox(height: 12.h),
-                    ],
-
-                    // Vertical Stops Timeline
                     _buildStopTimelineRow(
                       isStart: true,
-                      stopTypeLabel: isRtl ? "نقطة الركوب" : "Pickup Stop",
+                      stopTypeLabel: isRtl ? "الركوب" : "Pickup",
                       stopName: fromStop,
-                      indicatorColor: const Color(0xFF10B981),
+                      indicatorColor: AppTheme.primary,
                       icon: Icons.radio_button_checked_rounded,
                       extraTime: departureTime != null && departureTime.isNotEmpty
                           ? _formatTime(departureTime, locale)
                           : null,
                     ),
-
-                    Padding(
-                      padding: EdgeInsets.symmetric(horizontal: isRtl ? 0 : 0),
-                      child: Row(
-                        children: [
-                          SizedBox(
-                            width: 24.w,
-                            child: Center(
-                              child: Container(
-                                width: 2.w,
-                                height: 26.h,
-                                color: const Color(0xFFCBD5E1),
-                              ),
-                            ),
+                    Row(
+                      children: [
+                        SizedBox(
+                          width: 24.w,
+                          child: Center(
+                            child: Container(width: 2.w, height: 22.h, color: const Color(0xFFCBD5E1)),
                           ),
-                          SizedBox(width: 10.w),
-                          Expanded(
-                            child: Container(
-                              height: 1,
-                              color: const Color(0xFFF1F5F9),
-                            ),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-
                     _buildStopTimelineRow(
                       isStart: false,
-                      stopTypeLabel: isRtl ? "نقطة النزول" : "Dropoff Stop",
+                      stopTypeLabel: isRtl ? "النزول" : "Drop-off",
                       stopName: toStop,
-                      indicatorColor: const Color(0xFFEF4444),
+                      indicatorColor: AppTheme.primary,
                       icon: Icons.location_on_rounded,
                       extraTime: arrivalTime != null && arrivalTime.isNotEmpty
                           ? _formatTime(arrivalTime, locale)
                           : null,
                     ),
-
-                    if (departureTime != null && departureTime.isNotEmpty) ...[
-                      SizedBox(height: 12.h),
-                      const Divider(height: 1, color: Color(0xFFE2E8F0)),
-                      SizedBox(height: 10.h),
-                      Row(
-                        children: [
-                          Icon(Icons.schedule_rounded, size: 15.sp, color: const Color(0xFF64748B)),
-                          SizedBox(width: 6.w),
-                          Text(
-                            isRtl ? "الموعد المجدول يومياً:" : "Daily Scheduled Time:",
-                            style: TextStyle(
-                              color: const Color(0xFF64748B),
-                              fontSize: 11.sp,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                          const Spacer(),
-                          Text(
-                            _formatTime(departureTime, locale),
-                            style: TextStyle(
-                              color: AppTheme.primary,
-                              fontSize: 12.sp,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
                   ],
                 ),
               ),
 
               SizedBox(height: 14.h),
 
-              // ── Next Trip & Upcoming Trips Section ────────────────────────
-              if (pass != null) ...[
-                _buildNextTripSection(
-                  context: context,
-                  isRtl: isRtl,
-                  pass: pass,
-                  locale: locale,
-                ),
-                SizedBox(height: 14.h),
-              ],
-
-              // ── 3. Plan & Validity Section ─────────────────────────────────
-              _buildSectionCard(
-                title: isRtl ? "تفاصيل الباقة والصلاحية" : "Plan & Validity",
-                icon: Icons.card_membership_rounded,
-                content: Column(
-                  children: [
-                    _buildTwoColumnRow(
-                      leftLabel: isRtl ? "اسم الباقة" : "Plan Name",
-                      leftValue: planName,
-                      rightLabel: isRtl ? "نوع/مدة الباقة" : "Duration",
-                      rightValue: durationLabel.isNotEmpty ? durationLabel : (isRtl ? "اشتراك ثابت" : "Fixed Pass"),
-                    ),
-                    SizedBox(height: 10.h),
-                    const Divider(height: 1, color: Color(0xFFF1F5F9)),
-                    SizedBox(height: 10.h),
-                    _buildTwoColumnRow(
-                      leftLabel: isRtl ? "تاريخ البداية" : "Start Date",
-                      leftValue: formattedStartDate,
-                      rightLabel: isRtl ? "تاريخ الانتهاء" : "Expiry Date",
-                      rightValue: formattedExpiryDate,
-                    ),
-                    if (remainingDays != null) ...[
-                      SizedBox(height: 10.h),
-                      const Divider(height: 1, color: Color(0xFFF1F5F9)),
-                      SizedBox(height: 10.h),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Row(
-                            children: [
-                              Icon(Icons.timelapse_rounded, size: 15.sp, color: const Color(0xFF64748B)),
-                              SizedBox(width: 6.w),
-                              Text(
-                                isRtl ? "الأيام المتبقية في الصلاحية" : "Remaining Days",
-                                style: TextStyle(
-                                  color: const Color(0xFF64748B),
-                                  fontSize: 11.sp,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ],
-                          ),
-                          Container(
-                            padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h),
-                            decoration: BoxDecoration(
-                              color: remainingDays > 0 ? const Color(0xFFECFDF5) : const Color(0xFFFEF2F2),
-                              borderRadius: BorderRadius.circular(6.r),
-                            ),
-                            child: Text(
-                              remainingDays > 0
-                                  ? (isRtl ? "$remainingDays يوم متبقي" : "$remainingDays days left")
-                                  : (isRtl ? "منتهي" : "Expired"),
-                              style: TextStyle(
-                                color: remainingDays > 0 ? const Color(0xFF059669) : const Color(0xFFDC2626),
-                                fontSize: 11.sp,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-
-              SizedBox(height: 14.h),
-
-              // ── 4. Rides & Usage Section (`MOBILE-07`, `MOBILE-08`) ──────
+              // ── 3. Rides: the same panel as on My Subscriptions ──
               if (pass != null) ...[
                 _buildSectionCard(
-                  title: isRtl
-                      ? (pass.isRoundTrip
-                            ? 'أرصدة الذهاب والعودة والاستهلاك'
-                            : 'تفاصيل رصيد واستهلاك الرحلات')
-                      : 'Allowance & Usage Breakdown',
-                  icon: pass.isRoundTrip
-                      ? Icons.swap_horiz_rounded
-                      : Icons.directions_bus_rounded,
+                  title: isRtl ? "الرحلات" : "Rides",
+                  icon: pass.isRoundTrip ? Icons.swap_horiz_rounded : Icons.directions_bus_rounded,
                   content: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (pass.isRoundTrip &&
-                          (pass.returnRouteName?.trim().isNotEmpty == true ||
-                              (pass.returnPickupName != null &&
-                                  pass.returnDropoffName != null))) ...[
+                      if (pass.isRoundTrip && pass.returnPickupName != null && pass.returnDropoffName != null) ...[
                         Container(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: 10.w,
-                            vertical: 8.h,
-                          ),
+                          padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 8.h),
                           margin: EdgeInsets.only(bottom: 10.h),
                           decoration: BoxDecoration(
                             color: const Color(0xFFEEF5FF),
                             borderRadius: BorderRadius.circular(10.r),
                           ),
                           child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Icon(
-                                Icons.keyboard_return_rounded,
-                                size: 16.sp,
-                                color: AppTheme.primary,
-                              ),
+                              Icon(Icons.keyboard_return_rounded, size: 16.sp, color: AppTheme.primary),
                               SizedBox(width: 6.w),
                               Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    if (pass.returnRouteName?.trim().isNotEmpty ==
-                                        true)
-                                      Text(
-                                        isRtl
-                                            ? 'مسار العودة: ${getLocalizedValue(context, pass.returnRouteName!.trim())}'
-                                            : 'Return Route: ${getLocalizedValue(context, pass.returnRouteName!.trim())}',
-                                        style: TextStyle(
-                                          fontSize: 12.5.sp,
-                                          fontWeight: FontWeight.w800,
-                                          color: AppTheme.primary,
-                                        ),
-                                      ),
-                                    if (pass.returnPickupName != null &&
-                                        pass.returnDropoffName != null) ...[
-                                      if (pass.returnRouteName
-                                              ?.trim()
-                                              .isNotEmpty ==
-                                          true)
-                                        SizedBox(height: 2.h),
-                                      Text(
-                                        isRtl
-                                            ? '${pass.returnRouteName?.trim().isNotEmpty == true ? "" : "مسار العودة: "}${pass.returnPickupName} ← ${pass.returnDropoffName}'
-                                            : '${pass.returnRouteName?.trim().isNotEmpty == true ? "" : "Return: "}${pass.returnPickupName} → ${pass.returnDropoffName}',
-                                        style: TextStyle(
-                                          fontSize: 11.5.sp,
-                                          fontWeight: pass.returnRouteName
-                                                      ?.trim()
-                                                      .isNotEmpty ==
-                                                  true
-                                              ? FontWeight.w600
-                                              : FontWeight.w700,
-                                          color: AppTheme.primary,
-                                        ),
-                                      ),
-                                    ],
-                                  ],
+                                child: Text(
+                                  isRtl
+                                      ? 'العودة: ${pass.returnPickupName} ← ${pass.returnDropoffName}'
+                                      : 'Return: ${pass.returnPickupName} → ${pass.returnDropoffName}',
+                                  style: TextStyle(fontSize: 12.5.sp, fontWeight: FontWeight.w700, color: AppTheme.primary),
                                 ),
                               ),
                             ],
@@ -546,187 +321,55 @@ class _RegularSubscriptionPassScreenState extends State<RegularSubscriptionPassS
                           height: 46.h,
                           child: FilledButton.icon(
                             style: FilledButton.styleFrom(
-                              backgroundColor: const Color(0xFFF5A114),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12.r),
-                              ),
+                              backgroundColor: AppTheme.gold,
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
                             ),
                             onPressed: () async {
-                              final token = context
-                                  .read<ThisApplicationViewModel>()
-                                  .apiToken;
+                              final token = context.read<ThisApplicationViewModel>().apiToken;
                               if (token == null || token.isEmpty) return;
                               await Navigator.push(
                                 context,
                                 MaterialPageRoute(
-                                  builder: (_) => RoundTripPassBookingScreen(
-                                    api: RoundTripApi(token),
-                                    pass: pass,
-                                  ),
+                                  builder: (_) => RoundTripPassBookingScreen(api: RoundTripApi(token), pass: pass),
                                 ),
                               );
                               if (mounted) _refreshPassDetails();
                             },
-                            icon: const Icon(Icons.event_available_rounded),
+                            icon: const Icon(Icons.event_available_rounded, color: Colors.white),
                             label: Text(
                               isRtl ? 'احجز بالاشتراك' : 'Book with pass',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w800,
-                              ),
+                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
                             ),
                           ),
                         ),
                       ],
-                    ],
-                  ),
-                ),
-                SizedBox(height: 14.h),
-              ] else ...[
-                _buildSectionCard(
-                  title: isRtl ? "استهلاك الرحلات" : "Rides & Usage",
-                  icon: Icons.directions_bus_rounded,
-                  content: Row(
-                    children: [
-                      Expanded(
-                        child: _buildMetricTile(
-                          label: isRtl ? "المستخدم" : "Used",
-                          value: "$ridesUsed",
-                          icon: Icons.check_circle_outline_rounded,
-                          iconColor: const Color(0xFF64748B),
-                        ),
-                      ),
-                      SizedBox(width: 8.w),
-                      Expanded(
-                        child: _buildMetricTile(
-                          label: isRtl ? "المتبقي" : "Remaining",
-                          value: remainingRides != null ? "$remainingRides" : "—",
-                          icon: Icons.airplane_ticket_outlined,
-                          iconColor: const Color(0xFF10B981),
-                          isHighlight: true,
-                        ),
-                      ),
-                      SizedBox(width: 8.w),
-                      Expanded(
-                        child: _buildMetricTile(
-                          label: isRtl ? "المؤكدة" : "Confirmed",
-                          value: "$confirmedRides",
-                          icon: Icons.event_available_rounded,
-                          iconColor: AppTheme.primary,
-                        ),
-                      ),
-                      if (cancelledRides > 0) ...[
-                        SizedBox(width: 8.w),
-                        Expanded(
-                          child: _buildMetricTile(
-                            label: isRtl ? "ملغاة" : "Cancelled",
-                            value: "$cancelledRides",
-                            icon: Icons.event_busy_rounded,
-                            iconColor: AppTheme.error,
-                          ),
-                        ),
-                      ],
-                      SizedBox(width: 8.w),
-                      Expanded(
-                        child: _buildMetricTile(
-                          label: isRtl ? "الحد الإجمالي" : "Total Limit",
-                          value: ridesLimit != null ? "$ridesLimit" : "—",
-                          icon: Icons.all_inclusive_rounded,
-                          iconColor: AppTheme.primary,
-                        ),
-                      ),
                     ],
                   ),
                 ),
                 SizedBox(height: 14.h),
               ],
 
-              // ── 5. Payment Details Section ─────────────────────────────────
+              // ── 4. Subscription: type, dates and the card used (no prices) ──
               _buildSectionCard(
-                title: isRtl ? "تفاصيل الدفع والتكلفة" : "Payment & Pricing",
-                icon: Icons.receipt_long_rounded,
+                title: isRtl ? "الاشتراك" : "Subscription",
+                icon: Icons.card_membership_rounded,
                 content: Column(
                   children: [
-                    _buildPaymentDetailRow(
-                      icon: Icons.payments_outlined,
-                      label: isRtl ? "إجمالي المبلغ المدفوع" : "Total Amount",
-                      value: _formatCurrency(totalPrice, context, locale),
-                      isHighlight: true,
-                    ),
-                    SizedBox(height: 10.h),
-                    const Divider(height: 1, color: Color(0xFFF1F5F9)),
-                    SizedBox(height: 10.h),
-                    _buildPaymentDetailRow(
-                      icon: Icons.verified_outlined,
-                      label: isRtl ? "حالة الدفع" : "Payment Status",
-                      valueWidget: Container(
-                        padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h),
-                        decoration: BoxDecoration(
-                          color: (paymentStatus.toLowerCase() == 'paid')
-                              ? const Color(0xFFECFDF5)
-                              : const Color(0xFFFFFBEB),
-                          borderRadius: BorderRadius.circular(6.r),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              (paymentStatus.toLowerCase() == 'paid')
-                                  ? Icons.check_circle_rounded
-                                  : Icons.hourglass_top_rounded,
-                              size: 11.sp,
-                              color: (paymentStatus.toLowerCase() == 'paid')
-                                  ? const Color(0xFF059669)
-                                  : const Color(0xFFD97706),
-                            ),
-                            SizedBox(width: 4.w),
-                            Text(
-                              (paymentStatus.toLowerCase() == 'paid')
-                                  ? (isRtl ? "مدفوع بالكامل" : "Paid")
-                                  : paymentStatus.toUpperCase(),
-                              style: TextStyle(
-                                color: (paymentStatus.toLowerCase() == 'paid')
-                                    ? const Color(0xFF059669)
-                                    : const Color(0xFFD97706),
-                                fontSize: 10.sp,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    if (singleRideFare != null && singleRideFare > 0) ...[
-                      SizedBox(height: 10.h),
-                      const Divider(height: 1, color: Color(0xFFF1F5F9)),
-                      SizedBox(height: 10.h),
-                      _buildPaymentDetailRow(
-                        icon: Icons.local_offer_outlined,
-                        label: isRtl ? "تكلفة الرحلة بعد الخصم" : "Single Ride Fare",
-                        value: _formatCurrency(singleRideFare, context, locale),
-                      ),
-                    ],
-                    if (discountPercent != null && discountPercent > 0) ...[
-                      SizedBox(height: 10.h),
-                      const Divider(height: 1, color: Color(0xFFF1F5F9)),
-                      SizedBox(height: 10.h),
-                      _buildPaymentDetailRow(
-                        icon: Icons.percent_rounded,
-                        label: isRtl ? "نسبة الخصم المطبقة" : "Discount Applied",
-                        value: "${discountPercent.toStringAsFixed(0)}%",
-                      ),
+                    _buildInfoRow(isRtl ? "النوع" : "Type", typeLabel),
+                    _buildInfoDivider(),
+                    _buildInfoRow(isRtl ? "يبدأ في" : "Starts", formattedStartDate),
+                    _buildInfoDivider(),
+                    _buildInfoRow(isRtl ? "ينتهي في" : "Ends", formattedExpiryDate),
+                    if (pass != null) ...[
+                      _buildInfoDivider(),
+                      _buildInfoRow(isRtl ? "طريقة الدفع" : "Paid with", pass.paymentMethodLabel(isRtl)),
                     ],
                   ],
                 ),
               ),
 
-              SizedBox(height: 24.h),
-
-              // ── p.38: what changed on this subscription ──
-              if (pass != null && serviceLocator<ThisApplicationViewModel>().apiToken != null)
-                SubscriptionAlertsCard(
-                  api: WaitlistApi(serviceLocator<ThisApplicationViewModel>().apiToken!),
-                  passId: pass.id,
-                ),
+              SizedBox(height: 14.h),
 
               // ── A-11: refund of the unused part (status or request button) ──
               if (pass != null && serviceLocator<ThisApplicationViewModel>().apiToken != null)
@@ -735,8 +378,8 @@ class _RegularSubscriptionPassScreenState extends State<RegularSubscriptionPassS
                   passId: pass.id,
                 ),
 
-              // ── 6. Change departure time (A-09): active one-way passes ─────
-              if (isActive && pass != null && !pass.isRoundTrip) ...[
+              // ── Change departure time (A-09): not working yet, button hidden (code kept) ──
+              if (_timeChangeEnabled && isActive && pass != null && !pass.isRoundTrip) ...[
                 SizedBox(
                   height: 50.h,
                   child: ElevatedButton.icon(
@@ -795,6 +438,30 @@ class _RegularSubscriptionPassScreenState extends State<RegularSubscriptionPassS
     );
   }
 
+  Widget _buildInfoRow(String label, String value) {
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: 4.h),
+      child: Row(
+        children: [
+          Text(label, style: TextStyle(color: const Color(0xFF64748B), fontSize: 13.sp, fontWeight: FontWeight.w600)),
+          const Spacer(),
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: TextStyle(color: AppTheme.primary, fontSize: 13.5.sp, fontWeight: FontWeight.w800),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildInfoDivider() => Padding(
+        padding: EdgeInsets.symmetric(vertical: 6.h),
+        child: const Divider(height: 1, color: Color(0xFFF1F5F9)),
+      );
+
   // ── HERO PASS CARD ─────────────────────────────────────────────────────────
   Widget _buildHeroPassCard({
     required BuildContext context,
@@ -813,6 +480,7 @@ class _RegularSubscriptionPassScreenState extends State<RegularSubscriptionPassS
     required int? remainingRides,
     required int? remainingDays,
     required int? ridesLimit,
+    required String daysText,
   }) {
     Color badgeColor = const Color(0xFF10B981);
     String badgeText = isRtl ? "اشتراك نشط" : "Active Pass";
@@ -879,37 +547,6 @@ class _RegularSubscriptionPassScreenState extends State<RegularSubscriptionPassS
                 ),
               ),
               RoundTripBadge(compact: true, inverted: true, oneWay: !isRoundTrip),
-
-              GestureDetector(
-                onTap: () => _copyToClipboard(
-                  passCode,
-                  isRtl ? "تم نسخ رقم الاشتراك" : "Pass reference copied",
-                ),
-                behavior: HitTestBehavior.opaque,
-                child: Container(
-                  padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(8.r),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        passCode,
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 11.sp,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                      SizedBox(width: 4.w),
-                      Icon(Icons.copy_rounded, color: Colors.white70, size: 12.sp),
-                    ],
-                  ),
-                ),
-              ),
             ],
           ),
 
@@ -935,9 +572,9 @@ class _RegularSubscriptionPassScreenState extends State<RegularSubscriptionPassS
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                color: AppTheme.primary,
-                fontSize: 12.sp,
-                fontWeight: FontWeight.w700,
+                color: AppTheme.gold,
+                fontSize: 13.sp,
+                fontWeight: FontWeight.w800,
               ),
             ),
           ],
@@ -987,17 +624,15 @@ class _RegularSubscriptionPassScreenState extends State<RegularSubscriptionPassS
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
               _buildHeroStatColumn(
-                label: isRtl ? "رصيد الرحلات المتبقية" : "Remaining Rides",
+                label: isRtl ? "الرحلات المتبقية" : "Rides left",
                 value: remainingRides != null
                     ? "$remainingRides ${isRtl ? 'رحلة' : 'Trips'}"
                     : "—",
               ),
               Container(width: 1, height: 28.h, color: Colors.white24),
               _buildHeroStatColumn(
-                label: isRtl ? "الصلاحية المتبقية" : "Remaining Days",
-                value: remainingDays != null && remainingDays > 0
-                    ? "$remainingDays ${isRtl ? 'يوم' : 'Days'}"
-                    : (isExpired ? (isRtl ? "منتهي" : "Expired") : "—"),
+                label: isRtl ? "الأيام المتبقية" : "Days left",
+                value: daysText,
               ),
             ],
           ),
@@ -1027,190 +662,6 @@ class _RegularSubscriptionPassScreenState extends State<RegularSubscriptionPassS
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildNextTripSection({
-    required BuildContext context,
-    required bool isRtl,
-    required SubscriptionPass pass,
-    required String locale,
-  }) {
-    final nextTrip = pass.nextTrip;
-    final upcomingTrips = pass.upcomingTrips;
-
-    return _buildSectionCard(
-      title: isRtl ? "الرحلة القادمة في الاشتراك" : "Next Subscription Trip",
-      icon: Icons.departure_board_rounded,
-      content: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (nextTrip != null) ...[
-            Container(
-              padding: EdgeInsets.all(12.r),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
-                borderRadius: BorderRadius.circular(12.r),
-                border: Border.all(color: const Color(0xFFCBD5E1)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Container(
-                        padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF082C69).withOpacity(0.08),
-                          borderRadius: BorderRadius.circular(6.r),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.directions_bus_rounded, size: 12.sp, color: const Color(0xFF082C69)),
-                            SizedBox(width: 4.w),
-                            Text(
-                              isRtl ? "الرحلة القادمة" : "Next Ride",
-                              style: TextStyle(
-                                fontSize: 11.sp,
-                                fontWeight: FontWeight.bold,
-                                color: const Color(0xFF082C69),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: 10.h),
-                  Text(
-                    pass.primaryRouteTitle().isNotEmpty
-                        ? getLocalizedValue(context, pass.primaryRouteTitle())
-                        : (nextTrip['trip_name']?.toString() ??
-                            '${pass.fromStop} → ${pass.toStop}'),
-                    style: TextStyle(
-                      fontSize: 13.5.sp,
-                      fontWeight: FontWeight.w800,
-                      color: const Color(0xFF082C69),
-                    ),
-                  ),
-                  if (pass.primaryRouteTitle().isNotEmpty &&
-                      pass.fromStop.isNotEmpty &&
-                      pass.toStop.isNotEmpty) ...[
-                    SizedBox(height: 3.h),
-                    Text(
-                      '${pass.fromStop} ${isRtl ? '←' : '→'} ${pass.toStop}',
-                      style: TextStyle(
-                        fontSize: 11.5.sp,
-                        fontWeight: FontWeight.w600,
-                        color: const Color(0xFF64748B),
-                      ),
-                    ),
-                  ],
-                  SizedBox(height: 8.h),
-                  Row(
-                    children: [
-                      Icon(Icons.calendar_today_rounded, size: 13.sp, color: const Color(0xFF64748B)),
-                      SizedBox(width: 4.w),
-                      Text(
-                        nextTrip['planned_date']?.toString() ?? pass.startDate,
-                        style: TextStyle(fontSize: 11.5.sp, color: const Color(0xFF334155), fontWeight: FontWeight.w600),
-                      ),
-                      if (nextTrip['departure_time'] != null) ...[
-                        SizedBox(width: 12.w),
-                        Icon(Icons.schedule_rounded, size: 13.sp, color: const Color(0xFF64748B)),
-                        SizedBox(width: 4.w),
-                        Text(
-                          _formatTime(nextTrip['departure_time'].toString(), locale),
-                          style: TextStyle(fontSize: 11.5.sp, color: const Color(0xFF334155), fontWeight: FontWeight.w600),
-                        ),
-                      ],
-                    ],
-                  ),
-                  if (nextTrip['driver'] != null || nextTrip['bus'] != null) ...[
-                    SizedBox(height: 8.h),
-                    const Divider(height: 1, color: Color(0xFFE2E8F0)),
-                    SizedBox(height: 8.h),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        if (nextTrip['driver'] != null)
-                          Text(
-                            isRtl ? "الكابتن: ${nextTrip['driver']['name']}" : "Driver: ${nextTrip['driver']['name']}",
-                            style: TextStyle(fontSize: 11.5.sp, color: const Color(0xFF475569)),
-                          ),
-                        if (nextTrip['bus'] != null)
-                          Text(
-                            isRtl ? "الحافلة: ${nextTrip['bus']['bus_number'] ?? nextTrip['bus']['license']}" : "Bus: ${nextTrip['bus']['bus_number'] ?? nextTrip['bus']['license']}",
-                            style: TextStyle(fontSize: 11.5.sp, color: const Color(0xFF475569)),
-                          ),
-                      ],
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ] else ...[
-            Container(
-              padding: EdgeInsets.all(12.r),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
-                borderRadius: BorderRadius.circular(12.r),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.info_outline_rounded, size: 18.sp, color: const Color(0xFF64748B)),
-                  SizedBox(width: 8.w),
-                  Expanded(
-                    child: Text(
-                      isRtl
-                          ? "لا توجد رحلات قادمة حالياً"
-                          : "No upcoming trips currently",
-                      style: TextStyle(fontSize: 12.sp, color: const Color(0xFF64748B)),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-          if (upcomingTrips != null && upcomingTrips.length > 1) ...[
-            SizedBox(height: 12.h),
-            Text(
-              isRtl ? "الرحلات القادمة التالية (${upcomingTrips.length - 1}):" : "Subsequent Rides (${upcomingTrips.length - 1}):",
-              style: TextStyle(fontSize: 12.sp, fontWeight: FontWeight.w700, color: const Color(0xFF334155)),
-            ),
-            SizedBox(height: 6.h),
-            ...upcomingTrips.skip(1).take(3).map((item) {
-              final map = item is Map ? item : {};
-              return Padding(
-                padding: EdgeInsets.only(bottom: 6.h),
-                child: Container(
-                  padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 8.h),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF1F5F9),
-                    borderRadius: BorderRadius.circular(8.r),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        map['planned_date']?.toString() ?? '',
-                        style: TextStyle(fontSize: 11.5.sp, fontWeight: FontWeight.w600, color: const Color(0xFF1E293B)),
-                      ),
-                      Text(
-                        map['departure_time'] != null ? _formatTime(map['departure_time'].toString(), locale) : '',
-                        style: TextStyle(fontSize: 11.5.sp, fontWeight: FontWeight.w600, color: const Color(0xFF082C69)),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }),
-          ],
-        ],
-      ),
     );
   }
 
@@ -1321,139 +772,4 @@ class _RegularSubscriptionPassScreenState extends State<RegularSubscriptionPassS
     );
   }
 
-  // ── 2-COLUMN ROW ───────────────────────────────────────────────────────────
-  Widget _buildTwoColumnRow({
-    required String leftLabel,
-    required String leftValue,
-    required String rightLabel,
-    required String rightValue,
-  }) {
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                leftLabel,
-                style: TextStyle(color: const Color(0xFF8A94A6), fontSize: 10.sp, fontWeight: FontWeight.w500),
-              ),
-              SizedBox(height: 3.h),
-              Text(
-                leftValue,
-                style: TextStyle(color: const Color(0xFF0F172A), fontSize: 12.sp, fontWeight: FontWeight.w700),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
-          ),
-        ),
-        SizedBox(width: 12.w),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                rightLabel,
-                style: TextStyle(color: const Color(0xFF8A94A6), fontSize: 10.sp, fontWeight: FontWeight.w500),
-              ),
-              SizedBox(height: 3.h),
-              Text(
-                rightValue,
-                style: TextStyle(color: const Color(0xFF0F172A), fontSize: 12.sp, fontWeight: FontWeight.w700),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  // ── METRIC TILE ────────────────────────────────────────────────────────────
-  Widget _buildMetricTile({
-    required String label,
-    required String value,
-    required IconData icon,
-    required Color iconColor,
-    bool isHighlight = false,
-  }) {
-    return Container(
-      padding: EdgeInsets.symmetric(vertical: 10.h, horizontal: 8.w),
-      decoration: BoxDecoration(
-        color: isHighlight ? const Color(0xFFF0FDF4) : const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(10.r),
-        border: Border.all(
-          color: isHighlight ? const Color(0xFFBBF7D0) : const Color(0xFFE2E8F0),
-          width: 1,
-        ),
-      ),
-      child: Column(
-        children: [
-          Icon(icon, size: 16.sp, color: iconColor),
-          SizedBox(height: 4.h),
-          Text(
-            value,
-            style: TextStyle(
-              color: isHighlight ? const Color(0xFF059669) : AppTheme.primary,
-              fontSize: 15.sp,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          SizedBox(height: 2.h),
-          Text(
-            label,
-            style: TextStyle(
-              color: const Color(0xFF8A94A6),
-              fontSize: 9.sp,
-              fontWeight: FontWeight.w600,
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ── PAYMENT DETAIL ROW ─────────────────────────────────────────────────────
-  Widget _buildPaymentDetailRow({
-    required IconData icon,
-    required String label,
-    String? value,
-    Widget? valueWidget,
-    bool isHighlight = false,
-  }) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Row(
-          children: [
-            Icon(icon, size: 15.sp, color: const Color(0xFF64748B)),
-            SizedBox(width: 8.w),
-            Text(
-              label,
-              style: TextStyle(
-                color: const Color(0xFF64748B),
-                fontSize: 11.sp,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
-        if (valueWidget != null)
-          valueWidget
-        else if (value != null)
-          Text(
-            value,
-            style: TextStyle(
-              color: isHighlight ? AppTheme.primary : const Color(0xFF0F172A),
-              fontSize: isHighlight ? 14.sp : 12.sp,
-              fontWeight: isHighlight ? FontWeight.w800 : FontWeight.w700,
-            ),
-          ),
-      ],
-    );
-  }
 }

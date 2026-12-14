@@ -71,11 +71,6 @@ class SubscriptionPaymentSummaryCard extends StatelessWidget {
         ? Tools.formatEstimatedTime(canonicalDropoffTimeRaw)
         : null;
 
-    // 5. Plan Name & Rides Count
-    final ridesCount = quote?.ridesLimit ?? plan.effectiveRidesLimit;
-    final planNameText = isRtl
-        ? "${plan.localizedName(true)} ($ridesCount رحلة)"
-        : "${plan.localizedName(false)} ($ridesCount rides)";
 
     return Container(
       padding: EdgeInsets.all(18.r),
@@ -204,12 +199,12 @@ class SubscriptionPaymentSummaryCard extends StatelessWidget {
               ),
             ],
           ),
-          SizedBox(height: 14.h),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (formattedDropoffTime != null) ...[
-                // Field 5: الموعد المتوقع للوصول
+          // expected arrival only (the plan type repeated "subscription type", so it was removed)
+          if (formattedDropoffTime != null) ...[
+            SizedBox(height: 14.h),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 Expanded(
                   child: _buildGridItem(
                     icon: Icons.schedule_rounded,
@@ -219,20 +214,10 @@ class SubscriptionPaymentSummaryCard extends StatelessWidget {
                   ),
                 ),
                 SizedBox(width: 12.w),
-              ],
-              // Field 6: نوع الباقة
-              Expanded(
-                child: _buildGridItem(
-                  icon: Icons.card_membership_rounded,
-                  iconColor: AppTheme.gold,
-                  label: isRtl ? "نوع الباقة" : "Plan Type",
-                  value: planNameText,
-                ),
-              ),
-              if (formattedDropoffTime == null)
                 const Spacer(),
-            ],
-          ),
+              ],
+            ),
+          ],
         ],
       ),
     );

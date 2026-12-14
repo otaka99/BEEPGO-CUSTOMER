@@ -5,7 +5,7 @@ import 'package:beepgo_customer/gui/languages/language_constants.dart';
 import 'package:beepgo_customer/gui/widgets/round_trip_badge.dart';
 import 'package:beepgo_customer/gui/widgets/beepgo_departure_screen_widgets.dart';
 import 'subscription_selection.dart';
-import 'regular_subscription_confirm_screen.dart';
+import 'pay_for_trip_screen.dart';
 import 'package:provider/provider.dart';
 import 'package:beepgo_customer/view_models/this_application_view_model.dart';
 import 'package:beepgo_customer/model/subscription_pass.dart';
@@ -394,8 +394,6 @@ class _RegularSubscriptionDetailsScreenState extends State<RegularSubscriptionDe
                     final cardQuote = _quotesByPlanId[plan.id];
                     final cardError = _quotesErrorByPlanId[plan.id];
 
-                    final int ridesCount = cardQuote?.ridesLimit ?? plan.effectiveRidesLimit;
-                    final int durationDays = plan.effectiveDurationDays;
                     final double discountPct = cardQuote?.discountPercent ?? plan.discountPercent ?? 0.0;
                     final double? subtotalVal = cardQuote != null
                         ? (cardQuote.subtotalPrice ?? cardQuote.subtotal)
@@ -495,45 +493,35 @@ class _RegularSubscriptionDetailsScreenState extends State<RegularSubscriptionDe
                                           ],
                                         ],
                                       ),
-                                      SizedBox(height: 4.h),
-                                      Text(
-                                        plan.localizedDescription(isAr),
-                                        style: TextStyle(
-                                          color: isPlanSelected ? Colors.white70 : AppTheme.normalGrey,
-                                          fontSize: 11.5.sp,
-                                        ),
-                                      ),
+                                      // the labels side by side on one line
                                       Padding(
-                                        padding: EdgeInsets.only(top: 8.h),
-                                        child: Wrap(
-                                          spacing: 6.w,
-                                          runSpacing: 4.h,
-                                          children: [
+                                        padding: EdgeInsets.only(top: 10.h),
+                                        child: SingleChildScrollView(
+                                          scrollDirection: Axis.horizontal,
+                                          child: Row(
+                                            children: [
                                               RoundTripBadge(
                                                 oneWay: !route.supportsRoundTrip,
                                                 compact: true,
                                                 inverted: isPlanSelected,
                                               ),
-                                            _buildPlanBadge(
-                                              isAr ? "نوع الاشتراك: $typeLabel" : "Type: $typeLabel",
-                                              isPlanSelected,
-                                            ),
-                                            _buildPlanBadge(
-                                              isAr ? "عدد الرحلات: $ridesCount" : "$ridesCount Rides",
-                                              isPlanSelected,
-                                            ),
-                                            _buildPlanBadge(
-                                              isAr ? "الصلاحية: $durationDays يوم" : "Valid $durationDays days",
-                                              isPlanSelected,
-                                            ),
-                                            _buildPlanBadge(
-                                              isAr
-                                                  ? "خصم ${_formatAmount(discountPct)}%"
-                                                  : "${_formatAmount(discountPct)}% Discount",
-                                              isPlanSelected,
-                                              isDiscount: discountPct > 0,
-                                            ),
-                                          ],
+                                              SizedBox(width: 6.w),
+                                              _buildPlanBadge(
+                                                isAr ? "نوع الاشتراك: $typeLabel" : "Type: $typeLabel",
+                                                isPlanSelected,
+                                              ),
+                                              if (discountPct > 0) ...[
+                                                SizedBox(width: 6.w),
+                                                _buildPlanBadge(
+                                                  isAr
+                                                      ? "خصم ${_formatAmount(discountPct)}%"
+                                                      : "${_formatAmount(discountPct)}% Discount",
+                                                  isPlanSelected,
+                                                  isDiscount: true,
+                                                ),
+                                              ],
+                                            ],
+                                          ),
                                         ),
                                       ),
                                     ],
@@ -559,29 +547,6 @@ class _RegularSubscriptionDetailsScreenState extends State<RegularSubscriptionDe
                                     ),
                                     tooltip: isAr ? "إعادة احتساب السعر" : "Retry Quote",
                                   )
-                                else if (finalVal != null)
-                                  Column(
-                                    crossAxisAlignment: CrossAxisAlignment.end,
-                                    children: [
-                                      if (subtotalVal != null && discountPct > 0 && subtotalVal > finalVal)
-                                        Text(
-                                          _formatCurrency(subtotalVal, isAr),
-                                          style: TextStyle(
-                                            color: isPlanSelected ? Colors.white60 : AppTheme.normalGrey,
-                                            fontSize: 11.sp,
-                                            decoration: TextDecoration.lineThrough,
-                                          ),
-                                        ),
-                                      Text(
-                                        _formatCurrency(finalVal, isAr),
-                                        style: TextStyle(
-                                          color: isPlanSelected ? AppTheme.gold : AppTheme.primary,
-                                          fontSize: 16.sp,
-                                          fontWeight: FontWeight.w800,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
                               ],
                             ),
 
@@ -670,8 +635,9 @@ class _RegularSubscriptionDetailsScreenState extends State<RegularSubscriptionDe
                               Navigator.push(
                                 context,
                                 MaterialPageRoute(
-                                  builder: (context) => RegularSubscriptionConfirmScreen(
-                                    state: widget.state,
+                                  builder: (context) => PayForTripScreen(
+                                    subscriptionState: widget.state,
+                                    subscriptionQuote: selectedQuote,
                                   ),
                                 ),
                               );

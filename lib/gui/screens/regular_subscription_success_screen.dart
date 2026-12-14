@@ -363,7 +363,6 @@ class _RegularSubscriptionSuccessScreenState extends State<RegularSubscriptionSu
     // ── 7. Usage ────────────────────────────────────────────────────────────────
     // left = total − completed; the ride booked with the purchase still counts as left
     final int? ridesRemaining = pass.ridesLeftToTake;
-    final int confirmedRides = pass.confirmedRides;
     final int? totalRides = pass.ridesLimit ?? state?.selectedPlan.ridesLimit ?? state?.selectedPlan.totalRides;
     final int? ridesUsed = pass.ridesUsed;
 
@@ -524,7 +523,6 @@ class _RegularSubscriptionSuccessScreenState extends State<RegularSubscriptionSu
               remainingRides: ridesRemaining,
               totalRides: totalRides,
               ridesUsed: ridesUsed,
-              confirmedRides: confirmedRides,
             ),
           ],
 
@@ -994,7 +992,6 @@ class _RegularSubscriptionSuccessScreenState extends State<RegularSubscriptionSu
     int? remainingRides,
     int? totalRides,
     int? ridesUsed,
-    int confirmedRides = 0,
   }) {
     final double? progress = (totalRides != null && totalRides > 0 && remainingRides != null)
         ? (remainingRides / totalRides).clamp(0.0, 1.0)
@@ -1063,31 +1060,7 @@ class _RegularSubscriptionSuccessScreenState extends State<RegularSubscriptionSu
                   ),
                 ),
               ],
-              SizedBox(width: 12.w),
-              Expanded(
-                child: Container(
-                  padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
-                  decoration: BoxDecoration(
-                    color: AppTheme.gold.withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(12.r),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        isRtl ? "الرحلات المؤكدة" : "Confirmed",
-                        style: TextStyle(color: AppTheme.normalGrey, fontSize: 11.sp),
-                      ),
-                      SizedBox(height: 4.h),
-                      Text(
-                        isRtl ? "$confirmedRides رحلة" : "$confirmedRides Rides",
-                        style: TextStyle(color: AppTheme.primary, fontSize: 14.sp, fontWeight: FontWeight.bold),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              if (totalRides != null) SizedBox(width: 12.w),
+              if (remainingRides != null && totalRides != null) SizedBox(width: 12.w),
               if (totalRides != null) ...[
                 Expanded(
                   child: Container(

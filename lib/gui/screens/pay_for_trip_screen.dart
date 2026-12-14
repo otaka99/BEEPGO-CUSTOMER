@@ -1106,8 +1106,6 @@ class PayForTripScreenState extends State<PayForTripScreen> {
                 ? (isRtl ? "الرصيد المتاح: $balanceText" : "Available balance: $balanceText")
                 : null,
           ),
-          SizedBox(height: 8.h),
-          _buildPaymentMethodOption("Fawry", Icons.qr_code_scanner_rounded, translation(context)?.fawry ?? "Fawry"),
         ],
       ],
     );
@@ -1116,9 +1114,8 @@ class PayForTripScreenState extends State<PayForTripScreen> {
   Widget _buildPaymentMethodOption(String option, IconData icon, String title, {String? subtitle}) {
     final isRtl = Localizations.localeOf(context).languageCode == 'ar';
     final bool isSubscription = paymentFlowType == PaymentFlowType.subscriptionPass;
-    // Card and Fawry have no gateway in the booking API yet (they would be booked as cash), so they stay "coming soon" in every flow
-    // subscriptions: card only. Trips: card and Fawry are not available yet ("coming soon")
-    final bool isOptionDisabled = isSubscription ? option != "Credit Card" : (option == "Credit Card" || option == "Fawry");
+    // subscriptions: card only. Trips: card is not available yet ("coming soon")
+    final bool isOptionDisabled = isSubscription ? option != "Credit Card" : option == "Credit Card";
     final isSelected = isSubscription ? (option == "Credit Card") : (selectedPaymentOption == option);
 
     return GestureDetector(

@@ -90,14 +90,6 @@ class SubscriptionAllowanceSummaryPanel extends StatelessWidget {
               children: [
                 Expanded(
                   child: _MetricBox(
-                    label: isRtl ? 'إجمالي الرصيد' : 'Total',
-                    value: '${total ?? '—'}',
-                    color: AppTheme.primary,
-                  ),
-                ),
-                SizedBox(width: 6.w),
-                Expanded(
-                  child: _MetricBox(
                     label: isRtl ? 'محجوز قادم' : 'Reserved',
                     value: '${pass.ridesReserved ?? 0}',
                     color: const Color(0xFFD97706),
@@ -126,14 +118,6 @@ class SubscriptionAllowanceSummaryPanel extends StatelessWidget {
             // Honest non-faking display when backend returns combined rides_used
             Row(
               children: [
-                Expanded(
-                  child: _MetricBox(
-                    label: isRtl ? 'إجمالي الرصيد' : 'Total',
-                    value: '${total ?? '—'}',
-                    color: AppTheme.primary,
-                  ),
-                ),
-                SizedBox(width: 6.w),
                 Expanded(
                   child: _MetricBox(
                     label: isRtl ? 'محجوز / مستخدم' : 'Reserved/Used',

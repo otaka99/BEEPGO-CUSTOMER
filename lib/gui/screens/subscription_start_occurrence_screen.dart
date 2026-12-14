@@ -1,6 +1,7 @@
 import 'package:beepgo_customer/connection/round_trip_api.dart';
 import 'package:beepgo_customer/gui/screens/subscription_stop_selection_screen.dart';
 import 'package:beepgo_customer/gui/widgets/beepgo_departure_screen_widgets.dart';
+import 'package:beepgo_customer/gui/widgets/discovery_route_preview_card.dart';
 import 'package:beepgo_customer/gui/widgets/round_trip_departures.dart';
 import 'package:beepgo_customer/gui/widgets/route_day_time_selector.dart';
 import 'package:beepgo_customer/model/subscription_pass.dart';
@@ -91,6 +92,8 @@ class _SubscriptionStartOccurrenceScreenState
     for (final item in adapted) {
       if (item.plannedDate.isEmpty) continue;
       if (item.plannedDate.compareTo(todayStr) < 0) continue;
+      // start dates are offered for the coming week only
+      if (!isInComingWeek(item.plannedDate)) continue;
       if (item.plannedDate == todayStr &&
           item.isPassedOnToday(todayStr, currentTimeStr)) {
         continue;
@@ -240,9 +243,11 @@ class _SubscriptionStartOccurrenceScreenState
         ? 'اختر تاريخ بداية اشتراكك والمواعيد المناسبة لك'
         : 'Choose your start date and the times that suit you';
 
-    // Recurring subscription days: the weekdays this route operates on (Sunday first)
+    // Recurring subscription days: the weekdays this route operates on during the coming
+    // week (today + 6 days), the same rule as the route card's operating days (Sunday first)
     final Map<int, String> operatingDays = {};
     for (final o in adaptedOccurrences) {
+      if (!isInComingWeek(o.plannedDate)) continue;
       final d = DateTime.tryParse(o.plannedDate);
       if (d != null) {
         operatingDays[d.weekday % 7] =

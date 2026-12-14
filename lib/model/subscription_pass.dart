@@ -812,6 +812,9 @@ class SubscriptionPass {
   final int? ridesReserved;
   /// Trips the company cancelled during this pass (journey PDF: used / left / cancelled).
   final int companyCancelledTrips;
+  // card brand + last 4 digits when the pass was paid by card (PayTabs)
+  final String? cardScheme;
+  final String? cardLast4;
   final int? unconsumedRidesRemaining;
   final int? availableRidesForBooking;
   final String? returnPickupName;
@@ -896,6 +899,8 @@ class SubscriptionPass {
     this.ridesConsumed,
     this.ridesReserved,
     this.companyCancelledTrips = 0,
+    this.cardScheme,
+    this.cardLast4,
     this.unconsumedRidesRemaining,
     this.availableRidesForBooking,
     this.returnPickupName,
@@ -960,6 +965,15 @@ class SubscriptionPass {
     final trimmed = routeName.trim();
     if (trimmed.isNotEmpty) return trimmed;
     return fallback;
+  }
+
+  /// "Visa •••• 1111" for card-paid passes, "محفظة BeepGo" for older wallet-paid ones.
+  String paymentMethodLabel(bool isAr) {
+    if (paymentMethod == 'card') {
+      final brand = (cardScheme != null && cardScheme!.trim().isNotEmpty) ? cardScheme!.trim() : (isAr ? 'بطاقة' : 'Card');
+      return cardLast4 != null && cardLast4!.isNotEmpty ? '$brand •••• $cardLast4' : brand;
+    }
+    return isAr ? 'محفظة BeepGo' : 'BeepGo Wallet';
   }
 
   String subscriptionTypeLabel(bool isAr) {
@@ -1046,6 +1060,8 @@ class SubscriptionPass {
       ridesConsumed: ridesConsumed,
       ridesReserved: ridesReserved,
       companyCancelledTrips: companyCancelledTrips,
+      cardScheme: cardScheme,
+      cardLast4: cardLast4,
       unconsumedRidesRemaining: unconsumedRidesRemaining,
       availableRidesForBooking:
           remainingRides ?? availableRidesForBooking,
@@ -1413,6 +1429,8 @@ class SubscriptionPass {
       ridesConsumed: explicitConsumed,
       ridesReserved: explicitReserved,
       companyCancelledTrips: int.tryParse('${json['company_cancelled_trips'] ?? 0}') ?? 0,
+      cardScheme: (json['payment_card'] is Map) ? (json['payment_card'] as Map)['scheme']?.toString() : null,
+      cardLast4: (json['payment_card'] is Map) ? (json['payment_card'] as Map)['last4']?.toString() : null,
       unconsumedRidesRemaining: computedUnconsumed,
       availableRidesForBooking: computedAvailForBooking,
       returnPickupName: (json['return_pickup_stop'] as Map?)?['name']?.toString(),

@@ -425,20 +425,23 @@ class _MainAppState extends State<MainApp> {
       error: AppTheme.error,
     );
     final buttonShape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(14));
-    const buttonText = TextStyle(fontSize: 15, fontWeight: FontWeight.w700);
+    // one typeface everywhere: component text styles below are Cairo too (a plain TextStyle
+    // there would fall back to the system font for app bar titles, buttons, tabs and fields)
+    final buttonText = GoogleFonts.cairo(fontSize: 15, fontWeight: FontWeight.w700);
 
     final baseTheme = ThemeData(
       useMaterial3: true,
+      fontFamily: GoogleFonts.cairo().fontFamily,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: AppTheme.backgroundColor,
       splashFactory: InkSparkle.splashFactory,
-      appBarTheme: const AppBarTheme(
+      appBarTheme: AppBarTheme(
         backgroundColor: AppTheme.primary,
         foregroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         centerTitle: true,
-        titleTextStyle: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800),
+        titleTextStyle: GoogleFonts.cairo(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
@@ -473,7 +476,7 @@ class _MainAppState extends State<MainApp> {
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: AppTheme.primary,
-          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+          textStyle: GoogleFonts.cairo(fontSize: 14, fontWeight: FontWeight.w700),
         ),
       ),
       cardTheme: CardThemeData(
@@ -491,8 +494,8 @@ class _MainAppState extends State<MainApp> {
         selectedColor: const Color(0xFFE8EEF8),
         side: const BorderSide(color: AppTheme.lightGrey),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        labelStyle: const TextStyle(fontWeight: FontWeight.w700, color: AppTheme.darkGrey),
-        secondaryLabelStyle: const TextStyle(fontWeight: FontWeight.w700, color: AppTheme.primary),
+        labelStyle: GoogleFonts.cairo(fontWeight: FontWeight.w700, color: AppTheme.darkGrey),
+        secondaryLabelStyle: GoogleFonts.cairo(fontWeight: FontWeight.w700, color: AppTheme.primary),
       ),
       bottomSheetTheme: const BottomSheetThemeData(
         backgroundColor: Colors.white,
@@ -513,12 +516,13 @@ class _MainAppState extends State<MainApp> {
         color: AppTheme.gold,
         linearTrackColor: AppTheme.veryLightGrey,
       ),
-      tabBarTheme: const TabBarThemeData(
+      tabBarTheme: TabBarThemeData(
         labelColor: AppTheme.primary,
         unselectedLabelColor: AppTheme.normalGrey,
         indicatorColor: AppTheme.primary,
         dividerColor: Colors.transparent,
-        labelStyle: TextStyle(fontWeight: FontWeight.w800),
+        labelStyle: GoogleFonts.cairo(fontWeight: FontWeight.w800),
+        unselectedLabelStyle: GoogleFonts.cairo(fontWeight: FontWeight.w600),
       ),
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? Colors.white : null),
@@ -531,9 +535,9 @@ class _MainAppState extends State<MainApp> {
       radioTheme: RadioThemeData(
         fillColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? AppTheme.primary : AppTheme.veryLightPrimary),
       ),
-      listTileTheme: const ListTileThemeData(
+      listTileTheme: ListTileThemeData(
         iconColor: AppTheme.primary,
-        titleTextStyle: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTheme.darkGrey),
+        titleTextStyle: GoogleFonts.cairo(fontSize: 15, fontWeight: FontWeight.w700, color: AppTheme.darkGrey),
       ),
       floatingActionButtonTheme: const FloatingActionButtonThemeData(
         backgroundColor: AppTheme.gold,
@@ -547,14 +551,14 @@ class _MainAppState extends State<MainApp> {
         cursorColor: AppTheme.primary,
         selectionHandleColor: AppTheme.primary,
       ),
-      inputDecorationTheme: const InputDecorationTheme(
-        labelStyle: TextStyle(color: AppTheme.normalGrey),
-        floatingLabelStyle: TextStyle(color: AppTheme.primary, fontWeight: FontWeight.w700),
-        hintStyle: TextStyle(color: AppTheme.veryLightPrimary),
-        focusedBorder: UnderlineInputBorder(
+      inputDecorationTheme: InputDecorationTheme(
+        labelStyle: GoogleFonts.cairo(color: AppTheme.normalGrey),
+        floatingLabelStyle: GoogleFonts.cairo(color: AppTheme.primary, fontWeight: FontWeight.w700),
+        hintStyle: GoogleFonts.cairo(color: AppTheme.veryLightPrimary),
+        focusedBorder: const UnderlineInputBorder(
           borderSide: BorderSide(color: AppTheme.primary, width: 1.6),
         ),
-        enabledBorder: UnderlineInputBorder(
+        enabledBorder: const UnderlineInputBorder(
           borderSide: BorderSide(color: AppTheme.lightGrey),
         ),
       ),

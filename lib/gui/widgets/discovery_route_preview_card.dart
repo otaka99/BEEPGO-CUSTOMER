@@ -19,6 +19,21 @@ Set<int> weekdaysFromDates(Iterable<String> dates) {
   return result;
 }
 
+/// True when a `yyyy-MM-dd…` date falls in the coming week: today and the 6 days after it.
+bool isInComingWeek(String date) {
+  final dt = DateTime.tryParse(date.trim().split(' ').first);
+  if (dt == null) return false;
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  final day = DateTime(dt.year, dt.month, dt.day);
+  return !day.isBefore(today) && day.isBefore(today.add(const Duration(days: 7)));
+}
+
+/// The route's operating days: ISO weekdays it runs on during the coming week (today + 6 days).
+/// Today counts even when its departure has already left.
+Set<int> weekdaysInComingWeek(Iterable<String> dates) =>
+    weekdaysFromDates(dates.where(isInComingWeek));
+
 /// "يومياً", a range like "الأحد - الخميس" when the days are consecutive in the
 /// Egyptian week (Sat → Fri), otherwise the days listed in that order.
 String operatingDaysLabel(Set<int> weekdays, {required bool isArabic}) {
