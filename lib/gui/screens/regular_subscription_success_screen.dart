@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:barcode_widget/barcode_widget.dart';
+import 'package:dotted_line/dotted_line.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:provider/provider.dart';
 
@@ -112,22 +115,15 @@ class _RegularSubscriptionSuccessScreenState extends State<RegularSubscriptionSu
     final locale = Localizations.localeOf(context).languageCode;
     final vm = Provider.of<ThisApplicationViewModel>(context, listen: false);
 
-    return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        automaticallyImplyLeading: false,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.close, color: AppTheme.primary),
-            onPressed: () => Navigator.popUntil(context, (route) => route.isFirst),
-          ),
-        ],
+    // same look as the one-time booking confirmation (navy header, ticket card, gold actions)
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        backgroundColor: AppTheme.backgroundColor,
+        body: _isLoading
+            ? SafeArea(child: _buildLoadingState(isRtl))
+            : _buildSuccessContent(context, vm, isRtl, locale),
       ),
-      body: _isLoading
-          ? _buildLoadingState(isRtl)
-          : _buildSuccessContent(context, vm, isRtl, locale),
     );
   }
 
@@ -244,13 +240,6 @@ class _RegularSubscriptionSuccessScreenState extends State<RegularSubscriptionSu
       statusBgColor = AppTheme.veryLightGrey;
     }
 
-    // ── 2. Pass Code / Reference ────────────────────────────────────────────────
-    final String rawPassCode = pass.passCode.trim();
-    final String? referenceCode =
-        (rawPassCode.isNotEmpty && rawPassCode != '—' && rawPassCode != 'null' && rawPassCode != '0')
-            ? rawPassCode
-            : null;
-
     // ── 3. Plan Name & Type ─────────────────────────────────────────────────────
     String? planName;
     if (isPersisted) {
@@ -267,21 +256,6 @@ class _RegularSubscriptionSuccessScreenState extends State<RegularSubscriptionSu
                 ? state.selectedPlan.nameEn!.trim()
                 : state.selectedPlan.name.trim());
         if (loc.isNotEmpty) planName = loc;
-      }
-    }
-
-    final periodType = pass.periodType?.trim() ?? state?.selectedPlan.periodType?.trim();
-    final durationDays = pass.durationDays ?? state?.selectedPlan.durationDays;
-    String? durationLabel;
-    if (durationDays != null && durationDays > 0) {
-      durationLabel = isRtl ? "$durationDays يوم" : "$durationDays Days";
-    } else if (periodType != null && periodType.isNotEmpty) {
-      if (periodType.toLowerCase() == 'monthly') {
-        durationLabel = isRtl ? "شهري (30 يوم)" : "Monthly (30 Days)";
-      } else if (periodType.toLowerCase() == 'weekly') {
-        durationLabel = isRtl ? "أسبوعي (7 أيام)" : "Weekly (7 Days)";
-      } else {
-        durationLabel = periodType;
       }
     }
 
@@ -364,18 +338,8 @@ class _RegularSubscriptionSuccessScreenState extends State<RegularSubscriptionSu
     // left = total − completed; the ride booked with the purchase still counts as left
     final int? ridesRemaining = pass.ridesLeftToTake;
     final int? totalRides = pass.ridesLimit ?? state?.selectedPlan.ridesLimit ?? state?.selectedPlan.totalRides;
-    final int? ridesUsed = pass.ridesUsed;
 
     // ── 8. Payment (Rule 2: Real payment method only) ───────────────────────────
-    final double? paidAmount = isPersisted
-        ? pass.totalPrice
-        : (pass.totalPrice ?? quote?.totalPrice ?? quote?.price ?? state?.selectedPlan.price);
-
-    String? formattedPaidAmount;
-    if (paidAmount != null && paidAmount > 0) {
-      formattedPaidAmount = Tools.formatPrice(vm, paidAmount, locale) ?? '$paidAmount ${locale == 'ar' ? 'ج.م' : 'EGP'}';
-    }
-
     final String rawPaymentMethod = (pass.paymentMethod?.trim().isNotEmpty == true
             ? pass.paymentMethod!.trim()
             : (widget.paymentMethod?.trim() ?? ''))
@@ -395,206 +359,349 @@ class _RegularSubscriptionSuccessScreenState extends State<RegularSubscriptionSu
       }
     }
 
-    final double? discountPct = pass.discountPercent ?? quote?.discountPercent;
-    String? discountLabel;
-    if (discountPct != null && discountPct > 0) {
-      discountLabel = "${discountPct.toStringAsFixed(0)}%";
-    }
+    final bool isActive = rawStatus == 'active' || rawStatus.isEmpty;
+    final String qrData = pass.passCode.trim().isNotEmpty ? pass.passCode.trim() : pass.id.toString();
+    final String ridesText = totalRides != null && totalRides > 0
+        ? (ridesRemaining != null
+            ? (isRtl ? "$ridesRemaining من $totalRides رحلة" : "$ridesRemaining of $totalRides rides")
+            : (isRtl ? "$totalRides رحلة" : "$totalRides rides"))
+        : '';
 
     return SingleChildScrollView(
-      padding: EdgeInsets.symmetric(horizontal: 20.w),
+      physics: const BouncingScrollPhysics(),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(height: 12.h),
-
-          // ── SUCCESS HERO ──────────────────────────────────────────────────────
-          _buildHeroCheckmark(),
-          SizedBox(height: 18.h),
-          Text(
-            translation(context)?.subscriptionActivated ?? (isRtl ? "تم تفعيل الاشتراك!" : "Subscription Activated!"),
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: AppTheme.primary,
-              fontSize: 22.sp,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          SizedBox(height: 6.h),
-          Text(
-            isRtl ? "اشتراكك أصبح جاهزاً للاستخدام." : "Your subscription is ready to use.",
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: AppTheme.normalGrey,
-              fontSize: 13.sp,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          if (statusLabel != null) ...[
-            SizedBox(height: 10.h),
-            Container(
-              padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 4.h),
-              decoration: BoxDecoration(
-                color: statusBgColor,
-                borderRadius: BorderRadius.circular(20.r),
-                border: Border.all(color: statusTextColor.withOpacity(0.3), width: 1.w),
-              ),
-              child: Text(
-                statusLabel,
-                style: TextStyle(
-                  color: statusTextColor,
-                  fontSize: 12.sp,
-                  fontWeight: FontWeight.bold,
+          Stack(
+            children: [
+              _buildConfirmationHeader(isRtl),
+              Padding(
+                padding: EdgeInsets.fromLTRB(16.w, MediaQuery.of(context).padding.top + 200.h, 16.w, 0),
+                child: Container(
+                  padding: EdgeInsets.all(14.r),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(18.r),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppTheme.primary.withOpacity(0.10),
+                        blurRadius: 20,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              isActive
+                                  ? (isRtl ? 'اشتراكك نشط' : 'Your subscription is active')
+                                  : (statusLabel ?? ''),
+                              style: TextStyle(fontSize: 14.sp, fontWeight: FontWeight.w800, color: AppTheme.darkGrey),
+                            ),
+                          ),
+                          Container(
+                            padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 5.h),
+                            decoration: BoxDecoration(
+                              color: isActive ? const Color(0xFFDCFCE7) : statusBgColor,
+                              borderRadius: BorderRadius.circular(20.r),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.check_rounded, size: 13.sp,
+                                    color: isActive ? const Color(0xFF16A34A) : statusTextColor),
+                                SizedBox(width: 4.w),
+                                Text(
+                                  isActive ? (isRtl ? 'مدفوع' : 'Paid') : (statusLabel ?? ''),
+                                  style: TextStyle(
+                                    fontSize: 11.sp,
+                                    fontWeight: FontWeight.w700,
+                                    color: isActive ? const Color(0xFF16A34A) : statusTextColor,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12.h),
+                        child: const DottedLine(dashColor: Color(0xFFCBD5E1), dashLength: 5, dashGapLength: 4),
+                      ),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (routeName != null)
+                                  Row(
+                                    children: [
+                                      Container(
+                                        padding: EdgeInsets.all(6.r),
+                                        decoration: BoxDecoration(
+                                          color: AppTheme.primary.withOpacity(0.08),
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: Icon(Icons.directions_bus_rounded, size: 16.sp, color: AppTheme.primary),
+                                      ),
+                                      SizedBox(width: 8.w),
+                                      Expanded(
+                                        child: Text(
+                                          routeName,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(fontSize: 14.sp, fontWeight: FontWeight.w800, color: AppTheme.darkGrey),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                SizedBox(height: 6.h),
+                                if (pickupStop != null)
+                                  _ticketRow(Icons.location_on_rounded, isRtl ? 'الركوب' : 'Pickup', pickupStop),
+                                if (dropoffStop != null)
+                                  _ticketRow(Icons.location_on_rounded, isRtl ? 'الوجهة' : 'Destination', dropoffStop),
+                                if (planName != null)
+                                  _ticketRow(Icons.workspace_premium_rounded, isRtl ? 'النوع' : 'Type', planName),
+                                if (departureTimeFormatted != null)
+                                  _ticketRow(Icons.access_time_rounded, isRtl ? 'موعد الركوب' : 'Pickup time', departureTimeFormatted),
+                                if (startDateFormatted != null)
+                                  _ticketRow(Icons.event_available_rounded, isRtl ? 'يبدأ' : 'Starts', startDateFormatted),
+                                if (expiryDateFormatted != null)
+                                  _ticketRow(Icons.event_busy_rounded, isRtl ? 'ينتهي' : 'Ends', expiryDateFormatted),
+                                if (ridesText.isNotEmpty)
+                                  _ticketRow(Icons.confirmation_number_outlined, isRtl ? 'الرحلات' : 'Rides', ridesText),
+                                if (localizedPaymentMethod != null)
+                                  _ticketRow(Icons.account_balance_wallet_outlined, isRtl ? 'طريقة الدفع' : 'Payment',
+                                      pass.paymentMethod == 'card' ? pass.paymentMethodLabel(isRtl) : localizedPaymentMethod,
+                                      isLast: true),
+                              ],
+                            ),
+                          ),
+                          SizedBox(width: 10.w),
+                          Container(
+                            width: 112.w,
+                            padding: EdgeInsets.all(8.r),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(12.r),
+                              border: Border.all(color: const Color(0xFFE2E8F0)),
+                            ),
+                            child: Column(
+                              children: [
+                                BarcodeWidget(
+                                  barcode: Barcode.qrCode(),
+                                  data: qrData,
+                                  width: 94.r,
+                                  height: 94.r,
+                                  color: Colors.black,
+                                ),
+                                SizedBox(height: 8.h),
+                                Text(
+                                  isRtl ? 'اعرض هذا الرمز عند الصعود' : 'Show this code when boarding',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(fontSize: 9.sp, color: AppTheme.normalGrey, height: 1.3),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
-
-          SizedBox(height: 20.h),
-
-          // ── NOTICE IF FETCH FAILED (Rule 13) ──────────────────────────────────
-          if (_hasFetchError) ...[
-            Container(
-              padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 10.h),
-              margin: EdgeInsets.only(bottom: 16.h),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFFBEB),
-                borderRadius: BorderRadius.circular(12.r),
-                border: Border.all(color: const Color(0xFFFDE68A)),
+            ],
+          ),
+          if (_hasFetchError)
+            Padding(
+              padding: EdgeInsets.fromLTRB(16.w, 14.h, 16.w, 0),
+              child: Text(
+                isRtl
+                    ? "تعذر تحميل بعض التفاصيل الآن. تقدر تراجعها من \"اشتراكاتي\"."
+                    : "Some details could not be loaded. You can review them in \"My Subscriptions\".",
+                style: TextStyle(color: const Color(0xFF92400E), fontSize: 11.5.sp, fontWeight: FontWeight.w600),
               ),
-              child: Row(
-                children: [
-                  Icon(Icons.info_outline_rounded, color: const Color(0xFFD97706), size: 18.sp),
-                  SizedBox(width: 10.w),
-                  Expanded(
-                    child: Text(
-                      isRtl
-                          ? "تعذر تحميل بعض تفاصيل الاشتراك حالياً. يمكنك مراجعتها من \"اشتراكاتي\"."
-                          : "Unable to load some subscription details right now. You can review them in \"My Subscriptions\".",
-                      style: TextStyle(
-                        color: const Color(0xFF92400E),
-                        fontSize: 11.sp,
-                        fontWeight: FontWeight.w600,
-                      ),
+            ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(16.w, 18.h, 16.w, 20.h + MediaQuery.of(context).padding.bottom),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  height: 50.h,
+                  child: ElevatedButton.icon(
+                    onPressed: () {
+                      Navigator.pushReplacement(
+                        context,
+                        MaterialPageRoute(builder: (context) => const RegularSubscriptionMySubscriptionsScreen()),
+                      );
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.gold,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14.r)),
+                    ),
+                    icon: Icon(Icons.card_membership_rounded, color: Colors.white, size: 20.sp),
+                    label: Text(
+                      translation(context)?.goToMySubscriptions ?? (isRtl ? "الذهاب إلى اشتراكاتي" : "View My Subscriptions"),
+                      style: TextStyle(fontSize: 14.sp, fontWeight: FontWeight.w800, color: Colors.white),
                     ),
                   ),
-                ],
-              ),
-            ),
-          ],
-
-          // ── SUBSCRIPTION SUMMARY CARD (Navy Card) ─────────────────────────────
-          _buildSummaryCard(
-            isRtl: isRtl,
-            planName: planName,
-            routeName: routeName,
-            referenceCode: referenceCode,
-          ),
-
-          SizedBox(height: 14.h),
-
-          // ── ROUTE / STOPS CARD (Section 6) ────────────────────────────────────
-          if (pickupStop != null || dropoffStop != null) ...[
-            _buildRouteStopsCard(
-              isRtl: isRtl,
-              pickupStop: pickupStop,
-              dropoffStop: dropoffStop,
-              routeName: (routeName != null && (pickupStop == null || !routeName.contains(pickupStop)))
-                  ? routeName
-                  : null,
-            ),
-            SizedBox(height: 14.h),
-          ],
-
-          // ── TRIP / VALIDITY INFO (2-column tiles) ──────────────────────────────
-          _buildTripValidityCard(
-            isRtl: isRtl,
-            startDate: startDateFormatted,
-            departureTime: departureTimeFormatted,
-            expiryDate: expiryDateFormatted,
-            durationLabel: durationLabel,
-          ),
-
-          // ── USAGE SUMMARY CARD (if real data exists) ──────────────────────────
-          if (ridesRemaining != null || totalRides != null) ...[
-            SizedBox(height: 14.h),
-            _buildUsageCard(
-              isRtl: isRtl,
-              remainingRides: ridesRemaining,
-              totalRides: totalRides,
-              ridesUsed: ridesUsed,
-            ),
-          ],
-
-          // ── PAYMENT SUMMARY CARD (if real payment data exists) ────────────────
-          if (formattedPaidAmount != null || localizedPaymentMethod != null) ...[
-            SizedBox(height: 14.h),
-            _buildPaymentCard(
-              isRtl: isRtl,
-              paidAmount: formattedPaidAmount,
-              paymentMethod: localizedPaymentMethod,
-              discount: discountLabel,
-            ),
-          ],
-
-          SizedBox(height: 32.h),
-
-          // ── BUTTONS ───────────────────────────────────────────────────────────
-          SizedBox(
-            width: double.infinity,
-            height: 50.h,
-            child: ElevatedButton(
-              onPressed: () {
-                Navigator.pushReplacement(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const RegularSubscriptionMySubscriptionsScreen(),
+                ),
+                SizedBox(height: 12.h),
+                SizedBox(
+                  height: 50.h,
+                  child: OutlinedButton.icon(
+                    onPressed: () => Navigator.popUntil(context, (route) => route.isFirst),
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: AppTheme.gold, width: 1.4),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14.r)),
+                    ),
+                    icon: Icon(Icons.home_rounded, color: AppTheme.primary, size: 20.sp),
+                    label: Text(
+                      translation(context)?.goHome ?? (isRtl ? "الذهاب للرئيسية" : "Go Home"),
+                      style: TextStyle(fontSize: 14.sp, fontWeight: FontWeight.w800, color: AppTheme.primary),
+                    ),
                   ),
-                );
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.gold,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12.r),
                 ),
-                elevation: 0,
-              ),
-              child: Text(
-                translation(context)?.goToMySubscriptions ?? (isRtl ? "الذهاب إلى اشتراكاتي" : "View My Subscriptions"),
-                style: TextStyle(
-                  fontSize: 15.sp,
-                  fontWeight: FontWeight.bold,
-                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // Navy header with the green check, as on the booking confirmation
+  Widget _buildConfirmationHeader(bool isRtl) {
+    return Container(
+      height: MediaQuery.of(context).padding.top + 250.h,
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF082C69), Color(0xFF061B40)],
+        ),
+      ),
+      child: Stack(
+        children: [
+          PositionedDirectional(
+            top: -80.h,
+            end: -60.w,
+            child: Container(
+              width: 220.r,
+              height: 220.r,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white.withOpacity(0.06), width: 1.2),
               ),
             ),
           ),
-
-          SizedBox(height: 12.h),
-
-          SizedBox(
-            width: double.infinity,
-            height: 50.h,
-            child: OutlinedButton(
-              onPressed: () => Navigator.popUntil(context, (route) => route.isFirst),
-              style: OutlinedButton.styleFrom(
-                side: BorderSide(color: AppTheme.gold.withOpacity(0.2), width: 1.5.w),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12.r),
-                ),
-              ),
-              child: Text(
-                translation(context)?.goHome ?? (isRtl ? "الذهاب للرئيسية" : "Go Home"),
-                style: TextStyle(
-                  color: AppTheme.primary,
-                  fontSize: 15.sp,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
+          PositionedDirectional(
+            bottom: -40.h,
+            start: -70.w,
+            child: Container(
+              width: 200.r,
+              height: 200.r,
+              decoration: BoxDecoration(shape: BoxShape.circle, color: AppTheme.gold.withOpacity(0.05)),
             ),
           ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(16.w, MediaQuery.of(context).padding.top + 10.h, 16.w, 0),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    GestureDetector(
+                      onTap: () => Navigator.popUntil(context, (route) => route.isFirst),
+                      child: Container(
+                        padding: EdgeInsets.all(8.r),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.12),
+                          borderRadius: BorderRadius.circular(10.r),
+                        ),
+                        child: Icon(Icons.close_rounded, color: Colors.white, size: 18.sp),
+                      ),
+                    ),
+                    const Spacer(),
+                    Image.asset(
+                      'assets/images/beepgo_logo.png',
+                      height: 46.h,
+                      fit: BoxFit.contain,
+                      color: Colors.white,
+                      colorBlendMode: BlendMode.srcIn,
+                    ),
+                  ],
+                ),
+                SizedBox(height: 4.h),
+                TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0.6, end: 1.0),
+                  duration: const Duration(milliseconds: 450),
+                  curve: Curves.easeOutBack,
+                  builder: (context, scale, child) => Transform.scale(scale: scale, child: child),
+                  child: Container(
+                    width: 62.r,
+                    height: 62.r,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0xFF4ADE80), Color(0xFF16A34A)],
+                      ),
+                      boxShadow: [
+                        BoxShadow(color: const Color(0xFF22C55E).withOpacity(0.45), blurRadius: 22, spreadRadius: 2),
+                      ],
+                    ),
+                    child: Icon(Icons.check_rounded, color: Colors.white, size: 38.sp),
+                  ),
+                ),
+                SizedBox(height: 14.h),
+                Text(
+                  isRtl ? 'تم تفعيل الاشتراك بنجاح' : 'Subscription Activated',
+                  style: TextStyle(color: Colors.white, fontSize: 21.sp, fontWeight: FontWeight.w800),
+                ),
+                SizedBox(height: 4.h),
+                Text(
+                  isRtl ? 'نتمنى لك رحلات ممتعة وآمنة' : 'We wish you pleasant and safe trips',
+                  style: TextStyle(color: Colors.white.withOpacity(0.75), fontSize: 12.5.sp),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
-          SizedBox(height: 30.h),
+  Widget _ticketRow(IconData icon, String label, String value, {bool isLast = false}) {
+    return Container(
+      padding: EdgeInsets.symmetric(vertical: 7.h),
+      decoration: BoxDecoration(
+        border: isLast ? null : const Border(bottom: BorderSide(color: Color(0xFFF1F5F9))),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 14.sp, color: AppTheme.primary),
+          SizedBox(width: 6.w),
+          Text(label, style: TextStyle(fontSize: 11.sp, color: AppTheme.normalGrey)),
+          SizedBox(width: 8.w),
+          Expanded(
+            child: Text(
+              value,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.end,
+              style: TextStyle(fontSize: 12.sp, fontWeight: FontWeight.w700, color: AppTheme.darkGrey),
+            ),
+          ),
         ],
       ),
     );
@@ -622,584 +729,4 @@ class _RegularSubscriptionSuccessScreenState extends State<RegularSubscriptionSu
     );
   }
 
-  Widget _buildSummaryCard({
-    required bool isRtl,
-    String? planName,
-    String? routeName,
-    String? referenceCode,
-  }) {
-    if (planName == null && routeName == null && referenceCode == null) {
-      return const SizedBox.shrink();
-    }
-
-    return Container(
-      width: double.infinity,
-      padding: EdgeInsets.all(18.r),
-      decoration: BoxDecoration(
-        color: AppTheme.navy,
-        borderRadius: BorderRadius.circular(20.r),
-        boxShadow: [
-          BoxShadow(
-            color: AppTheme.navy.withOpacity(0.25),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (routeName != null) ...[
-                Expanded(
-                  child: Text(
-                    routeName,
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 16.5.sp,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ] else if (planName != null) ...[
-                Expanded(
-                  child: Text(
-                    planName,
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 16.sp,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ] else
-                const Spacer(),
-              if (referenceCode != null) ...[
-                SizedBox(width: 8.w),
-                Container(
-                  padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(8.r),
-                    border: Border.all(color: AppTheme.gold.withOpacity(0.6), width: 1.w),
-                  ),
-                  child: Text(
-                    referenceCode,
-                    style: TextStyle(
-                      color: AppTheme.primary,
-                      fontSize: 11.sp,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-          if (routeName != null && planName != null) ...[
-            SizedBox(height: 8.h),
-            Row(
-              children: [
-                Icon(Icons.card_membership_rounded, color: AppTheme.gold, size: 15.sp),
-                SizedBox(width: 6.w),
-                Expanded(
-                  child: Text(
-                    planName,
-                    style: TextStyle(
-                      color: Colors.white.withOpacity(0.92),
-                      fontSize: 13.sp,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildRouteStopsCard({
-    required bool isRtl,
-    String? pickupStop,
-    String? dropoffStop,
-    String? routeName,
-  }) {
-    return Container(
-      width: double.infinity,
-      padding: EdgeInsets.all(18.r),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18.r),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.025),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.timeline_rounded, color: AppTheme.primary, size: 18.sp),
-              SizedBox(width: 8.w),
-              Text(
-                isRtl ? "مسار الاشتراك" : "Subscription Route",
-                style: TextStyle(
-                  color: AppTheme.primary,
-                  fontSize: 13.sp,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
-          if (routeName != null) ...[
-            SizedBox(height: 10.h),
-            Container(
-              padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 6.h),
-              decoration: BoxDecoration(
-                color: AppTheme.veryLightGrey,
-                borderRadius: BorderRadius.circular(8.r),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.directions_bus_rounded, size: 14.sp, color: AppTheme.primary),
-                  SizedBox(width: 6.w),
-                  Expanded(
-                    child: Text(
-                      routeName,
-                      style: TextStyle(
-                        color: AppTheme.primary,
-                        fontSize: 12.sp,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-          SizedBox(height: 14.h),
-          if (pickupStop != null) ...[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(Icons.radio_button_checked_rounded, color: const Color(0xFF10B981), size: 18.sp),
-                SizedBox(width: 10.w),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        isRtl ? "نقطة الركوب" : "Pickup Stop",
-                        style: TextStyle(
-                          color: AppTheme.normalGrey,
-                          fontSize: 11.sp,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      SizedBox(height: 2.h),
-                      Text(
-                        pickupStop,
-                        style: TextStyle(
-                          color: AppTheme.darkGrey,
-                          fontSize: 13.sp,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ],
-          if (pickupStop != null && dropoffStop != null) ...[
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: isRtl ? 8.w : 8.w),
-              child: Container(
-                width: 2.w,
-                height: 22.h,
-                margin: EdgeInsets.symmetric(vertical: 2.h),
-                color: const Color(0xFFCBD5E1),
-              ),
-            ),
-          ],
-          if (dropoffStop != null) ...[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(Icons.location_on_rounded, color: const Color(0xFFEF4444), size: 18.sp),
-                SizedBox(width: 10.w),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        isRtl ? "نقطة النزول" : "Drop-off Stop",
-                        style: TextStyle(
-                          color: AppTheme.normalGrey,
-                          fontSize: 11.sp,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      SizedBox(height: 2.h),
-                      Text(
-                        dropoffStop,
-                        style: TextStyle(
-                          color: AppTheme.darkGrey,
-                          fontSize: 13.sp,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTripValidityCard({
-    required bool isRtl,
-    String? startDate,
-    String? departureTime,
-    String? expiryDate,
-    String? durationLabel,
-  }) {
-    final List<Map<String, String>> tiles = [];
-
-    if (startDate != null && startDate.isNotEmpty) {
-      tiles.add({
-        'label': isRtl ? "تاريخ البداية" : "Start Date",
-        'value': startDate,
-      });
-    }
-
-    if (departureTime != null && departureTime.isNotEmpty) {
-      tiles.add({
-        'label': isRtl ? "موعد الانطلاق" : "Departure Time",
-        'value': departureTime,
-      });
-    }
-
-    if (expiryDate != null && expiryDate.isNotEmpty) {
-      tiles.add({
-        'label': isRtl ? "تاريخ الانتهاء" : "Expiry Date",
-        'value': expiryDate,
-      });
-    }
-
-    if (durationLabel != null && durationLabel.isNotEmpty) {
-      tiles.add({
-        'label': isRtl ? "نوع/مدة الباقة" : "Plan Duration",
-        'value': durationLabel,
-      });
-    }
-
-    if (tiles.isEmpty) return const SizedBox.shrink();
-
-    return Container(
-      width: double.infinity,
-      padding: EdgeInsets.all(18.r),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18.r),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.025),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            isRtl ? "معلومات الرحلة والصلاحية" : "Trip & Validity Info",
-            style: TextStyle(
-              color: AppTheme.primary,
-              fontSize: 13.sp,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const Divider(height: 20),
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: tiles.length,
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              crossAxisSpacing: 12.w,
-              mainAxisSpacing: 12.h,
-              childAspectRatio: 2.2,
-            ),
-            itemBuilder: (context, index) {
-              final tile = tiles[index];
-              return Container(
-                padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
-                decoration: BoxDecoration(
-                  color: AppTheme.veryLightGrey,
-                  borderRadius: BorderRadius.circular(12.r),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      tile['label']!,
-                      style: TextStyle(
-                        color: AppTheme.normalGrey,
-                        fontSize: 11.sp,
-                        fontWeight: FontWeight.w500,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    SizedBox(height: 4.h),
-                    Text(
-                      tile['value']!,
-                      style: TextStyle(
-                        color: AppTheme.darkGrey,
-                        fontSize: 12.sp,
-                        fontWeight: FontWeight.w700,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildUsageCard({
-    required bool isRtl,
-    int? remainingRides,
-    int? totalRides,
-    int? ridesUsed,
-  }) {
-    final double? progress = (totalRides != null && totalRides > 0 && remainingRides != null)
-        ? (remainingRides / totalRides).clamp(0.0, 1.0)
-        : null;
-
-    return Container(
-      width: double.infinity,
-      padding: EdgeInsets.all(18.r),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18.r),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.025),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.directions_bus_rounded, color: AppTheme.primary, size: 18.sp),
-              SizedBox(width: 8.w),
-              Text(
-                isRtl ? "استهلاك الرحلات" : "Rides Usage",
-                style: TextStyle(
-                  color: AppTheme.primary,
-                  fontSize: 13.sp,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
-          const Divider(height: 20),
-          Row(
-            children: [
-              if (remainingRides != null) ...[
-                Expanded(
-                  child: Container(
-                    padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
-                    decoration: BoxDecoration(
-                      color: AppTheme.primary.withOpacity(0.06),
-                      borderRadius: BorderRadius.circular(12.r),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          isRtl ? "الرحلات المتبقية" : "Remaining Rides",
-                          style: TextStyle(color: AppTheme.normalGrey, fontSize: 11.sp),
-                        ),
-                        SizedBox(height: 4.h),
-                        Text(
-                          isRtl ? "$remainingRides رحلة" : "$remainingRides Rides",
-                          style: TextStyle(
-                            color: AppTheme.primary,
-                            fontSize: 14.sp,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-              if (remainingRides != null && totalRides != null) SizedBox(width: 12.w),
-              if (totalRides != null) ...[
-                Expanded(
-                  child: Container(
-                    padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
-                    decoration: BoxDecoration(
-                      color: AppTheme.veryLightGrey,
-                      borderRadius: BorderRadius.circular(12.r),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          isRtl ? "إجمالي الرحلات" : "Total Rides",
-                          style: TextStyle(color: AppTheme.normalGrey, fontSize: 11.sp),
-                        ),
-                        SizedBox(height: 4.h),
-                        Text(
-                          isRtl ? "$totalRides رحلة" : "$totalRides Rides",
-                          style: TextStyle(
-                            color: AppTheme.darkGrey,
-                            fontSize: 14.sp,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-          if (progress != null) ...[
-            SizedBox(height: 14.h),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8.r),
-              child: LinearProgressIndicator(
-                value: progress,
-                minHeight: 6.h,
-                backgroundColor: AppTheme.veryLightGrey,
-                valueColor: const AlwaysStoppedAnimation<Color>(AppTheme.gold),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPaymentCard({
-    required bool isRtl,
-    String? paidAmount,
-    String? paymentMethod,
-    String? discount,
-  }) {
-    return Container(
-      width: double.infinity,
-      padding: EdgeInsets.all(18.r),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18.r),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.025),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.payment_rounded, color: AppTheme.primary, size: 18.sp),
-              SizedBox(width: 8.w),
-              Text(
-                isRtl ? "بيانات الدفع" : "Payment Details",
-                style: TextStyle(
-                  color: AppTheme.primary,
-                  fontSize: 13.sp,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
-          const Divider(height: 20),
-          if (paidAmount != null) ...[
-            _buildDetailRow(
-              isRtl ? "المبلغ المدفوع" : "Amount Paid",
-              paidAmount,
-              isBold: true,
-            ),
-          ],
-          if (paymentMethod != null) ...[
-            if (paidAmount != null) SizedBox(height: 10.h),
-            _buildDetailRow(
-              isRtl ? "طريقة الدفع" : "Payment Method",
-              paymentMethod,
-            ),
-          ],
-          if (discount != null) ...[
-            SizedBox(height: 10.h),
-            _buildDetailRow(
-              isRtl ? "الخصم المطبق" : "Discount Applied",
-              discount,
-              valueColor: AppTheme.gold,
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDetailRow(
-    String label,
-    String value, {
-    bool isBold = false,
-    Color? valueColor,
-  }) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            color: AppTheme.normalGrey,
-            fontSize: 12.sp,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-        Text(
-          value,
-          style: TextStyle(
-            color: valueColor ?? (isBold ? AppTheme.primary : AppTheme.darkGrey),
-            fontSize: 13.sp,
-            fontWeight: isBold ? FontWeight.w800 : FontWeight.w600,
-          ),
-        ),
-      ],
-    );
-  }
 }

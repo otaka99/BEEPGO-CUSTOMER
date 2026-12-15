@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:beepgo_customer/gui/widgets/in_app_banner.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:intl/intl.dart';
@@ -231,7 +230,6 @@ class SubscriptionRideCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final bool isArabic = Localizations.localeOf(context).languageCode == 'ar';
     final String localeCode = Localizations.localeOf(context).languageCode;
-    final String passRef = pass.passCode.isNotEmpty ? pass.passCode : "BG-${pass.id}";
 
     final String fromStop = pass.fromStop.isNotEmpty
         ? getLocalizedValue(context, pass.fromStop)
@@ -338,47 +336,7 @@ class SubscriptionRideCard extends StatelessWidget {
                   ],
                 ),
               ),
-              GestureDetector(
-                onTap: () {
-                  Clipboard.setData(ClipboardData(text: passRef));
-                  InAppBanner.show(title: isArabic ? "تم نسخ رقم الاشتراك" : "Pass reference copied", type: InAppBannerType.success);
-                },
-                behavior: HitTestBehavior.opaque,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      isArabic ? "رقم الاشتراك" : "Pass Ref",
-                      style: TextStyle(
-                        color: const Color(0xFF8A94A6),
-                        fontSize: 10.sp,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    SizedBox(height: 2.h),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          passRef,
-                          style: TextStyle(
-                            color: const Color(0xFF082C69),
-                            fontSize: 12.sp,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.3,
-                          ),
-                        ),
-                        SizedBox(width: 4.w),
-                        Icon(
-                          Icons.copy_rounded,
-                          size: 12.sp,
-                          color: const Color(0xFF8A94A6),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
+              // pass numbers are not shown to customers
             ],
           ),
           SizedBox(height: 12.h),

@@ -13,6 +13,11 @@ enum CardPaymentOutcome { paid, failed, refunded, needsSupport, cancelled }
 /// Opens the payment page in an in-app browser tab, then waits for the backend to confirm the
 /// payment with PayTabs (it checks on every return to the app and every few seconds).
 class CardPaymentFlow {
+  /// TEMPORARY, for testing: subscription checkouts also offer the BeepGo wallet.
+  /// Set to false to go back to card only (management decision 2026-12-14).
+  /// The server must allow it too: PAYMENTS_SUBSCRIPTIONS_CARD_ONLY=false.
+  static const bool walletForSubscriptionsTesting = true;
+
   /// Throws if the payment page cannot be opened (message is shown to the customer as is).
   static Future<CardPaymentOutcome> payPass(BuildContext context, {required String passId, bool policyAccepted = false}) async {
     final vm = serviceLocator<ThisApplicationViewModel>();

@@ -447,11 +447,6 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                 'الحجز المرتبط',
                 style: TextStyle(fontSize: 13.sp, fontWeight: FontWeight.bold, color: AppTheme.primary),
               ),
-              const Spacer(),
-              Text(
-                '#${res.ticketNumber}',
-                style: TextStyle(fontSize: 12.sp, fontWeight: FontWeight.w600, color: AppTheme.normalGrey),
-              ),
             ],
           ),
           SizedBox(height: 8.h),

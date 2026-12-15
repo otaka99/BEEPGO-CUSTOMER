@@ -95,7 +95,6 @@ class _RegularSubscriptionPassScreenState extends State<RegularSubscriptionPassS
   String _formatTime(String? rawTime, String locale) {
     if (rawTime == null || rawTime.trim().isEmpty) return '—';
     final localized = Tools.formatTimeLocalized(rawTime, locale);
-    // formatEstimatedTime already adds the "~" (approximate) mark
     return Tools.formatEstimatedTime(localized);
   }
 
@@ -356,14 +355,41 @@ class _RegularSubscriptionPassScreenState extends State<RegularSubscriptionPassS
                 icon: Icons.card_membership_rounded,
                 content: Column(
                   children: [
-                    _buildInfoRow(isRtl ? "النوع" : "Type", typeLabel),
+                    _buildInfoRow(Icons.workspace_premium_rounded, AppTheme.gold,
+                        isRtl ? "النوع" : "Type", typeLabel),
                     _buildInfoDivider(),
-                    _buildInfoRow(isRtl ? "يبدأ في" : "Starts", formattedStartDate),
+                    _buildInfoRow(pass?.isRoundTrip == true ? Icons.swap_horiz_rounded : Icons.arrow_forward_rounded,
+                        AppTheme.primary,
+                        isRtl ? "الاتجاه" : "Direction",
+                        pass?.isRoundTrip == true
+                            ? (isRtl ? "ذهاب وعودة" : "Round trip")
+                            : (isRtl ? "ذهاب فقط" : "One way")),
+                    if (departureTime != null && departureTime.isNotEmpty) ...[
+                      _buildInfoDivider(),
+                      _buildInfoRow(Icons.schedule_rounded, AppTheme.primary,
+                          isRtl ? "موعد الركوب" : "Pickup time", _formatTime(departureTime, locale)),
+                    ],
+                    if (ridesLimit != null && ridesLimit > 0) ...[
+                      _buildInfoDivider(),
+                      _buildInfoRow(Icons.confirmation_number_rounded, AppTheme.gold,
+                          isRtl ? "عدد الرحلات" : "Rides",
+                          isRtl ? "$ridesLimit رحلة" : "$ridesLimit rides"),
+                    ],
                     _buildInfoDivider(),
-                    _buildInfoRow(isRtl ? "ينتهي في" : "Ends", formattedExpiryDate),
+                    _buildInfoRow(Icons.event_available_rounded, const Color(0xFF16A34A),
+                        isRtl ? "يبدأ في" : "Starts", formattedStartDate),
+                    _buildInfoDivider(),
+                    _buildInfoRow(Icons.event_busy_rounded, const Color(0xFFDC2626),
+                        isRtl ? "ينتهي في" : "Ends", formattedExpiryDate),
                     if (pass != null) ...[
                       _buildInfoDivider(),
-                      _buildInfoRow(isRtl ? "طريقة الدفع" : "Paid with", pass.paymentMethodLabel(isRtl)),
+                      _buildInfoRow(
+                          pass.paymentMethod == 'card'
+                              ? Icons.credit_card_rounded
+                              : Icons.account_balance_wallet_rounded,
+                          AppTheme.primary,
+                          isRtl ? "طريقة الدفع" : "Paid with",
+                          pass.paymentMethodLabel(isRtl)),
                     ],
                   ],
                 ),
@@ -438,18 +464,29 @@ class _RegularSubscriptionPassScreenState extends State<RegularSubscriptionPassS
     );
   }
 
-  Widget _buildInfoRow(String label, String value) {
+  // icon + label on the start side, the value aligned to the end edge on every row (no staircase)
+  Widget _buildInfoRow(IconData icon, Color color, String label, String value) {
     return Padding(
-      padding: EdgeInsets.symmetric(vertical: 4.h),
+      padding: EdgeInsets.symmetric(vertical: 2.h),
       child: Row(
         children: [
+          Container(
+            width: 32.r,
+            height: 32.r,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(10.r),
+            ),
+            child: Icon(icon, size: 17.sp, color: color),
+          ),
+          SizedBox(width: 10.w),
           Text(label, style: TextStyle(color: const Color(0xFF64748B), fontSize: 13.sp, fontWeight: FontWeight.w600)),
-          const Spacer(),
-          Flexible(
+          SizedBox(width: 12.w),
+          Expanded(
             child: Text(
               value,
               textAlign: TextAlign.end,
-              style: TextStyle(color: AppTheme.primary, fontSize: 13.5.sp, fontWeight: FontWeight.w800),
+              style: TextStyle(color: AppTheme.primary, fontSize: 14.sp, fontWeight: FontWeight.w800),
             ),
           ),
         ],
@@ -690,13 +727,25 @@ class _RegularSubscriptionPassScreenState extends State<RegularSubscriptionPassS
         children: [
           Row(
             children: [
-              Icon(icon, color: AppTheme.primary, size: 17.sp),
-              SizedBox(width: 8.w),
+              Container(
+                width: 34.r,
+                height: 34.r,
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFF082C69), Color(0xFF0E4AA8)],
+                  ),
+                  borderRadius: BorderRadius.circular(10.r),
+                ),
+                child: Icon(icon, color: AppTheme.gold, size: 18.sp),
+              ),
+              SizedBox(width: 10.w),
               Text(
                 title,
                 style: TextStyle(
                   color: AppTheme.primary,
-                  fontSize: 13.sp,
+                  fontSize: 15.sp,
                   fontWeight: FontWeight.w800,
                 ),
               ),

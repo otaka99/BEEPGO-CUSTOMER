@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:beepgo_customer/gui/screens/favorite_places_screen.dart';
 import 'package:beepgo_customer/utils/saved_location.dart';
 import '../../main.dart';
 import '../../utils/tools.dart';
@@ -24,8 +23,6 @@ import 'package:beepgo_customer/gui/widgets/driver_rating_bottom_sheet.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'track_bus_screen.dart';
 import 'notifications_screen.dart';
-import 'support/support_home_screen.dart';
-import 'wallet_screen.dart';
 import 'subscription_discovery_screen.dart';
 import 'package:beepgo_customer/connection/all_apis.dart';
 import 'package:flutter/foundation.dart';
@@ -189,112 +186,6 @@ class HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
         reservation: nextReservation,
         onReturnedFromTracking: () => _refreshData(m),
         onViewDetails: () => MyHomePage.homeKey.currentState?.setIndex(2),
-      ),
-    );
-  }
-
-  // ─── Quick Actions: Subscriptions / Wallet / Places / Support ──────────────
-
-  Widget _buildQuickActions(ThisApplicationViewModel m) {
-    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
-    final balance = m.currentUser?.wallet;
-    final balanceText = balance != null ? Tools.formatPrice(m, balance, Localizations.localeOf(context).languageCode) : null;
-
-    // Shortcuts not already on this screen (booking is the search bar above):
-    // Wallet · My places (one-tap booking from saved places) · Support.
-    // Subscriptions are not here: they have their own tab in the bottom bar.
-    final actions = [
-      {
-        'icon': Icons.account_balance_wallet_rounded,
-        'title': isArabic ? 'المحفظة' : 'Wallet',
-        'subtitle': balanceText,
-        'color': _navy,
-        'page': const WalletScreen(),
-      },
-      {
-        'icon': Icons.bookmark_rounded,
-        'title': isArabic ? 'أماكني' : 'My places',
-        'color': _navy,
-        'page': const FavoritePlacesScreen(),
-      },
-      {
-        'icon': Icons.support_agent_rounded,
-        'title': isArabic ? 'الدعم' : 'Support',
-        'color': _navy,
-        'page': const SupportHomeScreen(),
-      },
-    ];
-
-    return Padding(
-      padding: EdgeInsets.fromLTRB(16.w, 16.h, 16.w, 0),
-      child: IntrinsicHeight(
-        child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: List.generate(actions.length, (index) {
-          final a = actions[index];
-          return Expanded(
-            child: Padding(
-              padding: EdgeInsetsDirectional.only(end: index == actions.length - 1 ? 0 : 8.w),
-              child: GestureDetector(
-                onTap: () {
-                  if (m.isLoggedIn != true) {
-                    showLoginDialog(context, a['page'] as StatefulWidget);
-                    return;
-                  }
-                  Navigator.push(context, MaterialPageRoute(builder: (_) => a['page'] as Widget));
-                },
-                child: Container(
-                  padding: EdgeInsets.symmetric(vertical: 14.h, horizontal: 6.w),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16.r),
-                    border: Border.all(color: const Color(0xFFEEF2F6)),
-                    boxShadow: [
-                      BoxShadow(
-                        color: _navy.withValues(alpha: 0.06),
-                        blurRadius: 10,
-                        offset: const Offset(0, 3),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Container(
-                        width: 46.r,
-                        height: 46.r,
-                        decoration: BoxDecoration(
-                          color: _navy.withValues(alpha: 0.07),
-                          borderRadius: BorderRadius.circular(14.r),
-                        ),
-                        child: Icon(a['icon'] as IconData, color: _navy, size: 24.sp),
-                      ),
-                      SizedBox(height: 8.h),
-                      Text(
-                        a['title'] as String,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 13.5.sp, fontWeight: FontWeight.w800, color: _txtPrimary),
-                      ),
-                      if (a['subtitle'] != null) ...[
-                        SizedBox(height: 1.h),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            a['subtitle'] as String,
-                            maxLines: 1,
-                            style: TextStyle(fontSize: 10.5.sp, fontWeight: FontWeight.w800, color: _navy),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          );
-        }),
-        ),
       ),
     );
   }
@@ -497,17 +388,23 @@ class HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
                   children: [
                     _HomeHeroHeader(
                       unseenNotificationsCount: m.unseenNotificationsCount,
+                      // "احجز" opens the trips list without the keyboard
                       onBookShuttle: () {
                         Navigator.push(
                           context,
-                          // opened from the search bar: the search field is focused with the keyboard up
+                          MaterialPageRoute(builder: (_) => const ShuttleDiscoveryScreen()),
+                        );
+                      },
+                      // tapping the search text opens it with the search field focused
+                      onSearch: () {
+                        Navigator.push(
+                          context,
                           MaterialPageRoute(builder: (_) => const ShuttleDiscoveryScreen(focusSearch: true)),
                         );
                       },
                     ),
                     // a commuter opens the app for the next trip: show it first
                     _buildUpcomingSection(m),
-                    _buildQuickActions(m),
                     DestinationSlider(onShowMap: _openMapForNearestRoutes),
                     _buildSubscriptionPromo(),
                     SizedBox(height: 20.h),
@@ -526,11 +423,13 @@ class HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
 
 class _HomeHeroHeader extends StatelessWidget {
   final VoidCallback onBookShuttle;
+  final VoidCallback onSearch;
   final int unseenNotificationsCount;
 
   const _HomeHeroHeader({
     Key? key,
     required this.onBookShuttle,
+    required this.onSearch,
     this.unseenNotificationsCount = 0,
   }) : super(key: key);
 
@@ -646,7 +545,7 @@ class _HomeHeroHeader extends StatelessWidget {
                     button: true,
                     label: isArabic ? 'احجز رحلة شاتل' : 'Book a shuttle',
                     child: GestureDetector(
-                      onTap: onBookShuttle,
+                      onTap: onSearch,
                       child: Container(
                         height: 52.h,
                         padding: EdgeInsetsDirectional.fromSTEB(16.w, 6.h, 6.w, 6.h),
@@ -670,7 +569,9 @@ class _HomeHeroHeader extends StatelessWidget {
                                 ),
                               ),
                             ),
-                            Container(
+                            GestureDetector(
+                              onTap: onBookShuttle,
+                              child: Container(
                               height: double.infinity,
                               alignment: Alignment.center,
                               padding: EdgeInsets.symmetric(horizontal: 16.w),
@@ -693,6 +594,7 @@ class _HomeHeroHeader extends StatelessWidget {
                                   ),
                                 ],
                               ),
+                            ),
                             ),
                           ],
                         ),
@@ -1145,7 +1047,7 @@ class _UpcomingTripCardState extends State<_UpcomingTripCard> {
         ? Tools.formatTimeLocalized(originTime, Localizations.localeOf(context).languageCode)
         : '--:--';
 
-    // 2. Customer pickup estimated time (preserve '~')
+    // 2. Customer pickup estimated time
     final pickupTime = res.plannedStartTime ?? '';
     final formattedPickupTime = pickupTime.isNotEmpty
         ? Tools.formatEstimatedTime(Tools.formatTimeLocalized(pickupTime, Localizations.localeOf(context).languageCode))

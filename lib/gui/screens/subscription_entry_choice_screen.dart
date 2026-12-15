@@ -40,8 +40,13 @@ class SubscriptionEntryChoiceScreen extends StatelessWidget {
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
         backgroundColor: _bg,
-        body: SingleChildScrollView(
+        // the cards sit lower and the button stays at the bottom, so the page is filled
+        body: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
           physics: const BouncingScrollPhysics(),
+          child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: constraints.maxHeight),
+          child: IntrinsicHeight(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -49,7 +54,7 @@ class SubscriptionEntryChoiceScreen extends StatelessWidget {
                 children: [
                   // Navy Hero Header
                   Container(
-                    height: MediaQuery.of(context).padding.top + 200.h,
+                    height: MediaQuery.of(context).padding.top + 250.h,
                     decoration: const BoxDecoration(
                       gradient: LinearGradient(
                         begin: Alignment.topLeft,
@@ -137,8 +142,7 @@ class SubscriptionEntryChoiceScreen extends StatelessWidget {
 
                   // White Panel with Subscription Type Cards
                   Container(
-                    // a little lower, so the cards fill more of the page
-                    margin: EdgeInsets.fromLTRB(16.w, MediaQuery.of(context).padding.top + 180.h, 16.w, 0),
+                    margin: EdgeInsets.fromLTRB(16.w, MediaQuery.of(context).padding.top + 215.h, 16.w, 0),
                     padding: EdgeInsets.all(16.r),
                     decoration: BoxDecoration(
                       color: Colors.white,
@@ -194,10 +198,10 @@ class SubscriptionEntryChoiceScreen extends StatelessWidget {
                 ],
               ),
 
+              const Spacer(),
               // Continue Button
               Padding(
-                // moves down with the cards; the grey page shows between them
-                padding: EdgeInsets.fromLTRB(16.w, 36.h, 16.w, 24.h),
+                padding: EdgeInsets.fromLTRB(16.w, 28.h, 16.w, 28.h),
                 child: SizedBox(
                   height: 54.h,
                   child: ElevatedButton(
@@ -228,6 +232,9 @@ class SubscriptionEntryChoiceScreen extends StatelessWidget {
               ),
             ],
           ),
+          ),
+          ),
+        ),
         ),
       ),
     );
@@ -248,7 +255,7 @@ class SubscriptionEntryChoiceScreen extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(16.r),
         child: Container(
-          padding: EdgeInsets.fromLTRB(12.w, 26.h, 12.w, 20.h),
+          padding: EdgeInsets.fromLTRB(12.w, 34.h, 12.w, 26.h),
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(16.r),
@@ -261,40 +268,40 @@ class SubscriptionEntryChoiceScreen extends StatelessWidget {
             children: [
               // Icon Circle
               Container(
-                width: 66.r,
-                height: 66.r,
+                width: 76.r,
+                height: 76.r,
                 decoration: BoxDecoration(
                   color: isActive ? const Color(0xFFF1F5F9) : const Color(0xFFF8FAFC),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
                   icon,
-                  size: 28.sp,
+                  size: 32.sp,
                   color: isActive ? _gold : _neutral.withOpacity(0.6),
                 ),
               ),
-              SizedBox(height: 10.h),
+              SizedBox(height: 16.h),
               Text(
                 title,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 13.sp,
+                  fontSize: 14.5.sp,
                   fontWeight: FontWeight.w800,
                   color: isActive ? _txtPrimary : _neutral,
                 ),
               ),
-              SizedBox(height: 6.h),
+              SizedBox(height: 8.h),
               Text(
                 subtitle,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 11.sp,
+                  fontSize: 12.sp,
                   color: _neutral,
-                  height: 1.45,
+                  height: 1.5,
                 ),
               ),
               const Spacer(),
-              SizedBox(height: 10.h),
+              SizedBox(height: 16.h),
               if (badgeText != null)
                 Container(
                   padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),

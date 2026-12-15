@@ -164,8 +164,10 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
             return;
           }
         }
-        // subscriptions are paid by card only (PayTabs payment page)
-        final outcome = await CardPaymentFlow.payPass(context, passId: _pendingPassId!);
+        // subscriptions are paid by card (PayTabs payment page); wallet only while testing
+        final outcome = (CardPaymentFlow.walletForSubscriptionsTesting && _payment == 0)
+            ? await widget.api.payPass(_pendingPassId!).then((_) => CardPaymentOutcome.paid)
+            : await CardPaymentFlow.payPass(context, passId: _pendingPassId!);
         if (outcome != CardPaymentOutcome.paid) {
           // a refunded pass can no longer be paid: a new one is created next time
           if (outcome == CardPaymentOutcome.refunded || outcome == CardPaymentOutcome.needsSupport) {
@@ -604,10 +606,23 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
             value: 2,
             icon: Icons.credit_card_rounded,
             title: 'بطاقة ائتمان',
-            subtitle: 'الاشتراكات تُدفع بالبطاقة فقط عبر صفحة دفع آمنة.',
+            subtitle: CardPaymentFlow.walletForSubscriptionsTesting
+                ? 'صفحة دفع آمنة.'
+                : 'الاشتراكات تُدفع بالبطاقة فقط عبر صفحة دفع آمنة.',
             enabled: true,
             locked: locked,
           ),
+          if (CardPaymentFlow.walletForSubscriptionsTesting) ...[
+            SizedBox(height: 8.h),
+            _paymentOption(
+              value: 0,
+              icon: Icons.account_balance_wallet_rounded,
+              title: 'محفظة BeepGo',
+              subtitle: _walletSubtitle(),
+              enabled: true,
+              locked: locked,
+            ),
+          ],
           SizedBox(height: 16.h),
         ],
         // Payment methods — same options and look as the one-way checkout
@@ -729,9 +744,12 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
     required bool locked,
   }) {
     final bool isSelected = enabled &&
-        (widget.subscription ? value == 2 : _payment == value);
+        (widget.subscription
+            ? value == (CardPaymentFlow.walletForSubscriptionsTesting && _payment == 0 ? 0 : 2)
+            : _payment == value);
     return GestureDetector(
-      onTap: !enabled || locked || widget.subscription || value == null
+      onTap: !enabled || locked || value == null ||
+              (widget.subscription && !CardPaymentFlow.walletForSubscriptionsTesting)
           ? null
           : () => setState(() => _payment = value),
       child: Opacity(

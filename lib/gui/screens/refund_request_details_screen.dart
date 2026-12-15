@@ -607,11 +607,6 @@ class _RefundRequestDetailsScreenState extends State<RefundRequestDetailsScreen>
                           title: translation(context)?.bookingReview ?? 'بيانات الحجز',
                           icon: Icons.confirmation_number_outlined,
                           children: [
-                            if (_request!.bookingRef != null)
-                              _buildInfoRow(
-                                isArabic ? 'رقم الحجز' : 'Booking Ref',
-                                _request!.bookingRef!,
-                              ),
                             if (_request!.routeName != null)
                               _buildInfoRow(
                                 isArabic ? 'المسار' : 'Route',

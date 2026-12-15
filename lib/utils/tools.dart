@@ -100,7 +100,8 @@ class Tools {
   /// Text that is already 12-hour is returned unchanged.
   static String to12h(dynamic value, [String? localeCode]) {
     if (value == null) return '';
-    final s = value.toString().trim();
+    // no "~" approximation marks: every time shown in the app is already an estimate
+    final s = value.toString().replaceAll('~', '').trim();
     if (s.isEmpty) return '';
     if (RegExp(r'\d\s*(AM|PM|am|pm|ص|م)(?!\S)').hasMatch(s)) return s;
     final m = RegExp(r'(\d{1,2}):(\d{2})').firstMatch(s);
@@ -112,13 +113,8 @@ class Tools {
 
   static String formatEstimatedTime(dynamic timeValue) {
     if (timeValue == null) return "";
-    String s = to12h(timeValue);
-    if (s.isEmpty) return "";
-    if (s.endsWith('~')) {
-      final cleaned = s.substring(0, s.length - 1).trim();
-      return '$cleaned ~';
-    }
-    return '$s ~';
+    // shown without a "~" mark: all trip times are estimates already
+    return to12h(timeValue);
   }
 
   static String formatTimeLocalized(dynamic timeValue, String localeCode) {

@@ -104,31 +104,11 @@ class _BookingConfirmationScreenState extends State<BookingConfirmationScreen> {
     thisAppModel.getReservationsEndpoint();
   }
 
-  String? get _bookingRef {
-    final res = _reservation;
-    if (res == null) return null;
-    final ticket = res.ticketNumber;
-    if (ticket != null && ticket.isNotEmpty) {
-      return ticket.toUpperCase().startsWith('BG-') ? ticket : 'BG-$ticket';
-    }
-    return 'BG-${res.id}';
-  }
-
-  void _copyBookingRef(bool isRtl) {
-    final ref = _bookingRef;
-    if (ref == null) return;
-    Clipboard.setData(ClipboardData(text: ref));
-    InAppBanner.show(title: isRtl ? 'تم نسخ رقم الحجز' : 'Booking number copied', type: InAppBannerType.success);
-  }
-
   void _shareTripDetails(bool isRtl) {
     final d = widget.data;
     final StringBuffer buffer = StringBuffer();
     buffer.writeln(isRtl ? "تفاصيل تذكرة بيب جو 🎫" : "BeepGo Ticket Details 🎫");
     buffer.writeln("━━━━━━━━━━━━━━━━━━━");
-    if (_bookingRef != null) {
-      buffer.writeln("${isRtl ? 'رقم الحجز' : 'Booking Ref'}: $_bookingRef");
-    }
     buffer.writeln("${isRtl ? 'مسار الرحلة' : 'Route'}: ${d.routeTitle}");
     buffer.writeln("${isRtl ? 'نقطة الركوب' : 'Pickup'}: ${d.pickupName}");
     buffer.writeln("${isRtl ? 'الوجهة' : 'Dropoff'}: ${d.destinationName}");
@@ -165,7 +145,7 @@ class _BookingConfirmationScreenState extends State<BookingConfirmationScreen> {
       'dates': '${fmt(start)}/${fmt(end)}',
       'ctz': 'Africa/Cairo',
       'location': d.pickupName,
-      'details': _bookingRef != null ? '${isRtl ? 'رقم الحجز' : 'Booking'}: $_bookingRef' : '',
+      'details': '',
     });
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
@@ -402,7 +382,6 @@ class _BookingConfirmationScreenState extends State<BookingConfirmationScreen> {
 
   Widget _buildTicketCard(bool isRtl) {
     final d = widget.data;
-    final ref = _bookingRef;
     final qrData = _reservation != null ? '${_reservation!.ticketNumber ?? _reservation!.id}' : null;
 
     return Container(
@@ -421,47 +400,14 @@ class _BookingConfirmationScreenState extends State<BookingConfirmationScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Row 1: Booking Number & Payment Status
+          // Row 1: Payment Status (booking numbers are not shown to customers)
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      isRtl ? 'رقم الحجز' : 'Booking Number',
-                      style: TextStyle(fontSize: 10.5.sp, color: _neutral),
-                    ),
-                    SizedBox(height: 2.h),
-                    if (ref != null)
-                      GestureDetector(
-                        onTap: () => _copyBookingRef(isRtl),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Flexible(
-                              child: Text(
-                                ref,
-                                textDirection: TextDirection.ltr,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 15.sp,
-                                  fontWeight: FontWeight.w800,
-                                  color: _txtPrimary,
-                                  letterSpacing: 0.3,
-                                ),
-                              ),
-                            ),
-                            SizedBox(width: 6.w),
-                            Icon(Icons.copy_rounded, size: 15.sp, color: _navy),
-                          ],
-                        ),
-                      )
-                    else
-                      _buildSkeleton(width: 140.w, height: 16.h, show: _isResolving),
-                  ],
+                child: Text(
+                  isRtl ? 'تم تأكيد حجزك' : 'Your booking is confirmed',
+                  style: TextStyle(fontSize: 14.sp, fontWeight: FontWeight.w800, color: _txtPrimary),
                 ),
               ),
               Container(

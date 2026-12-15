@@ -31,6 +31,7 @@ class _WaitlistCheckoutScreenState extends State<WaitlistCheckoutScreen> {
   Map<String, dynamic>? _pass;
   String? _error;
   bool _paying = false;
+  bool _payByWallet = false; // testing only, see CardPaymentFlow.walletForSubscriptionsTesting
   // the cancellation & compensation policy must be accepted before paying
   bool _policyAccepted = false;
   Timer? _ticker;
@@ -86,8 +87,10 @@ class _WaitlistCheckoutScreenState extends State<WaitlistCheckoutScreen> {
     final vm = serviceLocator<ThisApplicationViewModel>();
     setState(() => _paying = true);
     try {
-      // subscriptions are paid by card only (PayTabs payment page)
-      final outcome = await CardPaymentFlow.payPass(context, passId: passId, policyAccepted: _policyAccepted);
+      // subscriptions are paid by card (PayTabs payment page); wallet only while testing
+      final outcome = (CardPaymentFlow.walletForSubscriptionsTesting && _payByWallet)
+          ? await widget.api.payPass(passId, policyAccepted: _policyAccepted).then((_) => CardPaymentOutcome.paid)
+          : await CardPaymentFlow.payPass(context, passId: passId, policyAccepted: _policyAccepted);
       if (outcome != CardPaymentOutcome.paid) {
         if (!mounted) return;
         setState(() => _paying = false);
@@ -229,9 +232,23 @@ class _WaitlistCheckoutScreenState extends State<WaitlistCheckoutScreen> {
         ),
         SizedBox(height: 16.h),
         const FlowSectionTitle('طريقة الدفع'),
-        // subscriptions are paid by card only
-        _paymentOption(Icons.credit_card_rounded, 'بطاقة ائتمان',
-            'الاشتراكات تُدفع بالبطاقة فقط عبر صفحة دفع آمنة.', selected: true),
+        // subscriptions are paid by card; the wallet is offered only while testing
+        if (!CardPaymentFlow.walletForSubscriptionsTesting)
+          _paymentOption(Icons.credit_card_rounded, 'بطاقة ائتمان',
+              'الاشتراكات تُدفع بالبطاقة فقط عبر صفحة دفع آمنة.', selected: true)
+        else ...[
+          GestureDetector(
+            onTap: _paying ? null : () => setState(() => _payByWallet = false),
+            child: _paymentOption(Icons.credit_card_rounded, 'بطاقة ائتمان', 'صفحة دفع آمنة.',
+                selected: !_payByWallet),
+          ),
+          SizedBox(height: 8.h),
+          GestureDetector(
+            onTap: _paying ? null : () => setState(() => _payByWallet = true),
+            child: _paymentOption(Icons.account_balance_wallet_rounded, 'محفظة BeepGo', null,
+                selected: _payByWallet),
+          ),
+        ],
         SizedBox(height: 16.h),
         const FlowSectionTitle('تفاصيل السعر'),
         Container(

@@ -152,60 +152,6 @@ class _RegularSubscriptionDetailsScreenState extends State<RegularSubscriptionDe
     }
   }
 
-  Widget _buildPlanBadge(String text, bool isPlanSelected, {bool isDiscount = false}) {
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h),
-      decoration: BoxDecoration(
-        color: isDiscount
-            ? (isPlanSelected ? AppTheme.gold : AppTheme.gold.withOpacity(0.15))
-            : (isPlanSelected ? Colors.white24 : AppTheme.primary.withOpacity(0.08)),
-        borderRadius: BorderRadius.circular(8.r),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(
-          color: isPlanSelected ? Colors.white : (isDiscount ? AppTheme.gold : AppTheme.primary),
-          fontSize: 10.sp,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildBreakdownMetric({
-    required String label,
-    required String value,
-    required bool isSelected,
-    bool isHighlight = false,
-    bool isStrikethrough = false,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            color: isSelected ? Colors.white70 : AppTheme.normalGrey,
-            fontSize: 10.sp,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-        SizedBox(height: 2.h),
-        Text(
-          value,
-          style: TextStyle(
-            color: isHighlight
-                ? AppTheme.gold
-                : (isSelected ? Colors.white : AppTheme.darkGrey),
-            fontSize: isHighlight ? 14.sp : 12.sp,
-            fontWeight: isHighlight ? FontWeight.w800 : FontWeight.w700,
-            decoration: isStrikethrough ? TextDecoration.lineThrough : null,
-          ),
-        ),
-      ],
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final route = widget.state.selectedRoute;
@@ -388,7 +334,6 @@ class _RegularSubscriptionDetailsScreenState extends State<RegularSubscriptionDe
                         (plan.periodType != null && _selectedPlan.periodType == plan.periodType);
                     final isMonthly = plan.isMonthly;
                     final displayName = plan.localizedName(isAr);
-                    final typeLabel = plan.localizedTypeLabel(isAr);
 
                     final isCardLoading = _quotesLoadingByPlanId[plan.id] ?? false;
                     final cardQuote = _quotesByPlanId[plan.id];
@@ -419,10 +364,10 @@ class _RegularSubscriptionDetailsScreenState extends State<RegularSubscriptionDe
                       },
                       child: Container(
                         margin: EdgeInsets.only(bottom: 14.h),
-                        padding: EdgeInsets.all(16.r),
+                        padding: EdgeInsets.all(18.r),
                         decoration: BoxDecoration(
                           color: isPlanSelected ? AppTheme.primary : Colors.white,
-                          borderRadius: BorderRadius.circular(16.r),
+                          borderRadius: BorderRadius.circular(18.r),
                           border: isPlanSelected
                               ? Border.all(color: AppTheme.gold, width: 2.w)
                               : Border.all(color: AppTheme.lightGrey, width: 1.w),
@@ -434,173 +379,175 @@ class _RegularSubscriptionDetailsScreenState extends State<RegularSubscriptionDe
                             )
                           ],
                         ),
+                        // name on top; the price sits on its own line below it (not next to the name).
+                        // The route's trip type and the plan type are not repeated here.
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Container(
-                                  width: 22.w,
-                                  height: 22.h,
-                                  margin: EdgeInsets.only(top: 2.h),
+                                  width: 22.r,
+                                  height: 22.r,
                                   decoration: BoxDecoration(
-                                    color: isPlanSelected ? AppTheme.primary : Colors.transparent,
+                                    color: isPlanSelected ? Colors.white : Colors.transparent,
                                     shape: BoxShape.circle,
                                     border: Border.all(
-                                      color: isPlanSelected ? AppTheme.primary : AppTheme.normalGrey,
+                                      color: isPlanSelected ? Colors.white : AppTheme.normalGrey,
                                       width: 2.w,
                                     ),
                                   ),
                                   child: isPlanSelected
-                                      ? Icon(Icons.check, color: Colors.white, size: 13.sp)
+                                      ? Icon(Icons.check_rounded, color: AppTheme.primary, size: 14.sp)
                                       : null,
                                 ),
                                 SizedBox(width: 12.w),
                                 Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          Flexible(
-                                            child: Text(
-                                              displayName,
-                                              style: TextStyle(
-                                                color: isPlanSelected ? Colors.white : AppTheme.darkGrey,
-                                                fontSize: 15.sp,
-                                                fontWeight: FontWeight.bold,
-                                              ),
-                                            ),
-                                          ),
-                                          if (isMonthly) ...[
-                                            SizedBox(width: 8.w),
-                                            Container(
-                                              padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 2.h),
-                                              decoration: BoxDecoration(
-                                                color: AppTheme.gold,
-                                                borderRadius: BorderRadius.circular(8.r),
-                                              ),
-                                              child: Text(
-                                                translation(context)?.bestOffer ?? (isAr ? "توفير أكبر" : "Best Offer"),
-                                                style: TextStyle(
-                                                  color: Colors.white,
-                                                  fontSize: 9.sp,
-                                                  fontWeight: FontWeight.bold,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ],
-                                      ),
-                                      // the labels side by side on one line
-                                      Padding(
-                                        padding: EdgeInsets.only(top: 10.h),
-                                        child: SingleChildScrollView(
-                                          scrollDirection: Axis.horizontal,
-                                          child: Row(
-                                            children: [
-                                              RoundTripBadge(
-                                                oneWay: !route.supportsRoundTrip,
-                                                compact: true,
-                                                inverted: isPlanSelected,
-                                              ),
-                                              SizedBox(width: 6.w),
-                                              _buildPlanBadge(
-                                                isAr ? "نوع الاشتراك: $typeLabel" : "Type: $typeLabel",
-                                                isPlanSelected,
-                                              ),
-                                              if (discountPct > 0) ...[
-                                                SizedBox(width: 6.w),
-                                                _buildPlanBadge(
-                                                  isAr
-                                                      ? "خصم ${_formatAmount(discountPct)}%"
-                                                      : "${_formatAmount(discountPct)}% Discount",
-                                                  isPlanSelected,
-                                                  isDiscount: true,
-                                                ),
-                                              ],
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                    ],
+                                  child: Text(
+                                    displayName,
+                                    style: TextStyle(
+                                      color: isPlanSelected ? Colors.white : AppTheme.darkGrey,
+                                      fontSize: 17.sp,
+                                      fontWeight: FontWeight.w800,
+                                    ),
                                   ),
                                 ),
-                                SizedBox(width: 8.w),
-                                if (isCardLoading)
+                                if (isMonthly)
+                                  Container(
+                                    padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
+                                    decoration: BoxDecoration(
+                                      color: AppTheme.gold,
+                                      borderRadius: BorderRadius.circular(20.r),
+                                    ),
+                                    child: Text(
+                                      translation(context)?.bestOffer ?? (isAr ? "توفير أكبر" : "Best Offer"),
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 11.sp,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            SizedBox(height: 14.h),
+                            Container(
+                              height: 1,
+                              color: isPlanSelected ? Colors.white.withOpacity(0.14) : const Color(0xFFEEF2F6),
+                            ),
+                            SizedBox(height: 12.h),
+                            if (isCardLoading)
+                              Row(
+                                children: [
                                   SizedBox(
-                                    width: 20.w,
-                                    height: 20.h,
+                                    width: 16.r,
+                                    height: 16.r,
                                     child: CircularProgressIndicator(
                                       color: isPlanSelected ? Colors.white : AppTheme.primary,
                                       strokeWidth: 2,
                                     ),
-                                  )
-                                else if (cardError != null)
-                                  IconButton(
-                                    onPressed: _calculateAllQuotes,
-                                    icon: Icon(
-                                      Icons.refresh_rounded,
-                                      color: isPlanSelected ? Colors.white : AppTheme.error,
-                                      size: 20.sp,
-                                    ),
-                                    tooltip: isAr ? "إعادة احتساب السعر" : "Retry Quote",
-                                  )
-                              ],
-                            ),
-
-                            // Authoritative Price Breakdown Box
-                            if (cardQuote != null && finalVal != null && subtotalVal != null) ...[
-                              SizedBox(height: 12.h),
-                              Container(
-                                padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
-                                decoration: BoxDecoration(
-                                  color: isPlanSelected
-                                      ? Colors.white.withOpacity(0.1)
-                                      : const Color(0xFFF8FAFC),
-                                  borderRadius: BorderRadius.circular(12.r),
-                                  border: Border.all(
-                                    color: isPlanSelected
-                                        ? Colors.white.withOpacity(0.15)
-                                        : const Color(0xFFE2E8F0),
                                   ),
-                                ),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    _buildBreakdownMetric(
-                                      label: isAr ? "السعر قبل الخصم" : "Original Price",
-                                      value: _formatCurrency(subtotalVal, isAr),
-                                      isSelected: isPlanSelected,
-                                      isStrikethrough: discountPct > 0,
+                                  SizedBox(width: 10.w),
+                                  Text(
+                                    isAr ? "جاري احتساب السعر" : "Calculating price",
+                                    style: TextStyle(
+                                      fontSize: 12.5.sp,
+                                      color: isPlanSelected ? Colors.white70 : AppTheme.normalGrey,
                                     ),
-                                    _buildBreakdownMetric(
-                                      label: isAr ? "نسبة الخصم" : "Discount %",
-                                      value: "${_formatAmount(discountPct)}%",
-                                      isSelected: isPlanSelected,
+                                  ),
+                                ],
+                              )
+                            else if (cardQuote != null && finalVal != null && subtotalVal != null)
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          isAr ? "السعر" : "Price",
+                                          style: TextStyle(
+                                            fontSize: 12.sp,
+                                            color: isPlanSelected ? Colors.white70 : AppTheme.normalGrey,
+                                          ),
+                                        ),
+                                        SizedBox(height: 2.h),
+                                        Text(
+                                          _formatCurrency(finalVal, isAr),
+                                          style: TextStyle(
+                                            fontSize: 20.sp,
+                                            fontWeight: FontWeight.w800,
+                                            color: isPlanSelected ? AppTheme.gold : AppTheme.primary,
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                    _buildBreakdownMetric(
-                                      label: isAr ? "السعر النهائي" : "Final Price",
-                                      value: _formatCurrency(finalVal, isAr),
-                                      isSelected: isPlanSelected,
-                                      isHighlight: true,
+                                  ),
+                                  if (discountPct > 0)
+                                    Column(
+                                      crossAxisAlignment: CrossAxisAlignment.end,
+                                      children: [
+                                        Text(
+                                          _formatCurrency(subtotalVal, isAr),
+                                          style: TextStyle(
+                                            fontSize: 12.5.sp,
+                                            color: isPlanSelected ? Colors.white60 : AppTheme.normalGrey,
+                                            decoration: TextDecoration.lineThrough,
+                                            decorationColor: isPlanSelected ? Colors.white60 : AppTheme.normalGrey,
+                                          ),
+                                        ),
+                                        SizedBox(height: 4.h),
+                                        Container(
+                                          padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 3.h),
+                                          decoration: BoxDecoration(
+                                            color: isPlanSelected
+                                                ? Colors.white.withOpacity(0.14)
+                                                : const Color(0xFFE8F5EE),
+                                            borderRadius: BorderRadius.circular(20.r),
+                                          ),
+                                          child: Text(
+                                            isAr
+                                                ? "خصم ${_formatAmount(discountPct)}%"
+                                                : "${_formatAmount(discountPct)}% off",
+                                            style: TextStyle(
+                                              fontSize: 11.5.sp,
+                                              fontWeight: FontWeight.w700,
+                                              color: isPlanSelected ? Colors.white : const Color(0xFF15803D),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                  ],
-                                ),
+                                ],
+                              )
+                            else if (cardError != null)
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      isAr
+                                          ? "تعذر احتساب السعر الآن. حاول مرة أخرى."
+                                          : "Price is unavailable right now. Try again.",
+                                      style: TextStyle(
+                                        color: isPlanSelected ? Colors.white : AppTheme.error,
+                                        fontSize: 12.sp,
+                                      ),
+                                    ),
+                                  ),
+                                  GestureDetector(
+                                    onTap: _calculateAllQuotes,
+                                    child: Padding(
+                                      padding: EdgeInsets.all(4.r),
+                                      child: Icon(
+                                        Icons.refresh_rounded,
+                                        color: isPlanSelected ? Colors.white : AppTheme.error,
+                                        size: 20.sp,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ] else if (cardError != null) ...[
-                              SizedBox(height: 8.h),
-                              Text(
-                                isAr
-                                    ? "تعذر احتساب السعر لهذه الباقة حالياً، يرجى المحاولة لاحقاً"
-                                    : "Price is unavailable for this plan right now, please try again later",
-                                style: TextStyle(
-                                  color: isPlanSelected ? Colors.amberAccent : AppTheme.error,
-                                  fontSize: 11.sp,
-                                ),
-                              ),
-                            ],
                           ],
                         ),
                       ),

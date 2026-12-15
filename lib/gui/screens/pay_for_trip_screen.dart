@@ -68,6 +68,9 @@ class PayForTripScreen extends StatefulWidget {
 }
 
 class PayForTripScreenState extends State<PayForTripScreen> {
+  // temporary testing switch, see CardPaymentFlow
+  static const bool kWalletForSubscriptionsTesting = CardPaymentFlow.walletForSubscriptionsTesting;
+
   ThisApplicationViewModel thisAppModel = serviceLocator<ThisApplicationViewModel>();
 
   PaymentFlowType get paymentFlowType => widget.subscriptionState != null ? PaymentFlowType.subscriptionPass : PaymentFlowType.trip;
@@ -537,7 +540,7 @@ class PayForTripScreenState extends State<PayForTripScreen> {
     if (rawPickupTime != null && rawPickupTime.toString().trim().isNotEmpty) {
       formattedPickupTime = Tools.formatEstimatedTime(Tools.formatTimeLocalized(rawPickupTime, localeCode));
     } else {
-      formattedPickupTime = isRtl ? "8:00 ص ~" : "08:00 AM ~";
+      formattedPickupTime = isRtl ? "8:00 ص" : "08:00 AM";
     }
 
     // 4. Dropoff canonical expected time (وقت الوصول المتوقع)
@@ -1024,8 +1027,8 @@ class PayForTripScreenState extends State<PayForTripScreen> {
                 SizedBox(height: 2.h),
                 Text(
                   isRtl 
-                      ? "المتبقي: ${_matchingPass!.remainingRides} رحلات (رمز: ${_matchingPass!.passCode})"
-                      : "Remaining: ${_matchingPass!.remainingRides} rides (Code: ${_matchingPass!.passCode})",
+                      ? "المتبقي: ${_matchingPass!.remainingRides} رحلات"
+                      : "Remaining: ${_matchingPass!.remainingRides} rides",
                   style: TextStyle(
                     fontSize: 11.sp,
                     color: AppTheme.normalGrey,
@@ -1074,8 +1077,21 @@ class PayForTripScreenState extends State<PayForTripScreen> {
             "Credit Card",
             Icons.credit_card_rounded,
             translation(context)?.creditCard ?? "Credit Card",
-            subtitle: isRtl ? "الاشتراكات تُدفع بالبطاقة فقط عبر صفحة دفع آمنة." : "Subscriptions are paid by card only, on a secure payment page.",
+            subtitle: kWalletForSubscriptionsTesting
+                ? (isRtl ? "صفحة دفع آمنة." : "Secure payment page.")
+                : (isRtl ? "الاشتراكات تُدفع بالبطاقة فقط عبر صفحة دفع آمنة." : "Subscriptions are paid by card only, on a secure payment page."),
           ),
+          if (kWalletForSubscriptionsTesting) ...[
+            SizedBox(height: 8.h),
+            _buildPaymentMethodOption(
+              "Wallet",
+              Icons.account_balance_wallet_rounded,
+              isRtl ? "محفظة BeepGo" : "BeepGo Wallet",
+              subtitle: balanceText != null
+                  ? (isRtl ? "الرصيد المتاح: $balanceText" : "Available balance: $balanceText")
+                  : null,
+            ),
+          ],
         ],
       );
     }
@@ -1115,8 +1131,10 @@ class PayForTripScreenState extends State<PayForTripScreen> {
     final isRtl = Localizations.localeOf(context).languageCode == 'ar';
     final bool isSubscription = paymentFlowType == PaymentFlowType.subscriptionPass;
     // subscriptions: card only. Trips: card is not available yet ("coming soon")
-    final bool isOptionDisabled = isSubscription ? option != "Credit Card" : option == "Credit Card";
-    final isSelected = isSubscription ? (option == "Credit Card") : (selectedPaymentOption == option);
+    final bool isOptionDisabled = isSubscription
+        ? !(option == "Credit Card" || (kWalletForSubscriptionsTesting && option == "Wallet"))
+        : option == "Credit Card";
+    final isSelected = selectedPaymentOption == option;
 
     return GestureDetector(
       onTap: isOptionDisabled
@@ -1125,7 +1143,9 @@ class PayForTripScreenState extends State<PayForTripScreen> {
               setState(() {
                 selectedPaymentOption = option;
                 // Wallet pays from balance; cash alternatives are cash flow in the endpoint
-                payMethod = option == "Wallet" ? PayMethod.WALLET : PayMethod.CASH;
+                payMethod = option == "Wallet"
+                    ? PayMethod.WALLET
+                    : (option == "Credit Card" ? PayMethod.CARD : PayMethod.CASH);
               });
             },
       child: Opacity(
@@ -1974,11 +1994,19 @@ class PayForTripScreenState extends State<PayForTripScreen> {
         if (!available || !mounted) return;
       }
 
-      // subscriptions are paid by card only (PayTabs payment page)
+      // subscriptions are paid by card (PayTabs payment page); wallet only while testing
       {
+        final bool useWallet = kWalletForSubscriptionsTesting && payMethod == PayMethod.WALLET;
         final price = widget.subscriptionQuote?.totalPrice ?? widget.subscriptionQuote?.price ?? 0.0;
         if (price <= 0) {
           showErrorToast(context, translation(context)?.tripPriceNotAvailable ?? "Subscription price is not available.");
+          return;
+        }
+        if (useWallet && (user.wallet ?? 0.0) < price) {
+          showErrorDialog(
+            context,
+            translation(context)?.notEnoughMoney ?? "You don't have enough money in your wallet.",
+          );
           return;
         }
 
@@ -2006,7 +2034,7 @@ class PayForTripScreenState extends State<PayForTripScreen> {
                   startStopId: startStopId,
                   endStopId: endStopId,
                   startDate: formattedDate,
-                  paymentMethod: "Card",
+                  paymentMethod: useWallet ? "Wallet" : "Card",
                   tripId: _altSubscriptionTripId?.toString(),
                   policyAccepted: _policyAccepted,
                 );
@@ -2017,7 +2045,16 @@ class PayForTripScreenState extends State<PayForTripScreen> {
                 throw Exception("فشل إنشاء الاشتراك، لم يتم استلام رقم الاشتراك");
               }
               
-              final outcome = await CardPaymentFlow.payPass(context, passId: pass.id, policyAccepted: _policyAccepted);
+              SubscriptionPass paidPass = pass;
+              final outcome = useWallet
+                  ? CardPaymentOutcome.paid
+                  : await CardPaymentFlow.payPass(context, passId: pass.id, policyAccepted: _policyAccepted);
+              if (useWallet) {
+                paidPass = await thisApplicationViewModel.paySubscriptionPassWithWalletDirect(pass.id);
+                if (thisApplicationViewModel.currentUser != null) {
+                  thisApplicationViewModel.currentUser!.wallet = (user.wallet ?? 0.0) - price;
+                }
+              }
 
               setState(() {
                 _isSubmittingSubscriptionPayment = false;
@@ -2036,7 +2073,6 @@ class PayForTripScreenState extends State<PayForTripScreen> {
                 }
                 return;
               }
-              final SubscriptionPass paidPass = pass;
 
               final String rawPaidPassId = paidPass.id.toString().trim();
               final String rawPassId = pass.id.toString().trim();
@@ -2075,7 +2111,7 @@ class PayForTripScreenState extends State<PayForTripScreen> {
                       passId: normalizedPassId,
                       selectionState: widget.subscriptionState,
                       quote: widget.subscriptionQuote,
-                      paymentMethod: "Card",
+                      paymentMethod: useWallet ? "Wallet" : "Card",
                     ),
                   ),
                 );

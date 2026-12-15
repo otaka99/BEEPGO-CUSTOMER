@@ -688,7 +688,7 @@ class _CreateTicketScreenState extends State<CreateTicketScreen> {
                     children: [
                       SizedBox(height: 2.h),
                       Text(
-                        'تذكرة #${res.ticketNumber} • ${res.tripDate}',
+                        res.tripDate,
                         style: TextStyle(fontSize: 11.sp, color: AppTheme.normalGrey),
                       ),
                       if (res.driverName != null) ...[
@@ -746,7 +746,7 @@ class _CreateTicketScreenState extends State<CreateTicketScreen> {
                   value: res.id,
                   groupValue: _selectedReservationId,
                   title: Text(res.routeName, style: TextStyle(fontSize: 13.sp, fontWeight: FontWeight.bold)),
-                  subtitle: Text('حجز #${res.ticketNumber} • ${res.tripDate}', style: TextStyle(fontSize: 11.sp)),
+                  subtitle: Text(res.tripDate, style: TextStyle(fontSize: 11.sp)),
                   onChanged: (val) {
                     setState(() {
                       _selectedReservationId = val;

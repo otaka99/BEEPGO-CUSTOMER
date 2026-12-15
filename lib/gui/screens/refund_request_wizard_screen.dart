@@ -362,9 +362,6 @@ class _RefundRequestWizardScreenState extends State<RefundRequestWizardScreen> {
     final res = widget.reservation;
     final elig = widget.eligibility;
 
-    final bookingRef = res.bookingGroupId != null
-        ? "GRP-${res.bookingGroupId!.substring(0, res.bookingGroupId!.length > 8 ? 8 : res.bookingGroupId!.length)}"
-        : (res.ticketNumber ?? "BKG-${res.id}");
 
     final routeName = res.trip?.route?.name ?? res.startAddress ?? '—';
     final startPoint = res.firstStop?.name ?? res.startAddress ?? '—';
@@ -409,7 +406,6 @@ class _RefundRequestWizardScreenState extends State<RefundRequestWizardScreen> {
 
           _buildSummaryCard(
             rows: [
-              _buildInfoRow(isArabic ? 'رقم الحجز' : 'Booking Ref', bookingRef, isBold: true),
               _buildInfoRow(isArabic ? 'الرحلة / الخط' : 'Route', routeName),
               _buildInfoRow(isArabic ? 'نقطة الصعود' : 'Pickup Stop', startPoint),
               _buildInfoRow(isArabic ? 'نقطة النزول' : 'Dropoff Stop', endPoint),
@@ -794,9 +790,6 @@ class _RefundRequestWizardScreenState extends State<RefundRequestWizardScreen> {
     final res = widget.reservation;
     final elig = widget.eligibility;
 
-    final bookingRef = res.bookingGroupId != null
-        ? "GRP-${res.bookingGroupId!.substring(0, res.bookingGroupId!.length > 8 ? 8 : res.bookingGroupId!.length)}"
-        : (res.ticketNumber ?? "BKG-${res.id}");
 
     final routeName = res.trip?.route?.name ?? res.startAddress ?? '—';
     final tripDate = res.reservationDate ?? '—';
@@ -828,7 +821,6 @@ class _RefundRequestWizardScreenState extends State<RefundRequestWizardScreen> {
 
           _buildSummaryCard(
             rows: [
-              _buildInfoRow(isArabic ? 'رقم الحجز' : 'Booking Ref', bookingRef, isBold: true),
               _buildInfoRow(isArabic ? 'المسار' : 'Route', routeName),
               _buildInfoRow(isArabic ? 'تاريخ الرحلة' : 'Trip Date', tripTime.isNotEmpty ? "$tripDate ($tripTime)" : tripDate),
               if (res.paidPrice != null)

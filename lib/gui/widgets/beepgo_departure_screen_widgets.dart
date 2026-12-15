@@ -1225,10 +1225,6 @@ class BeepGoDirectionDeparturesSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isRtl = Directionality.of(context) == TextDirection.rtl;
-    final dirArrow = isReturnDirection
-        ? (isRtl ? Icons.arrow_forward_rounded : Icons.arrow_back_rounded)
-        : (isRtl ? Icons.arrow_back_rounded : Icons.arrow_forward_rounded);
-
     return Container(
       width: double.infinity,
       padding: EdgeInsets.all(14.w),
@@ -1271,8 +1267,6 @@ class BeepGoDirectionDeparturesSection extends StatelessWidget {
                   ),
                 ),
               ),
-              SizedBox(width: 5.w),
-              Icon(dirArrow, size: 17.sp, color: kBeepGoHeaderNavy),
             ],
           ),
           if (customBody != null) ...[
@@ -1636,155 +1630,83 @@ class BeepGoDepartureOptionCard extends StatelessWidget {
                 ),
                 SizedBox(width: 10.w),
 
-                // Departure & Expected Arrival Times + Endpoints
+                // pickup time on top; under it the two stops one per line, the arrival time
+                // at the end of the drop-off line (no arrows between times: hard to read in Arabic)
                 Expanded(
-                  flex: 5,
-                  child: Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Flexible(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            ClockText(
-                              depTime,
-                              style: TextStyle(
-                                fontSize: 15.5.sp,
-                                fontWeight: FontWeight.w800,
-                                color: AppTheme.darkGrey,
-                                height: 1.15,
+                      Row(
+                        children: [
+                          ClockText(
+                            depTime,
+                            style: TextStyle(
+                              fontSize: 17.sp,
+                              fontWeight: FontWeight.w800,
+                              color: AppTheme.darkGrey,
+                              height: 1.15,
+                            ),
+                          ),
+                          if (durationMins != null && durationMins > 0) ...[
+                            SizedBox(width: 8.w),
+                            Container(
+                              padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF1F5F9),
+                                borderRadius: BorderRadius.circular(20.r),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.timelapse_rounded, size: 12.sp, color: const Color(0xFF475569)),
+                                  SizedBox(width: 4.w),
+                                  Text(
+                                    _durationText(durationMins, isRtl),
+                                    style: TextStyle(
+                                      fontSize: 11.sp,
+                                      fontWeight: FontWeight.w700,
+                                      color: const Color(0xFF334155),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                            if (origin.isNotEmpty) ...[
-                              SizedBox(height: 2.h),
-                              Text(
-                                origin,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 11.sp,
-                                  color: AppTheme.normalGrey,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
                           ],
-                        ),
-                      ),
-                      if (arrTime != null || destination.isNotEmpty) ...[
-                        Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 6.w),
-                          child: Icon(
-                            isRtl
-                                ? Icons.arrow_back_rounded
-                                : Icons.arrow_forward_rounded,
-                            size: 15.sp,
-                            color: const Color(0xFF64748B),
-                          ),
-                        ),
-                        Flexible(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              ClockText(
-                                arrTime ?? '—:—',
-                                style: TextStyle(
-                                  fontSize: 15.5.sp,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppTheme.darkGrey,
-                                  height: 1.15,
-                                ),
+                          const Spacer(),
+                          // seats as one pill: the label alone says what it is
+                          Container(
+                            padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
+                            decoration: BoxDecoration(
+                              color: !enabled ? const Color(0xFFF1F4F9) : const Color(0xFFEEF2FA),
+                              borderRadius: BorderRadius.circular(20.r),
+                            ),
+                            child: Text(
+                              _compactSeatsText(isRtl),
+                              style: TextStyle(
+                                fontSize: 11.5.sp,
+                                fontWeight: FontWeight.w800,
+                                color: !enabled ? AppTheme.normalGrey : kBeepGoHeaderNavy,
                               ),
-                              if (destination.isNotEmpty) ...[
-                                SizedBox(height: 2.h),
-                                Text(
-                                  destination,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 11.sp,
-                                    color: AppTheme.normalGrey,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-
-                // Duration Column (when supported)
-                if (durationMins != null) ...[
-                  SizedBox(width: 6.w),
-                  Flexible(
-                    flex: 2,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.access_time_rounded,
-                                size: 12.sp,
-                                color: const Color(0xFF475569),
-                              ),
-                              SizedBox(width: 3.w),
-                              Text(
-                                isRtl
-                                    ? '$durationMins دقيقة'
-                                    : '$durationMins min',
-                                style: TextStyle(
-                                  fontSize: 11.sp,
-                                  fontWeight: FontWeight.w700,
-                                  color: const Color(0xFF334155),
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
                         ],
                       ),
-                    ),
-                  ),
-                ],
-
-                SizedBox(width: 8.w),
-
-                // Available Seats Column (STRICTLY NO PRICE!)
-                Flexible(
-                  flex: 3,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        // seats as one pill: the label alone says what it is
-                        Container(
-                          padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
-                          decoration: BoxDecoration(
-                            color: !enabled ? const Color(0xFFF1F4F9) : const Color(0xFFEEF2FA),
-                            borderRadius: BorderRadius.circular(20.r),
-                          ),
-                          child: Text(
-                            _compactSeatsText(isRtl),
-                            style: TextStyle(
-                              fontSize: 11.5.sp,
-                              fontWeight: FontWeight.w800,
-                              color: !enabled ? AppTheme.normalGrey : kBeepGoHeaderNavy,
-                            ),
-                          ),
+                      if (origin.isNotEmpty) ...[
+                        SizedBox(height: 8.h),
+                        _stopLine(origin, filled: true),
+                      ],
+                      if (destination.isNotEmpty || arrTime != null) ...[
+                        SizedBox(height: 5.h),
+                        _stopLine(
+                          destination,
+                          filled: false,
+                          trailing: arrTime != null
+                              ? (isRtl ? 'الوصول $arrTime' : 'Arrives $arrTime')
+                              : null,
                         ),
                       ],
-                    ),
+                    ],
                   ),
                 ),
               ],
@@ -1793,6 +1715,62 @@ class BeepGoDepartureOptionCard extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Widget _stopLine(String name, {required bool filled, String? trailing}) {
+    return Row(
+      children: [
+        Container(
+          width: 8.r,
+          height: 8.r,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: filled ? kBeepGoHeaderNavy : Colors.white,
+            border: Border.all(color: kBeepGoHeaderNavy, width: 1.6),
+          ),
+        ),
+        SizedBox(width: 8.w),
+        Expanded(
+          child: Text(
+            name,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12.5.sp,
+              color: AppTheme.darkGrey,
+              fontWeight: FontWeight.w600,
+              height: 1.3,
+            ),
+          ),
+        ),
+        if (trailing != null) ...[
+          SizedBox(width: 8.w),
+          Text(
+            trailing,
+            style: TextStyle(
+              fontSize: 11.5.sp,
+              color: AppTheme.normalGrey,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// "45 دقيقة", "ساعة و30 دقيقة", "ساعتان" / "45 min", "1 h 30 min"
+  static String _durationText(int minutes, bool isAr) {
+    final h = minutes ~/ 60;
+    final m = minutes % 60;
+    if (!isAr) {
+      if (h == 0) return '$m min';
+      return m == 0 ? '$h h' : '$h h $m min';
+    }
+    if (h == 0) return '$m دقيقة';
+    final String hours = h == 1
+        ? 'ساعة'
+        : (h == 2 ? 'ساعتان' : (h <= 10 ? '$h ساعات' : '$h ساعة'));
+    return m == 0 ? hours : '$hours و$m دقيقة';
   }
 }
 

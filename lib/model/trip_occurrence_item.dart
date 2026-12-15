@@ -66,22 +66,23 @@ class TripOccurrenceItem {
     return t == null ? null : Tools.to12h(t);
   }
 
+  /// Ride length between the shown pickup and arrival times (matches what the card shows);
+  /// the trip's stored duration only when one of the times is missing.
   int? get computedDurationMinutes {
-    if (durationMinutes != null && durationMinutes! > 0) {
-      return durationMinutes;
-    }
-    final dep = formattedDepartureTime;
-    final arr = formattedArrivalTime;
-    if (arr == null || dep.isEmpty) return null;
+    final fallback = (durationMinutes != null && durationMinutes! > 0) ? durationMinutes : null;
+    // the raw 24h "HH:mm" values (the formatted ones are 12h with ص/م and can't be subtracted)
+    final dep = _extractHhMm(displayTime) ?? '';
+    final arr = _extractHhMm(arrivalTime);
+    if (arr == null || dep.isEmpty) return fallback;
     final depParts = dep.split(':');
     final arrParts = arr.split(':');
-    if (depParts.length < 2 || arrParts.length < 2) return null;
+    if (depParts.length < 2 || arrParts.length < 2) return fallback;
     final depMins = (int.tryParse(depParts[0]) ?? -1) * 60 + (int.tryParse(depParts[1]) ?? -1);
     final arrMins = (int.tryParse(arrParts[0]) ?? -1) * 60 + (int.tryParse(arrParts[1]) ?? -1);
-    if (depMins < 0 || arrMins < 0) return null;
+    if (depMins < 0 || arrMins < 0) return fallback;
     var diff = arrMins - depMins;
     if (diff < 0) diff += 24 * 60;
-    return (diff > 0 && diff <= 12 * 60) ? diff : null;
+    return (diff > 0 && diff <= 12 * 60) ? diff : fallback;
   }
 
   /// Display time: prefers pickupTime if available and non-empty, otherwise departureTime.

@@ -73,12 +73,12 @@ class _RoundTripPassBookingScreenState
     try {
       final id = _selected!.plannedTripId;
       if (_direction == _Direction.both) {
-        final booking = await widget.api.bookPass(
+        await widget.api.bookPass(
           widget.pass.id,
           id,
           _return!.plannedTripId,
         );
-        _message = 'تم حجز الذهاب والعودة • ${booking['booking_reference']}';
+        _message = 'تم حجز الذهاب والعودة';
       } else {
         await widget.api.bookPassLeg(
           widget.pass.id,

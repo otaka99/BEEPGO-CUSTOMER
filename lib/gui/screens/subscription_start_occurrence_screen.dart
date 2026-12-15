@@ -197,6 +197,21 @@ class _SubscriptionStartOccurrenceScreenState
     final adaptedOccurrences = _adaptRouteOccurrences(route);
     final availableDates = _computeValidDates(adaptedOccurrences);
 
+    // Same day strip as one-time booking, limited to the coming week (start dates):
+    // today .. today+6 on the days the route runs (today only while it can still start)
+    final runWeekdays = adaptedOccurrences
+        .map((o) => DateTime.tryParse(o.plannedDate)?.weekday)
+        .whereType<int>()
+        .toSet();
+    final weekDates = <String>[];
+    for (int i = 0; i < 7; i++) {
+      final d = DateTime.now().add(Duration(days: i));
+      if (runWeekdays.isNotEmpty && !runWeekdays.contains(d.weekday)) continue;
+      final ds = intl.DateFormat('yyyy-MM-dd').format(d);
+      if (i == 0 && !availableDates.contains(ds)) continue;
+      weekDates.add(ds);
+    }
+
     final now = DateTime.now();
     final todayStr = intl.DateFormat('yyyy-MM-dd').format(now);
     final currentTimeStr = intl.DateFormat('HH:mm:ss').format(now);
@@ -285,6 +300,7 @@ class _SubscriptionStartOccurrenceScreenState
                         ? route.primaryRouteTitle()
                         : null,
                     availableDates: availableDates,
+                    weekDates: weekDates,
                     selectedDate: _selectedDay,
                     badgeSubtitle: planBadge,
                     onDateSelected: (newDay) {
@@ -306,7 +322,8 @@ class _SubscriptionStartOccurrenceScreenState
                   ],
                   SizedBox(height: 14.h),
                   BeepGoDirectionDeparturesSection(
-                    title: isRtl ? 'مواعيد الذهاب' : 'Outbound times',
+                    // same section title as one-time booking
+                    title: isRtl ? 'رحلات الذهاب' : 'Outbound trips',
                     isReturnDirection: false,
                     occurrences: dayOccurrences,
                     selectedOccurrence: selectedAdaptedItem,

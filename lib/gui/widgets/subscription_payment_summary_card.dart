@@ -183,7 +183,8 @@ class SubscriptionPaymentSummaryCard extends StatelessWidget {
                 child: _buildGridItem(
                   icon: Icons.calendar_today_rounded,
                   iconColor: AppTheme.primary,
-                  label: translation(context)?.subscriptionStartDate ?? (isRtl ? "تاريخ بداية الاشتراك" : "Start Date"),
+                  // short labels: the long question form was cut off in the half-width column
+                  label: isRtl ? "تاريخ البدء" : "Start date",
                   value: formattedStartDate,
                 ),
               ),
@@ -193,7 +194,7 @@ class SubscriptionPaymentSummaryCard extends StatelessWidget {
                 child: _buildGridItem(
                   icon: Icons.access_time_rounded,
                   iconColor: AppTheme.gold,
-                  label: isRtl ? "موعد المغادرة" : "Departure Time",
+                  label: isRtl ? "موعد الركوب" : "Pickup time",
                   value: formattedPickupTime,
                 ),
               ),
@@ -209,7 +210,7 @@ class SubscriptionPaymentSummaryCard extends StatelessWidget {
                   child: _buildGridItem(
                     icon: Icons.schedule_rounded,
                     iconColor: AppTheme.primary,
-                    label: translation(context)?.expectedArrivalTime ?? (isRtl ? "الموعد المتوقع للوصول" : "Expected Arrival"),
+                    label: isRtl ? "موعد الوصول" : "Arrival time",
                     value: formattedDropoffTime,
                   ),
                 ),
@@ -252,7 +253,7 @@ class SubscriptionPaymentSummaryCard extends StatelessWidget {
                   color: AppTheme.normalGrey,
                   fontWeight: FontWeight.w500,
                 ),
-                maxLines: 1,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
               SizedBox(height: 2.h),

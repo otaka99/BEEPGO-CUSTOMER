@@ -94,7 +94,6 @@ class ReservationDetailsState extends State<ReservationDetails> {
   // ── Share Trip Details ──────────────────────────────────────────────────────
   void _shareTripDetails(BuildContext context, Reservation res, String startPoint, String endPoint, String dateStr, String timeStr) {
     final bool isArabic = Localizations.localeOf(context).languageCode == 'ar';
-    final String bookingRef = "BG-${res.ticketNumber ?? res.id}";
     final String priceStr = res.paidPrice != null
         ? (Tools.formatPrice(res.paidPrice!, Localizations.localeOf(context).languageCode) ?? "${res.paidPrice} EGP")
         : "";
@@ -102,7 +101,6 @@ class ReservationDetailsState extends State<ReservationDetails> {
     final StringBuffer buffer = StringBuffer();
     buffer.writeln(isArabic ? "تفاصيل تذكرة بيب جو 🎫" : "BeepGo Ticket Details 🎫");
     buffer.writeln("━━━━━━━━━━━━━━━━━━━");
-    buffer.writeln("${isArabic ? 'رقم الحجز' : 'Booking Ref'}: $bookingRef");
     buffer.writeln("${isArabic ? 'مسار الرحلة' : 'Route'}: $startPoint ${isArabic ? '←' : '→'} $endPoint");
     buffer.writeln("${isArabic ? 'نقطة الركوب' : 'Pickup'}: $startPoint");
     buffer.writeln("${isArabic ? 'الوجهة' : 'Dropoff'}: $endPoint");
@@ -127,7 +125,7 @@ class ReservationDetailsState extends State<ReservationDetails> {
 
     Share.share(
       buffer.toString(),
-      subject: isArabic ? "تذكرة حجز بيب جو - $bookingRef" : "BeepGo Booking Ticket - $bookingRef",
+      subject: isArabic ? "تذكرة حجز بيب جو" : "BeepGo Booking Ticket",
     );
   }
 
@@ -412,7 +410,6 @@ class ReservationDetailsState extends State<ReservationDetails> {
       paymentMethodStr = isArabic ? "دفع إلكتروني" : "Online Payment";
     }
 
-    final String bookingRef = "BG-${res.ticketNumber ?? res.id}";
     // Booking is still active and cancellable (STATE 1). Hidden if an active RefundRequest exists (STATE 4) or if it's a subscription entitlement.
     final bool isActiveCancellable = rideStatus == 0 && res.trip?.startedAt == null && res.trip?.endedAt == null;
     // subscription rides can't be cancelled for now (company policy: every day counts)
@@ -468,43 +465,8 @@ class ReservationDetailsState extends State<ReservationDetails> {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Flexible(
-                                child: Container(
-                                  padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 5.h),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFF1F5F9),
-                                    borderRadius: BorderRadius.circular(8.r),
-                                    border: Border.all(color: const Color(0xFFCBD5E1), width: 0.8),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.confirmation_number_outlined,
-                                        color: const Color(0xFF082C69),
-                                        size: 14.sp,
-                                      ),
-                                      SizedBox(width: 5.w),
-                                      Flexible(
-                                        child: FittedBox(
-                                          fit: BoxFit.scaleDown,
-                                          child: Text(
-                                            bookingRef,
-                                            maxLines: 1,
-                                            style: TextStyle(
-                                              color: const Color(0xFF082C69),
-                                              fontSize: 12.sp,
-                                              fontWeight: FontWeight.w800,
-                                              letterSpacing: 0.5,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              SizedBox(width: 8.w),
+                              // booking numbers are not shown to customers
+                              const Spacer(),
                               _buildTicketStatusBadge(context, rideStatus),
                             ],
                           ),
@@ -732,15 +694,6 @@ class ReservationDetailsState extends State<ReservationDetails> {
                                     color: const Color(0xFF64748B),
                                     fontWeight: FontWeight.w500,
                                     height: 1.35,
-                                  ),
-                                ),
-                                SizedBox(height: 6.h),
-                                Text(
-                                  bookingRef,
-                                  style: TextStyle(
-                                    fontSize: 11.sp,
-                                    color: const Color(0xFF082C69),
-                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
                               ],

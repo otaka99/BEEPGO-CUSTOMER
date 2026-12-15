@@ -5,7 +5,6 @@ import 'package:intl/intl.dart' as intl;
 import 'package:provider/provider.dart';
 import 'package:beepgo_customer/gui/screens/reservation_dialog.dart';
 import 'package:beepgo_customer/gui/screens/track_bus_screen.dart';
-import 'package:beepgo_customer/gui/widgets/in_app_banner.dart';
 import 'package:beepgo_customer/gui/widgets/round_trip_badge.dart';
 import 'package:beepgo_customer/model/refund_request.dart';
 import 'package:beepgo_customer/model/reservation.dart';
@@ -118,7 +117,6 @@ class JourneyTripCard extends StatelessWidget {
 
     final String fromStop = res.firstStop?.name ?? Tools.cleanAddress(res.startAddress) ?? (isArabic ? 'نقطة الركوب' : 'Pickup');
     final String toStop = res.lastStop?.name ?? Tools.cleanAddress(res.destinationAddress) ?? (isArabic ? 'الوجهة' : 'Destination');
-    final String bookingRef = "BG-${res.ticketNumber ?? res.id}";
 
     String dateText = '';
     final rawDate = res.trip?.plannedDate ?? res.reservationDate;
@@ -297,7 +295,7 @@ class JourneyTripCard extends StatelessWidget {
                 const Divider(height: 1, color: Color(0xFFF1F5F9)),
                 SizedBox(height: 10.h),
 
-                // ── Meta: Seats · Payment · Booking Ref ────────────────────
+                // ── Meta: Seats · Payment (booking numbers are not shown to customers) ──
                 Row(
                   children: [
                     Icon(Icons.person_outline_rounded, size: 14.sp, color: _neutral),
@@ -305,33 +303,6 @@ class JourneyTripCard extends StatelessWidget {
                     Text(seatsText, style: TextStyle(fontSize: 11.5.sp, color: _neutral, fontWeight: FontWeight.w600)),
                     _buildDot(),
                     Text(paymentText, style: TextStyle(fontSize: 11.5.sp, color: _neutral, fontWeight: FontWeight.w600)),
-                    _buildDot(),
-                    Expanded(
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () {
-                          Clipboard.setData(ClipboardData(text: bookingRef));
-                          InAppBanner.show(
-                            title: isArabic ? 'تم نسخ رقم الحجز' : 'Booking reference copied',
-                            type: InAppBannerType.success,
-                          );
-                        },
-                        child: Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                bookingRef,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(fontSize: 11.sp, color: _neutral, fontWeight: FontWeight.w600),
-                              ),
-                            ),
-                            SizedBox(width: 3.w),
-                            Icon(Icons.copy_rounded, size: 12.sp, color: const Color(0xFF94A3B8)),
-                          ],
-                        ),
-                      ),
-                    ),
                   ],
                 ),
 

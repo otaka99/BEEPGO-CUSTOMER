@@ -363,7 +363,6 @@ class _TicketWidgetState extends State<TicketContentWidget> {
     final res = widget.reservation;
     final bool isArabic = Localizations.localeOf(context).languageCode == 'ar';
     final int rideStatus = res.rideStatus ?? 0;
-    final String bookingRef = "BG-${res.ticketNumber ?? res.id}";
 
     final String fromStop = res.firstStop?.name ?? Tools.cleanAddress(res.startAddress) ?? (isArabic ? "نقطة الركوب" : "Pickup Stop");
     final String toStop = res.lastStop?.name ?? Tools.cleanAddress(res.destinationAddress) ?? (isArabic ? "الوجهة" : "Destination");
@@ -451,57 +450,9 @@ class _TicketWidgetState extends State<TicketContentWidget> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              // Booking Reference
-              Flexible(
-                flex: 3,
-                child: GestureDetector(
-                  onTap: () {
-                    Clipboard.setData(ClipboardData(text: bookingRef));
-                    InAppBanner.show(title: isArabic ? "تم نسخ رقم الحجز" : "Booking reference copied", type: InAppBannerType.success);
-                  },
-                  behavior: HitTestBehavior.opaque,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        isArabic ? "رقم الحجز" : "Booking Ref",
-                        style: TextStyle(
-                          color: const Color(0xFF8A94A6),
-                          fontSize: 10.sp,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      SizedBox(height: 2.h),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Flexible(
-                            child: Text(
-                              bookingRef,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: const Color(0xFF082C69),
-                                fontSize: 12.sp,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.3,
-                              ),
-                            ),
-                          ),
-                          SizedBox(width: 4.w),
-                          Icon(
-                            Icons.copy_rounded,
-                            size: 12.sp,
-                            color: const Color(0xFF8A94A6),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+              // booking numbers are not shown to customers
+              const Spacer(),
               // Status Badge, Round Trip Badge & Refund Chip
-              SizedBox(width: 8.w),
               Flexible(
                 flex: 2,
                 child: Consumer<ThisApplicationViewModel>(
