@@ -1,5 +1,6 @@
 
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:beepgo_customer/gui/screens/forget_password_screen.dart';
@@ -541,6 +542,9 @@ class SignInWithEmailPasswordFormState extends State<SignInWithEmailPasswordForm
     );
   }
   void signIn(String provider) {
+    // Social login (Google/Apple) disabled on iOS; email/password only.
+    if (Platform.isIOS) return;
+
     setState(() {
       errors.clear();
     });

@@ -13,6 +13,7 @@ class MyInterstitialAd{
   //thisappmodel
   static ThisApplicationViewModel thisApplicationModel = serviceLocator<ThisApplicationViewModel>();
   static void createInterstitialAd() {
+    if (Platform.isIOS) return;
     // check if settings has been set to show ads
     if(thisApplicationModel.settings?.showAds == null || !thisApplicationModel.settings!.showAds!) {
       return;
@@ -41,6 +42,7 @@ class MyInterstitialAd{
   }
 
   static void showInterstitialAd() {
+    if (Platform.isIOS) return;
     if (_interstitialAd == null) {
       print('Warning: attempt to show interstitial before loaded.');
       return;
@@ -64,6 +66,7 @@ class MyInterstitialAd{
   }
 
   static void dispose() {
+    if (Platform.isIOS) return;
     _interstitialAd?.dispose();
     _interstitialAd = null;
   }

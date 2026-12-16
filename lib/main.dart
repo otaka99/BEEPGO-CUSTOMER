@@ -140,7 +140,9 @@ Future<void> main() async {
   setupServiceLocator();
   WidgetsFlutterBinding.ensureInitialized();
   TimeUtils.init();
-  MobileAds.instance.initialize();
+  if (!Platform.isIOS) {
+    MobileAds.instance.initialize();
+  }
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
@@ -149,8 +151,13 @@ Future<void> main() async {
   try {
     const AndroidInitializationSettings initializationSettingsAndroid =
         AndroidInitializationSettings('@mipmap/launcher_icon');
+    const DarwinInitializationSettings initializationSettingsIOS =
+        DarwinInitializationSettings();
     const InitializationSettings initializationSettings =
-        InitializationSettings(android: initializationSettingsAndroid);
+        InitializationSettings(
+      android: initializationSettingsAndroid,
+      iOS: initializationSettingsIOS,
+    );
     await flutterLocalNotificationsPlugin.initialize(initializationSettings);
 
     await flutterLocalNotificationsPlugin

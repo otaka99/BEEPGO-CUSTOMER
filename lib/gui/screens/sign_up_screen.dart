@@ -1,5 +1,7 @@
 
 
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:beepgo_customer/gui/widgets/app_bar.dart';
 import 'package:beepgo_customer/gui/widgets/sign_up_with_email_password_form.dart';
@@ -67,6 +69,9 @@ class SignUpScreenState extends State<SignUpScreen> {
 
 
   void signUp(String provider) {
+    // Social login (Google/Apple) disabled on iOS; email/password only.
+    if (Platform.isIOS) return;
+
     setState(() {
       errors.clear();
     });
