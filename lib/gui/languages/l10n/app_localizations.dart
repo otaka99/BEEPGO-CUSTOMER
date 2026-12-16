@@ -2405,7 +2405,7 @@ abstract class AppLocalizations {
   /// No description provided for @deleteAccountConfirmMessage.
   ///
   /// In en, this message translates to:
-  /// **'Are you sure you want to delete your account? This action cannot be undone.'**
+  /// **'Are you sure you want to delete your account? Your account will be permanently deleted within 3 days. You will be signed out now and will not be able to sign in again during this period.'**
   String get deleteAccountConfirmMessage;
 
   /// No description provided for @exitTitle.
@@ -3967,6 +3967,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Pending payment'**
   String get pendingPayment;
+
+  /// No description provided for @deleteAccountRequestSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Account deletion scheduled. Your account will be permanently deleted within 3 days, and you have been signed out.'**
+  String get deleteAccountRequestSuccess;
+
+  /// No description provided for @accountPendingDeletionLoginError.
+  ///
+  /// In en, this message translates to:
+  /// **'This account is scheduled for permanent deletion within 3 days and cannot be accessed during this period.'**
+  String get accountPendingDeletionLoginError;
 }
 
 class _AppLocalizationsDelegate

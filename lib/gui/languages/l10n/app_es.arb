@@ -182,7 +182,7 @@
     "bookingConfirmedSuccessfully": "Booking confirmed successfully",
     "done": "Done",
     "close": "Close",
-    "deleteAccountConfirmMessage": "Are you sure you want to delete your account? This action cannot be undone.",
+    "deleteAccountConfirmMessage": "¿Estás seguro de que deseas eliminar tu cuenta? Tu cuenta se eliminará permanentemente en un plazo de 3 días. Se cerrará tu sesión ahora y no podrás volver a iniciar sesión durante este período.",
     "exitTitle": "Exit BeepGo?",
     "exitMessage": "Are you sure you want to close the app?",
     "stay": "Stay",
@@ -280,5 +280,7 @@
     "comingSoon": "Próximamente",
     "accountNotFoundSignUpFirst": "Cuenta no encontrada. Por favor, regístrate primero.",
     "subscriptionCashPendingTitle": "Solicitud de suscripción creada — paga en efectivo para activar",
-    "pendingPayment": "Pago pendiente"
+    "pendingPayment": "Pago pendiente",
+    "deleteAccountRequestSuccess": "Eliminación de cuenta programada. Tu cuenta se eliminará permanentemente en un plazo de 3 días y se ha cerrado tu sesión.",
+    "accountPendingDeletionLoginError": "Esta cuenta está programada para eliminarse permanentemente en un plazo de 3 días y no se puede iniciar sesión durante este período."
 }

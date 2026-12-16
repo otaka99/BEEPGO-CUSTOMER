@@ -70,6 +70,23 @@ class AccountNotFoundException implements Exception {
     String toString() => message;
 }
 
+class AccountPendingDeletionException implements Exception {
+    final String message;
+    final String? deleteAfter;
+
+    const AccountPendingDeletionException(this.message, {this.deleteAfter});
+
+    @override
+    String toString() => message;
+}
+
+class DeleteAccountResult {
+    final String? message;
+    final String? deleteAfter;
+
+    const DeleteAccountResult({this.message, this.deleteAfter});
+}
+
 class AllApis {
     static bool quoteCalled = false;
     static String lastPlanId = '';
@@ -215,9 +232,20 @@ class AllApis {
                             l10n?.comingSoon ?? 'Coming soon',
                         );
                     }
+                    if (code == 'account_pending_deletion') {
+                        final l10n = await _loadL10n();
+                        final deleteAfter = body['delete_after']?.toString();
+                        throw AccountPendingDeletionException(
+                            l10n?.accountPendingDeletionLoginError ??
+                                'This account is scheduled for permanent deletion within 3 days and cannot be accessed during this period.',
+                            deleteAfter: deleteAfter,
+                        );
+                    }
                 }
             } catch (e) {
-                if (e is OtpRequiredException || e is OnlinePaymentsDisabledException) {
+                if (e is OtpRequiredException ||
+                    e is OnlinePaymentsDisabledException ||
+                    e is AccountPendingDeletionException) {
                     rethrow;
                 }
             }
@@ -290,6 +318,7 @@ class AllApis {
         catch(e)
         {
             if (e is AccountNotFoundException ||
+                e is AccountPendingDeletionException ||
                 e is OtpRequiredException ||
                 e is OnlinePaymentsDisabledException ||
                 e is TooManyRequestsException) {
@@ -388,6 +417,7 @@ class AllApis {
         catch(e)
         {
             if (e is AccountNotFoundException ||
+                e is AccountPendingDeletionException ||
                 e is OtpRequiredException ||
                 e is OnlinePaymentsDisabledException ||
                 e is TooManyRequestsException) {
@@ -1403,9 +1433,8 @@ class AllApis {
     }
 
 
-    Future<String> requestDeleteAccount(String token) async {
-        final uri = getFullUrl('api/users/request-delete-driver');
-
+    Future<DeleteAccountResult> requestDeleteAccount(String token) async {
+        final uri = getFullUrl('api/users/request-delete-customer');
 
         Response resp = await http.post(uri,
             headers: {
@@ -1415,7 +1444,6 @@ class AllApis {
             }).timeout(
             Duration(seconds: Constant.timeOut),
             onTimeout: () {
-                // time has run out, do what you wanted to do
                 throw Exception('Time out. Please try again later');
             },
         ).catchError((e) {
@@ -1423,23 +1451,40 @@ class AllApis {
         });
         await _checkCommonError(resp);
 
-        var body = jsonDecode(resp.body);
+        dynamic body;
+        if (resp.body.trim().isNotEmpty) {
+            try {
+                body = jsonDecode(resp.body);
+            } catch (_) {
+                body = null;
+            }
+        }
 
         if (resp.statusCode == 200) {
-            // If the server did return a 200 OK response,
-            // then parse the JSON.
-            return "";
-        }
-        else
-        if (resp.statusCode == 401 && resp.reasonPhrase == "Unauthorized") {
+            return DeleteAccountResult(
+                message: body is Map ? body['message']?.toString() : null,
+                deleteAfter: body is Map ? body['delete_after']?.toString() : null,
+            );
+        } else if (resp.statusCode == 401 && resp.reasonPhrase == "Unauthorized") {
             throw Exception("unauthenticated");
-        }
-        else {
-            var error = body["errors"];
-            error ??= body["message"];
-            // If the server did not return a 200 OK response,
-            // then throw an exception.
-            throw Exception(error.toString());
+        } else {
+            String errorMessage = 'Request failed (${resp.statusCode})';
+            if (body is Map) {
+                final msg = body['message']?.toString();
+                if (msg != null && msg.trim().isNotEmpty) {
+                    errorMessage = msg.trim();
+                } else if (body['errors'] is Map && (body['errors'] as Map).isNotEmpty) {
+                    final firstVal = (body['errors'] as Map).values.first;
+                    if (firstVal is List && firstVal.isNotEmpty) {
+                        errorMessage = firstVal.first.toString();
+                    } else if (firstVal != null) {
+                        errorMessage = firstVal.toString();
+                    }
+                } else if (body['errors'] != null) {
+                    errorMessage = body['errors'].toString();
+                }
+            }
+            throw Exception(errorMessage);
         }
     }
 

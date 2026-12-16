@@ -19,6 +19,7 @@ import 'package:permission_handler/permission_handler.dart';
 import '../../utils/config.dart';
 import '../../widgets.dart';
 import '../languages/language_constants.dart';
+import '../widgets/delete_account_dialog.dart';
 import 'about_screen.dart';
 import 'change_language_screen.dart';
 import 'terms_conditions_screen.dart';
@@ -685,33 +686,7 @@ class ProfileScreen extends State<MoreScreen> {
   }
 
   void showAlertDeleteDialog(BuildContext context, ThisApplicationViewModel thisApplicationViewModel) {
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16.r),
-          ),
-          title: Text(translation(context)?.deleteAccount ?? "Delete Account"),
-          content: Text(translation(context)?.deleteAccountConfirmMessage ?? "Are you sure you want to delete your account? This action cannot be undone."),
-          actions: <Widget>[
-            TextButton(
-              child: Text(translation(context)?.cancel ?? "Cancel"),
-              onPressed: () {
-                Navigator.of(context).pop();
-              },
-            ),
-            TextButton(
-              child: Text(translation(context)?.delete ?? "Delete", style: const TextStyle(color: Colors.red)),
-              onPressed: () {
-                thisApplicationViewModel.requestDeleteAccountEndpoint();
-                Navigator.of(context).pop();
-              },
-            ),
-          ],
-        );
-      },
-    );
+    showDeleteAccountConfirmDialog(context, thisApplicationViewModel);
   }
 }
 

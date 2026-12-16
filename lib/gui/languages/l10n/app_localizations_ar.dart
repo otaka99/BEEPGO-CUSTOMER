@@ -1177,7 +1177,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get deleteAccountConfirmMessage =>
-      'هل أنت متأكد أنك تريد حذف حسابك؟ لا يمكن التراجع عن هذا الإجراء.';
+      'هل أنت متأكد من رغبتك في حذف حسابك؟ سيتم حذف حسابك نهائياً خلال 3 أيام، وسيتم تسجيل خروجك الآن ولن تتمكن من تسجيل الدخول مرة أخرى خلال هذه الفترة.';
 
   @override
   String get exitTitle => 'إغلاق تطبيق BeepGo؟';
@@ -1987,4 +1987,12 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get pendingPayment => 'بانتظار الدفع';
+
+  @override
+  String get deleteAccountRequestSuccess =>
+      'تم استلام طلب حذف الحساب. سيتم حذف حسابك نهائياً خلال 3 أيام، وتم تسجيل خروجك الآن.';
+
+  @override
+  String get accountPendingDeletionLoginError =>
+      'هذا الحساب قيد الحذف النهائي خلال 3 أيام ولا يمكن تسجيل الدخول إليه خلال هذه الفترة.';
 }

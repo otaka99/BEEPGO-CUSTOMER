@@ -1190,7 +1190,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get deleteAccountConfirmMessage =>
-      'Are you sure you want to delete your account? This action cannot be undone.';
+      'Möchten Sie Ihr Konto wirklich löschen? Ihr Konto wird innerhalb von 3 Tagen dauerhaft gelöscht. Sie werden jetzt abgemeldet und können sich während dieses Zeitraums nicht erneut anmelden.';
 
   @override
   String get exitTitle => 'Exit BeepGo?';
@@ -2009,4 +2009,12 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get pendingPayment => 'Zahlung ausstehend';
+
+  @override
+  String get deleteAccountRequestSuccess =>
+      'Kontolöschung geplant. Ihr Konto wird innerhalb von 3 Tagen dauerhaft gelöscht und Sie wurden abgemeldet.';
+
+  @override
+  String get accountPendingDeletionLoginError =>
+      'Dieses Konto ist zur dauerhaften Löschung innerhalb von 3 Tagen vorgemerkt und kann in diesem Zeitraum nicht verwendet werden.';
 }

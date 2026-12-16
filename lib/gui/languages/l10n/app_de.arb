@@ -183,7 +183,7 @@
     "bookingConfirmedSuccessfully": "Booking confirmed successfully",
     "done": "Done",
     "close": "Close",
-    "deleteAccountConfirmMessage": "Are you sure you want to delete your account? This action cannot be undone.",
+    "deleteAccountConfirmMessage": "Möchten Sie Ihr Konto wirklich löschen? Ihr Konto wird innerhalb von 3 Tagen dauerhaft gelöscht. Sie werden jetzt abgemeldet und können sich während dieses Zeitraums nicht erneut anmelden.",
     "exitTitle": "Exit BeepGo?",
     "exitMessage": "Are you sure you want to close the app?",
     "stay": "Stay",
@@ -281,5 +281,7 @@
     "comingSoon": "Demnächst verfügbar",
     "accountNotFoundSignUpFirst": "Konto nicht gefunden. Bitte registrieren Sie sich zuerst.",
     "subscriptionCashPendingTitle": "Abo-Anfrage erstellt — bar bezahlen zum Aktivieren",
-    "pendingPayment": "Zahlung ausstehend"
+    "pendingPayment": "Zahlung ausstehend",
+    "deleteAccountRequestSuccess": "Kontolöschung geplant. Ihr Konto wird innerhalb von 3 Tagen dauerhaft gelöscht und Sie wurden abgemeldet.",
+    "accountPendingDeletionLoginError": "Dieses Konto ist zur dauerhaften Löschung innerhalb von 3 Tagen vorgemerkt und kann in diesem Zeitraum nicht verwendet werden."
 }

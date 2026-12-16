@@ -1187,7 +1187,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get deleteAccountConfirmMessage =>
-      'Are you sure you want to delete your account? This action cannot be undone.';
+      '¿Estás seguro de que deseas eliminar tu cuenta? Tu cuenta se eliminará permanentemente en un plazo de 3 días. Se cerrará tu sesión ahora y no podrás volver a iniciar sesión durante este período.';
 
   @override
   String get exitTitle => 'Exit BeepGo?';
@@ -2006,4 +2006,12 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get pendingPayment => 'Pago pendiente';
+
+  @override
+  String get deleteAccountRequestSuccess =>
+      'Eliminación de cuenta programada. Tu cuenta se eliminará permanentemente en un plazo de 3 días y se ha cerrado tu sesión.';
+
+  @override
+  String get accountPendingDeletionLoginError =>
+      'Esta cuenta está programada para eliminarse permanentemente en un plazo de 3 días y no se puede iniciar sesión durante este período.';
 }

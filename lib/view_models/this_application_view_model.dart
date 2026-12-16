@@ -467,6 +467,11 @@ class ThisApplicationViewModel extends ChangeNotifier {
       authResponse = await _apiService
           .loginViaToken(token, deviceData["model"], firebaseToken)
           .catchError((e) async {
+        if (e is AccountPendingDeletionException) {
+          try {
+            await auth.signOut();
+          } catch (_) {}
+        }
         await onError(e, signInLoadingState!);
         signInLoadingState?.setLoadingStatus(ScreenState.FINISH, this);
         return null;
@@ -1777,19 +1782,41 @@ class ThisApplicationViewModel extends ChangeNotifier {
   ////////////////////////////////delete account///////////////////////////////
   //requestDeleteAccount
   LoadingState requestDeleteAccountLoadingState = LoadingState();
-  void requestDeleteAccountEndpoint() { // Requests to delete the account
-    if (apiToken == null) return;
-    callEndpoint(_apiService.requestDeleteAccount(apiToken!),
-        requestDeleteAccountLoadingState, this, (_) {
-          requestDeleteAccountLoadingState.setError(null);
-          Fluttertoast.showToast(
-              msg: 'Request sent successfully.',
-              toastLength: Toast.LENGTH_LONG,
-              gravity: ToastGravity.BOTTOM,
-              backgroundColor: AppTheme.normalGrey,
-              textColor: Colors.white);
-          signOut();
-        });
+  DeleteAccountResult? lastDeleteAccountResult;
+
+  Future<bool> submitDeleteAccountRequest() async {
+    if (apiToken == null) {
+      await getApiToken();
+    }
+    if (apiToken == null) {
+      requestDeleteAccountLoadingState.loadError = 1;
+      requestDeleteAccountLoadingState.failState = FailState.UNAUTHENTICATED;
+      requestDeleteAccountLoadingState.error = Constant.notAuthenticatedText;
+      notifyListeners();
+      return false;
+    }
+    requestDeleteAccountLoadingState.setError(null);
+    requestDeleteAccountLoadingState.setLoadingStatus(ScreenState.LOADING, this);
+    notifyListeners();
+    try {
+      lastDeleteAccountResult = await _apiService.requestDeleteAccount(apiToken!);
+      requestDeleteAccountLoadingState.setError(null);
+      requestDeleteAccountLoadingState.setLoadingStatus(ScreenState.FINISH, this);
+      notifyListeners();
+      return true;
+    } catch (e) {
+      await onError(e, requestDeleteAccountLoadingState);
+      requestDeleteAccountLoadingState.setLoadingStatus(ScreenState.FINISH, this);
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<void> requestDeleteAccountEndpoint() async {
+    final ok = await submitDeleteAccountRequest();
+    if (ok) {
+      await signOut();
+    }
   }
 
   /////////////////////////apply promo code ///////////////////////////////

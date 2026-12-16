@@ -1186,7 +1186,7 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get deleteAccountConfirmMessage =>
-      'Are you sure you want to delete your account? This action cannot be undone.';
+      'क्या आप वाकई अपना खाता हटाना चाहते हैं? आपका खाता 3 दिनों के भीतर स्थायी रूप से हटा दिया जाएगा। आपको अभी साइन आउट कर दिया जाएगा और इस अवधि के दौरान आप दोबारा साइन इन नहीं कर पाएंगे।';
 
   @override
   String get exitTitle => 'Exit BeepGo?';
@@ -2003,4 +2003,12 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get pendingPayment => 'Pending payment';
+
+  @override
+  String get deleteAccountRequestSuccess =>
+      'खाता हटाने का अनुरोध दर्ज कर लिया गया है। आपका खाता 3 दिनों के भीतर स्थायी रूप से हटा दिया जाएगा और आपको साइन आउट कर दिया गया है।';
+
+  @override
+  String get accountPendingDeletionLoginError =>
+      'यह खाता 3 दिनों के भीतर स्थायी रूप से हटाए जाने के लिए निर्धारित है और इस अवधि के दौरान इसमें साइन इन नहीं किया जा सकता।';
 }

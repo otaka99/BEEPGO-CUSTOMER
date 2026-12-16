@@ -1190,7 +1190,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get deleteAccountConfirmMessage =>
-      'Are you sure you want to delete your account? This action cannot be undone.';
+      'Êtes-vous sûr de vouloir supprimer votre compte ? Votre compte sera définitivement supprimé sous 3 jours. Vous serez déconnecté maintenant et ne pourrez plus vous reconnecter pendant cette période.';
 
   @override
   String get exitTitle => 'Exit BeepGo?';
@@ -2008,4 +2008,12 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get pendingPayment => 'Paiement en attente';
+
+  @override
+  String get deleteAccountRequestSuccess =>
+      'Suppression du compte programmée. Votre compte sera définitivement supprimé sous 3 jours et vous avez été déconnecté.';
+
+  @override
+  String get accountPendingDeletionLoginError =>
+      'Ce compte est programmé pour une suppression définitive sous 3 jours et vous ne pouvez pas vous y connecter pendant cette période.';
 }

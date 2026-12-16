@@ -57,6 +57,8 @@ onError(e, LoadingState loadState) async {
       message = e.message;
     } else if (e is AccountNotFoundException) {
       message = e.message;
+    } else if (e is AccountPendingDeletionException) {
+      message = e.message;
     } else if (e is String) {
       message = e;
     } else {
@@ -75,7 +77,8 @@ onError(e, LoadingState loadState) async {
       if (e is TooManyRequestsException ||
           e is AuthFailureException ||
           e is OnlinePaymentsDisabledException ||
-          e is AccountNotFoundException) {
+          e is AccountNotFoundException ||
+          e is AccountPendingDeletionException) {
         loadState.failState = FailState.GENERAL;
         loadState.error = message;
       } else if (message.contains("unauthenticated") || message.contains("unauthorized")) {
