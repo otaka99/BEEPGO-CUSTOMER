@@ -11,7 +11,6 @@ import '../../utils/app_theme.dart';
 import '../../view_models/this_application_view_model.dart';
 import '../languages/language_constants.dart';
 import '../widgets/beepgo_app_header.dart';
-import '../widgets/my_interstitial_ad.dart';
 import '../widgets/my_subscriptions_content.dart';
 import '../widgets/no_animation_page_route.dart';
 import '../widgets/ticket_widget.dart';
@@ -47,7 +46,6 @@ class _MyJourneyScreenState extends State<MyJourneyScreen> {
   @override
   void initState() {
     super.initState();
-    MyInterstitialAd.createInterstitialAd();
     checkLocationService(context).then((LocationServicesStatus value) {
       locationServiceStatus = value == LocationServicesStatus.enabled;
       if (locationServiceStatus != null && locationServiceStatus!) {
@@ -60,7 +58,6 @@ class _MyJourneyScreenState extends State<MyJourneyScreen> {
 
   @override
   void dispose() {
-    MyInterstitialAd.dispose();
     super.dispose();
   }
 

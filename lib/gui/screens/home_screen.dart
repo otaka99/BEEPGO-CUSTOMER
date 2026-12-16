@@ -4,7 +4,6 @@ import 'dart:math';
 import '../../main.dart';
 import '../../utils/tools.dart';
 import 'package:beepgo_customer/gui/screens/set_start_end_time_for_trip_screen.dart';
-import 'package:beepgo_customer/gui/widgets/my_interstitial_ad.dart';
 import 'package:flutter/material.dart';
 import 'package:beepgo_customer/services/service_locator.dart';
 import 'package:beepgo_customer/utils/app_theme.dart';
@@ -83,7 +82,6 @@ class HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    MyInterstitialAd.createInterstitialAd();
     checkLocationService(context).then((LocationServicesStatus value) {
       locationServiceStatus = value == LocationServicesStatus.enabled;
       if (locationServiceStatus != null && locationServiceStatus!) {
@@ -117,7 +115,6 @@ class HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
-    MyInterstitialAd.dispose();
   }
 
   void _setData(ThisApplicationViewModel m) {

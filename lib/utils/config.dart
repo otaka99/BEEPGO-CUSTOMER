@@ -47,10 +47,6 @@ class Config {
   //2 chars iso country code
   static var paytabsMerchantCountryCode= "EG";
 
-
-  static String androidInterstitialAdUnitId = "ca-app-pub-3940256099942544/1033173712";
-  static String iosInterstitialAdUnitId = "ca-app-pub-3940256099942544/4411468910";
-
   static String buildAvatarUrl(String? avatarPath) {
     if (avatarPath == null || avatarPath.trim().isEmpty) return "";
     

@@ -7,7 +7,6 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:icon_badge/icon_badge.dart';
 import 'package:unicons/unicons.dart';
 import 'package:google_fonts/google_fonts.dart' show GoogleFonts;
@@ -41,7 +40,6 @@ import 'gui/screens/refund_requests_list_screen.dart';
 
 import 'gui/widgets/custom_app_bar.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'gui/widgets/my_interstitial_ad.dart';
 import 'model/push_notification.dart';
 
 class MyHttpOverrides extends HttpOverrides {
@@ -140,9 +138,6 @@ Future<void> main() async {
   setupServiceLocator();
   WidgetsFlutterBinding.ensureInitialized();
   TimeUtils.init();
-  if (!Platform.isIOS) {
-    MobileAds.instance.initialize();
-  }
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
@@ -579,7 +574,6 @@ class MyHomePageState extends State<MyHomePage> {
   @override
   void dispose() {
     super.dispose();
-    MyInterstitialAd.dispose();
   }
 
   int _currentIndex = 0;
@@ -625,7 +619,6 @@ class MyHomePageState extends State<MyHomePage> {
   @override
   void initState() {
     super.initState();
-    MyInterstitialAd.createInterstitialAd();
     //////////////////////////////////////////////////
     initAndRegisterNotification();
     ////////////////////////////////////////////////////////////////
@@ -765,7 +758,6 @@ class MyHomePageState extends State<MyHomePage> {
             onPageChanged: (index) {
               setState(() {
                 _currentIndex = index;
-                MyInterstitialAd.showInterstitialAd();
               });
             },
             children: _children,
@@ -876,7 +868,6 @@ class MyHomePageState extends State<MyHomePage> {
                     }
                     setState(() {
                       _currentIndex = index;
-                      MyInterstitialAd.showInterstitialAd();
                     });
                     _pageController?.jumpToPage(index);
                   },
