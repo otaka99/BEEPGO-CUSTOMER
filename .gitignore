@@ -39,6 +39,9 @@ migrate_working_dir/
 **/*.pem
 **/*.key
 **/google-services.json
+ios/Flutter/Secrets.xcconfig
+ios/Runner/GoogleService-Info.plist
+**/GoogleService-Info.plist
 .env*
 **/.env*
 
