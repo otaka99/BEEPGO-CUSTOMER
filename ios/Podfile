@@ -72,4 +72,22 @@ post_install do |installer|
       config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] = defs
     end
   end
+
+  patched_files = 0
+  installer.pods_project.targets.each do |target|
+    next unless target.name.start_with?('Braintree')
+    next unless target.respond_to?(:source_build_phase) && target.source_build_phase
+
+    target.source_build_phase.files.each do |build_file|
+      next unless build_file.settings && build_file.settings['COMPILER_FLAGS']
+
+      flags = build_file.settings['COMPILER_FLAGS']
+      tokens = flags.split(/\s+/)
+      next unless tokens.include?('-Werror')
+
+      build_file.settings['COMPILER_FLAGS'] = tokens.reject { |t| t == '-Werror' }.join(' ')
+      patched_files += 1
+    end
+  end
+  puts "[Podfile] Patched -Werror from COMPILER_FLAGS on #{patched_files} Braintree source file(s)."
 end
