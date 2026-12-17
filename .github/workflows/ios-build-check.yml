@@ -15,23 +15,12 @@ on:
 jobs:
   ios-build-check:
     name: iOS build check
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 60
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Ensure latest stable Xcode 26.x
-        shell: bash
-        run: |
-          ls -d /Applications/Xcode*.app
-          if ! xcodebuild -version | grep -q "^Xcode 26\."; then
-            XCODE_26=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | grep -vi beta | sort -V | tail -n 1)
-            if [ -n "$XCODE_26" ]; then
-              sudo xcode-select -s "$XCODE_26/Contents/Developer"
-            fi
-          fi
 
       - name: Print Xcode, iOS SDK, and macOS versions
         shell: bash
