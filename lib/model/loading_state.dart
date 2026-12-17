@@ -16,6 +16,8 @@ class LoadingState{
     void setLoadingStatus(ScreenState state, ChangeNotifier changeNotifier)
     {
         loadState = state;
+        // the view model passes itself in; notifying from here is intended
+        // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
         changeNotifier.notifyListeners();
     }
     bool inLoading()

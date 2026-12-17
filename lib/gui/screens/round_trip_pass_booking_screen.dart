@@ -73,12 +73,12 @@ class _RoundTripPassBookingScreenState
     try {
       final id = _selected!.plannedTripId;
       if (_direction == _Direction.both) {
-        final booking = await widget.api.bookPass(
+        await widget.api.bookPass(
           widget.pass.id,
           id,
           _return!.plannedTripId,
         );
-        _message = 'تم حجز الذهاب والعودة • ${booking['booking_reference']}';
+        _message = 'تم حجز الذهاب والعودة';
       } else {
         await widget.api.bookPassLeg(
           widget.pass.id,
@@ -113,22 +113,22 @@ class _RoundTripPassBookingScreenState
           children: [
             DropdownButtonFormField<_Direction>(
               initialValue: _direction,
-              decoration: const InputDecoration(labelText: 'اتجاه الرحلة'),
+              decoration: InputDecoration(labelText: Directionality.of(context) == TextDirection.rtl ? 'اتجاه الرحلة' : 'Direction'),
               items: [
                 if (canGo)
-                  const DropdownMenuItem(
+                  DropdownMenuItem(
                     value: _Direction.outbound,
-                    child: Text('ذهاب فقط'),
+                    child: Text(Directionality.of(context) == TextDirection.rtl ? 'ذهاب فقط' : 'Outbound only'),
                   ),
                 if (canReturn)
-                  const DropdownMenuItem(
+                  DropdownMenuItem(
                     value: _Direction.returning,
-                    child: Text('عودة فقط'),
+                    child: Text(Directionality.of(context) == TextDirection.rtl ? 'عودة فقط' : 'Return only'),
                   ),
                 if (canGo && canReturn)
-                  const DropdownMenuItem(
+                  DropdownMenuItem(
                     value: _Direction.both,
-                    child: Text('ذهاب وعودة'),
+                    child: Text(Directionality.of(context) == TextDirection.rtl ? 'ذهاب وعودة' : 'Round trip'),
                   ),
               ],
               onChanged: locked ? null : (value) => _changeDirection(value!),

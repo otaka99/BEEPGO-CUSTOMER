@@ -116,7 +116,9 @@ class ChangeLanguageScreenState extends State<ChangeLanguageScreen> {
                                 ),
                                 SizedBox(height: 2.h),
                                 Text(
-                                  lang.languageCode == 'ar' ? 'العربية' : 'English',
+                                  (Directionality.of(context) == TextDirection.rtl
+                                          ? const {'ar': 'العربية', 'en': 'الإنجليزية'}
+                                          : const {'ar': 'Arabic', 'en': 'English'})[lang.languageCode] ?? lang.name,
                                   style: TextStyle(
                                     fontSize: 12.sp,
                                     color: AppTheme.normalGrey,
@@ -131,10 +133,10 @@ class ChangeLanguageScreenState extends State<ChangeLanguageScreen> {
                             width: 24.r,
                             height: 24.r,
                             decoration: BoxDecoration(
-                              color: isSelected ? AppTheme.gold : Colors.transparent,
+                              color: isSelected ? AppTheme.primary : Colors.transparent,
                               shape: BoxShape.circle,
                               border: Border.all(
-                                color: isSelected ? AppTheme.gold : const Color(0xFFD0D7DE),
+                                color: isSelected ? AppTheme.primary : const Color(0xFFD0D7DE),
                                 width: 2.w,
                               ),
                             ),

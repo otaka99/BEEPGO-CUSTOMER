@@ -35,8 +35,8 @@ class _SupportHomeScreenState extends State<SupportHomeScreen> {
 
         return Scaffold(
           backgroundColor: AppTheme.backgroundColor,
-          appBar: const BeepGoAppHeader(
-            title: 'الدعم والشكاوى',
+          appBar: BeepGoAppHeader(
+            title: Localizations.localeOf(context).languageCode == 'ar' ? 'الدعم والشكاوى' : 'Support & Complaints',
             showBackButton: true,
           ),
           body: RefreshIndicator(
@@ -326,7 +326,7 @@ class _SupportHomeScreenState extends State<SupportHomeScreen> {
                           label: const Text('إنشاء أول تذكرة'),
                           style: OutlinedButton.styleFrom(
                             foregroundColor: AppTheme.primary,
-                            side: const BorderSide(color: AppTheme.primary),
+                            side: BorderSide(color: AppTheme.gold),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10.r)),
                           ),
                         ),

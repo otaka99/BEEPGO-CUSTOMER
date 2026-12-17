@@ -269,7 +269,7 @@ class _RoundTripDeparturesState extends State<RoundTripDepartures> {
                       label: Text(ar ? 'حاول مرة أخرى' : 'Retry'),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: kBeepGoHeaderNavy,
-                        side: const BorderSide(color: kBeepGoHeaderNavy),
+                        side: BorderSide(color: AppTheme.gold),
                       ),
                     ),
                   ),

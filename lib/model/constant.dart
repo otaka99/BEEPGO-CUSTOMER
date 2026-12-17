@@ -2,6 +2,8 @@
 enum PayMethod {
   WALLET,
   CASH,
+  // subscriptions: card on the PayTabs payment page
+  CARD,
 }
 
 enum ScreenState {

@@ -1490,18 +1490,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get errorOccurred => 'Something went wrong, please try again';
 
   @override
-  String get privateTripRequest => 'Private Trip Request';
-
-  @override
-  String get carContractRequest => 'Car Contract Request';
-
-  @override
-  String get carType => 'Car Type';
-
-  @override
-  String get car => 'Car';
-
-  @override
   String get pickupAddress => 'Pickup Address';
 
   @override
@@ -1532,9 +1520,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notes => 'Notes';
 
   @override
-  String get contractDuration => 'Contract Duration';
-
-  @override
   String get companyName => 'Company Name';
 
   @override
@@ -1544,16 +1529,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get contactPhone => 'Contact Phone';
 
   @override
-  String get carsCount => 'Cars Count';
-
-  @override
   String get serviceArea => 'Service Area';
-
-  @override
-  String get contractStartDate => 'Contract Start Date';
-
-  @override
-  String get contractNotes => 'Contract Notes';
 
   @override
   String get submitRequest => 'Submit Request';
@@ -1573,9 +1549,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tripPrice => 'Trip Price';
-
-  @override
-  String get offerPrice => 'Offer Price';
 
   @override
   String get payFromWallet => 'Pay from Wallet';
@@ -1598,12 +1571,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get unpaid => 'Unpaid';
-
-  @override
-  String get waitingForOffer => 'Waiting for offer';
-
-  @override
-  String get offerSent => 'Offer sent';
 
   @override
   String get rejected => 'Rejected';
@@ -1680,9 +1647,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get shuttleTripsSub => 'Book your seat for daily trips';
-
-  @override
-  String get carBookingSub => 'Request a private car easily';
 
   @override
   String get allMyTrips => 'All My Trips';

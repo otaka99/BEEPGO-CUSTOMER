@@ -1,5 +1,7 @@
 
 import 'package:flutter/material.dart';
+import 'package:beepgo_customer/gui/languages/language_constants.dart';
+import 'package:beepgo_customer/gui/widgets/beepgo_auth_header.dart';
 import 'package:beepgo_customer/gui/widgets/forget_password_widget.dart';
 import 'package:beepgo_customer/gui/widgets/form_error.dart';
 import 'package:beepgo_customer/services/service_locator.dart';
@@ -50,47 +52,30 @@ class ForgetPasswordScreenState extends State<ForgetPasswordScreen> {
   }
 
   bodyContent(Widget? nextScreen) {
-    return SafeArea(
-      child: SingleChildScrollView(
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: 24.w, vertical: 16.h),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Header Row with Floating Back Button
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  GestureDetector(
-                    onTap: () => Navigator.pop(context),
-                    child: Container(
-                      padding: EdgeInsets.all(8.r),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(0.05),
-                            blurRadius: 10,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      child: Icon(
-                        Icons.arrow_forward_rounded, // Use forward for standard layout or back arrow depending on localization, here we match visually
-                        color: AppTheme.primary,
-                        size: 20.sp,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              SizedBox(height: 20.h),
-              ForgetPasswordWidget(nextScreen),
-              FormError(errors: errors),
-            ],
+    final isRtl = Localizations.localeOf(context).languageCode == 'ar';
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          BeepGoAuthHeader(
+            showBack: true,
+            icon: Icons.vpn_key_rounded,
+            title: translation(context)?.forgetPassword ?? 'Forgot Password',
+            subtitle: isRtl
+                ? "أدخل بريدك الإلكتروني وسنرسل لك رمز التحقق."
+                : "Enter your email address and we'll send you a verification code.",
           ),
-        ),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: 24.w, vertical: 20.h),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ForgetPasswordWidget(nextScreen),
+                FormError(errors: errors),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

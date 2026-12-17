@@ -1,12 +1,17 @@
+import 'package:beepgo_customer/connection/all_apis.dart';
 import 'dart:async';
 import 'dart:convert';
 
 import 'package:beepgo_customer/connection/round_trip_api.dart';
+import 'package:beepgo_customer/gui/screens/booking_confirmation_screen.dart';
 import 'package:beepgo_customer/gui/screens/round_trip_checkout_screen.dart';
 import 'package:beepgo_customer/gui/widgets/round_trip_departures.dart';
 import 'package:beepgo_customer/gui/widgets/route_day_time_selector.dart';
 import 'package:beepgo_customer/model/subscription_pass.dart';
 import 'package:beepgo_customer/model/trip_occurrence_item.dart';
+import 'package:beepgo_customer/services/service_locator.dart';
+import 'package:beepgo_customer/utils/auth.dart';
+import 'package:beepgo_customer/view_models/this_application_view_model.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -44,6 +49,9 @@ Widget app(Widget body) => ScreenUtilInit(
   designSize: const Size(800, 600),
   builder: (_, _) => MaterialApp(home: body),
 );
+
+class _Apis extends Fake implements AllApis {}
+class _Auth extends Fake implements Auth {}
 
 Widget checkout(MockClient client, {bool subscription = false}) => app(
   RoundTripCheckoutScreen(
@@ -201,6 +209,12 @@ void main() {
   testWidgets(
     'backend maps reversed stops and quote is authoritative; a retry reuses the key',
     (tester) async {
+      // the confirmation screen reads the app view model (no token, so it stays offline)
+      serviceLocator.registerSingleton<AllApis>(_Apis());
+      serviceLocator.registerSingleton<Auth>(_Auth());
+      final model = ThisApplicationViewModel();
+      serviceLocator.registerSingleton<ThisApplicationViewModel>(model);
+      addTearDown(() async { await serviceLocator.reset(); model.dispose(); });
       final payments = <Map<String, dynamic>>[];
       final firstPayment = Completer<http.Response>();
       await tester.pumpWidget(
@@ -241,22 +255,27 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('محطة العودة الشرقية'), findsOneWidget);
       expect(find.textContaining('محطة العودة الغربية'), findsOneWidget);
-      expect(find.text('45.00 ج.م'), findsOneWidget);
+      expect(find.text('45.00 ج.م'), findsWidgets); // price card + checkout bar
       expect(find.textContaining('999'), findsNothing);
-      await tester.ensureVisible(find.text('أكد الحجز'));
-      await tester.tap(find.text('أكد الحجز'));
-      await tester.tap(find.text('أكد الحجز'));
+      // T&C children rule: the under-16 accompaniment box must be ticked first
+      await tester.ensureVisible(find.byType(Checkbox));
+      await tester.tap(find.byType(Checkbox));
+      await tester.pump();
+      await tester.ensureVisible(find.text('تأكيد الحجز'));
+      await tester.tap(find.text('تأكيد الحجز'));
+      await tester.tap(find.text('تأكيد الحجز'));
       await tester.pump();
       expect(payments, hasLength(1));
       firstPayment.complete(reply('تعذر الاتصال', status: 503));
       await tester.pumpAndSettle();
       expect(find.text('تعذر الاتصال'), findsOneWidget);
-      await tester.ensureVisible(find.text('أكد الحجز'));
-      await tester.tap(find.text('أكد الحجز'));
+      await tester.ensureVisible(find.text('تأكيد الحجز'));
+      await tester.tap(find.text('تأكيد الحجز'));
       await tester.pumpAndSettle();
       expect(payments, hasLength(2));
       expect(payments.first, payments.last);
-      expect(find.textContaining('RTB-123'), findsOneWidget);
+      // success opens the same confirmation screen as the one-way checkout
+      expect(find.byType(BookingConfirmationScreen), findsOneWidget);
     },
   );
 

@@ -7,19 +7,10 @@ class Language {
   Language(this.id, this.flag, this.name, this.languageCode);
 
   static List<Language> languageList() {
+    // Arabic and English only
     return <Language>[
-      Language(1, "🇺🇸", "English", "en"),
-      Language(2, "🇫🇷", "Français", "fr"),
-      //german
-      Language(3, "🇩🇪", "Deutsche", "de"),
-      // spanish
-      Language(4, "🇪🇸", "Español", "es"),
-      // // italian
-      // Language(5, "🇮🇹", "Italiano", "it"),
-      // // portuguese
-      // Language(6, "🇵🇹", "Português", "pt"),
-      Language(5, "🇸🇦", "اَلْعَرَبِيَّةُ", "ar"),
-      // Language(7, "🇮🇳", "हिंदी", "hi")
+      Language(1, "🇪🇬", "العربية", "ar"),
+      Language(2, "🇬🇧", "English", "en"),
     ];
   }
 }

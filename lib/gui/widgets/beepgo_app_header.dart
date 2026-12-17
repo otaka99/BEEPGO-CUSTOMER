@@ -10,7 +10,6 @@ import 'package:beepgo_customer/gui/screens/notifications_screen.dart';
 import 'package:beepgo_customer/gui/screens/my_profile_screen.dart';
 import 'package:beepgo_customer/main.dart';
 import 'package:beepgo_customer/widgets.dart';
-import 'package:beepgo_customer/gui/widgets/auto_scrolling_header_title.dart';
 
 class BeepGoAppHeader extends StatelessWidget implements PreferredSizeWidget {
   final String? title;
@@ -27,13 +26,17 @@ class BeepGoAppHeader extends StatelessWidget implements PreferredSizeWidget {
   }) : super(key: key);
 
   @override
-  Size get preferredSize => Size.fromHeight(showGreeting ? 115.h : 65.h);
+  // padding 16.h + logo 50.h, plus room for the greeting line at larger text sizes
+  Size get preferredSize => Size.fromHeight(showGreeting ? 124.h : 70.h);
 
   @override
   Widget build(BuildContext context) {
     final thisApplicationViewModel = serviceLocator<ThisApplicationViewModel>();
     final userName = thisApplicationViewModel.currentUser?.name;
     final userAvatar = thisApplicationViewModel.currentUser?.avatar;
+    // inner pages (back + title): the title replaces the logo and gets the whole free width
+    final bool hasTitle = title != null && title!.trim().isNotEmpty && !showGreeting;
+    final bool showLogo = !(hasTitle && showBackButton);
 
     return Container(
       color: AppTheme.backgroundColor,
@@ -69,7 +72,7 @@ class BeepGoAppHeader extends StatelessWidget implements PreferredSizeWidget {
                     ),
                   ],
                   // Logo
-                  GestureDetector(
+                  if (showLogo) GestureDetector(
                     onTap: () {
                       Navigator.of(context).pushAndRemoveUntil(
                         MaterialPageRoute(builder: (context) => MyHomePage()),
@@ -78,24 +81,27 @@ class BeepGoAppHeader extends StatelessWidget implements PreferredSizeWidget {
                     },
                     child: Image.asset(
                       'assets/images/beepgo_logo.png',
-                      height: 36.h,
+                      height: 50.h,
                       fit: BoxFit.contain,
                     ),
                   ),
-                  if (title != null && !showGreeting) ...[
-                    SizedBox(width: 12.w),
+                  if (hasTitle) ...[
+                    SizedBox(width: showLogo ? 12.w : 4.w),
                     Expanded(
-                      child: AutoScrollingHeaderTitle(
-                        text: title!,
+                      child: Text(
+                        title!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 16.sp,
-                          fontWeight: FontWeight.bold,
+                          fontSize: 18.sp,
+                          fontWeight: FontWeight.w800,
                           color: AppTheme.primary,
                         ),
                       ),
                     ),
-                  ],
-                  const Spacer(),
+                    SizedBox(width: 8.w),
+                  ] else
+                    const Spacer(),
                    // Actions: Notification + Profile or custom trailing
                   trailing ?? Row(
                     children: [
@@ -159,24 +165,10 @@ class BeepGoAppHeader extends StatelessWidget implements PreferredSizeWidget {
                                     width: 30.r,
                                     height: 30.r,
                                     fit: BoxFit.cover,
-                                    errorWidget: (context, url, error) {
-                                      return Image.asset(
-                                        "assets/images/avatar.png",
-                                        width: 30.r,
-                                        height: 30.r,
-                                        fit: BoxFit.cover,
-                                      );
-                                    },
+                                    errorWidget: (context, url, error) => _initialsAvatar(userName),
                                   ),
                                 )
-                              : ClipOval(
-                                  child: Image.asset(
-                                    "assets/images/avatar.png",
-                                    width: 30.r,
-                                    height: 30.r,
-                                    fit: BoxFit.cover,
-                                  ),
-                                ),
+                              : _initialsAvatar(userName),
                         ),
                       ),
                     ],
@@ -213,6 +205,23 @@ class BeepGoAppHeader extends StatelessWidget implements PreferredSizeWidget {
           ),
         ),
       ),
+    );
+  }
+
+  /// No photo: navy circle with the first letter of the name (the grey placeholder looked broken).
+  Widget _initialsAvatar(String? name) {
+    final trimmed = name?.trim() ?? '';
+    return Container(
+      width: 30.r,
+      height: 30.r,
+      alignment: Alignment.center,
+      decoration: const BoxDecoration(color: AppTheme.primary, shape: BoxShape.circle),
+      child: trimmed.isEmpty
+          ? Icon(Icons.person_rounded, color: AppTheme.gold, size: 18.sp)
+          : Text(
+              trimmed.characters.first.toUpperCase(),
+              style: TextStyle(color: AppTheme.gold, fontSize: 14.sp, fontWeight: FontWeight.w800, height: 1),
+            ),
     );
   }
 }

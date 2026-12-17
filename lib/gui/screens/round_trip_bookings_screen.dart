@@ -86,15 +86,8 @@ class _RoundTripBookingsScreenState extends State<RoundTripBookingsScreen> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
+                            // booking numbers are not shown to customers
                             const RoundTripBadge(compact: true),
-                            Text(
-                              '${booking['booking_reference']}',
-                              style: TextStyle(
-                                fontSize: 12.5.sp,
-                                fontWeight: FontWeight.w800,
-                                color: AppTheme.primary,
-                              ),
-                            ),
                           ],
                         ),
                         SizedBox(height: 10.h),
@@ -176,7 +169,7 @@ class _RoundTripBookingDetailsState extends State<_RoundTripBookingDetails> {
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: AppTheme.backgroundColor,
-    appBar: AppBar(title: Text(widget.reference)),
+    appBar: AppBar(title: const Text('تفاصيل الحجز')),
     body: FutureBuilder<Map<String, dynamic>>(
       future: _details,
       builder: (context, snapshot) {

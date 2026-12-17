@@ -1,19 +1,29 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:beepgo_customer/model/reservation.dart';
-import 'package:beepgo_customer/utils/app_theme.dart';
+import 'package:beepgo_customer/model/trip_details.dart';
 import 'package:beepgo_customer/utils/tools.dart';
-import 'package:url_launcher/url_launcher.dart';
-import 'package:fluttertoast/fluttertoast.dart';
+import 'package:beepgo_customer/gui/widgets/trip_driver_card.dart';
+
+/// Journey stages of the customer's own segment (pickup -> drop-off).
+class TrackingStage {
+  static const int waiting = 0;
+  static const int toPickup = 1;
+  static const int atPickup = 2;
+  static const int toDropoff = 3;
+  static const int arrived = 4;
+}
 
 class LiveTrackingCard extends StatelessWidget {
   final Reservation reservation;
   final bool isTripStarted;
   final double? busLat;
   final double? busLng;
+  final bool isLiveLocationAvailable;
+  final Widget? mapView;
   final VoidCallback? onViewFullRoute;
   final VoidCallback? onCallDriver;
+  final Future<void> Function()? onRefresh;
 
   const LiveTrackingCard({
     super.key,
@@ -21,17 +31,24 @@ class LiveTrackingCard extends StatelessWidget {
     required this.isTripStarted,
     this.busLat,
     this.busLng,
+    this.isLiveLocationAvailable = false,
+    this.mapView,
     this.onViewFullRoute,
     this.onCallDriver,
+    this.onRefresh,
   });
 
   static const Color brandNavy = Color(0xFF082C69);
   static const Color brandDarkNavy = Color(0xFF061B40);
   static const Color brandGold = Color(0xFFF5A114);
+  static const Color successGreen = Color(0xFF16A34A);
+  static const Color slate = Color(0xFF64748B);
+  static const Color border = Color(0xFFE2E8F0);
 
   @override
   Widget build(BuildContext context) {
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    final lang = isArabic ? 'ar' : 'en';
     final trip = reservation.trip;
     final driver = trip?.driver;
     final bus = trip?.bus;
@@ -44,7 +61,6 @@ class LiveTrackingCard extends StatelessWidget {
       final full = '$fName $lName'.trim();
       if (full.isNotEmpty) driverName = full;
     }
-    final driverPhone = driver?.telNumber ?? driver?.driverData?.phoneNumber;
     final driverAvatar = driver?.avatar;
 
     // Bus real details
@@ -52,636 +68,630 @@ class LiveTrackingCard extends StatelessWidget {
     final rawVehicleType = bus?.vehicleType?.trim();
     final vehicleType = (rawVehicleType != null && rawVehicleType.isNotEmpty) ? rawVehicleType : null;
 
-    // Vehicle Color: display-only for this phase
-    final vehicleColor = isArabic ? 'أبيض' : 'White';
+    // ─── Resolve the customer's pickup / drop-off rows in the planned trip ───
+    final details = (trip?.plannedTripDetail ?? const []).whereType<TripDetails>().toList();
+    final pickupStopId = reservation.firstStop?.id ?? reservation.startStopId;
+    final dropoffStopId = reservation.lastStop?.id ?? reservation.endStopID;
+    final pickupIdx = pickupStopId == null ? -1 : details.indexWhere((d) => d.stopId == pickupStopId);
+    final dropoffIdx = dropoffStopId == null ? -1 : details.lastIndexWhere((d) => d.stopId == dropoffStopId);
+    final TripDetails? pickupDetail = pickupIdx != -1 ? details[pickupIdx] : null;
+    final TripDetails? dropoffDetail = dropoffIdx != -1 ? details[dropoffIdx] : null;
 
-    // Canonical planned pickup time with '~' (NO fake live minutes)
-    final rawPickupTime = reservation.plannedStartTime ?? trip?.firstStopTime;
-    final formattedPickupTime = (rawPickupTime != null && rawPickupTime.isNotEmpty)
-        ? Tools.formatEstimatedTime(
-            Tools.formatTimeLocalized(rawPickupTime, isArabic ? 'ar' : 'en'))
-        : '--:--';
+    final pickupName = reservation.firstStop?.name ??
+        pickupDetail?.stop?.name ??
+        reservation.startAddress ??
+        (isArabic ? 'محطة الركوب' : 'Pickup Stop');
+    final dropoffName = reservation.lastStop?.name ??
+        dropoffDetail?.stop?.name ??
+        reservation.destinationAddress ??
+        (isArabic ? 'محطة الوصول' : 'Drop-off Stop');
 
-    // Next Stop: customer pickup stop if before boarding, or destination address
-    final isBoarded = reservation.isBoarded;
-    final nextStopName = isBoarded
-        ? (reservation.destinationAddress ?? (isArabic ? 'محطة الوصول' : 'Drop-off Stop'))
-        : (reservation.firstStop?.name ??
-            reservation.startAddress ??
-            (isArabic ? 'محطة الركوب' : 'Pickup Stop'));
+    final pickupLat = _toDouble(reservation.firstStop?.lat ?? pickupDetail?.stop?.lat);
+    final pickupLng = _toDouble(reservation.firstStop?.lng ?? pickupDetail?.stop?.lng);
+    final dropoffLat = _toDouble(reservation.lastStop?.lat ?? dropoffDetail?.stop?.lat) ?? reservation.endPointLatitude;
+    final dropoffLng = _toDouble(reservation.lastStop?.lng ?? dropoffDetail?.stop?.lng) ?? reservation.endPointLongitude;
 
-    // Real remaining distance calculation if both bus GPS and stop GPS exist
-    double? realDistanceKm;
-    if (busLat != null && busLng != null && (busLat != 0 || busLng != 0)) {
-      final targetStop = isBoarded ? null : reservation.firstStop;
-      final targetLat = targetStop?.lat != null ? double.tryParse(targetStop!.lat.toString()) : reservation.endPointLatitude;
-      final targetLng = targetStop?.lng != null ? double.tryParse(targetStop!.lng.toString()) : reservation.endPointLongitude;
-      if (targetLat != null && targetLng != null && (targetLat != 0 || targetLng != 0)) {
-        realDistanceKm = Tools.calculateDistance(busLat, busLng, targetLat, targetLng);
-      }
+    final hasBusPosition = busLat != null && busLng != null && (busLat != 0 || busLng != 0);
+    double? distanceTo(double? lat, double? lng) {
+      if (!hasBusPosition || lat == null || lng == null || (lat == 0 && lng == 0)) return null;
+      return Tools.calculateDistance(busLat, busLng, lat, lng);
     }
 
-    final customerPickupStopId = reservation.firstStop?.id ?? (reservation.startStopId != null ? int.tryParse(reservation.startStopId.toString()) : null);
+    final distToPickupKm = distanceTo(pickupLat, pickupLng);
+    final distToDropoffKm = distanceTo(dropoffLat, dropoffLng);
 
-    // Precise check: Driver has arrived at the CUSTOMER'S specific pickup stop
-    bool hasDriverArrivedAtPickup = false;
-    if (customerPickupStopId != null && trip?.plannedTripDetail != null && trip!.plannedTripDetail!.isNotEmpty) {
-      for (var d in trip.plannedTripDetail!) {
-        if (d.stopId == customerPickupStopId) {
-          if (d.actualTimestamp != null && d.actualTimestamp!.trim().isNotEmpty) {
-            hasDriverArrivedAtPickup = true;
+    final isBoarded = reservation.isBoarded;
+    final pickupSkipped = pickupDetail?.isSkipped ?? false;
+
+    // ─── Stage resolution ────────────────────────────────────────────────────
+    // The bus has left the customer's stop once the driver marks departure,
+    // skips it, reaches any later stop, or (boarded) drives 300 m away.
+    final laterStopReached = pickupIdx != -1 &&
+        details.skip(pickupIdx + 1).any((d) => d.hasArrived);
+    final pickupPassed = (pickupDetail?.hasDeparted ?? false) ||
+        pickupSkipped ||
+        laterStopReached ||
+        (isBoarded && distToPickupKm != null && distToPickupKm > 0.3);
+    final atPickup = (pickupDetail?.hasArrived ?? false) ||
+        isBoarded ||
+        (distToPickupKm != null && distToPickupKm <= 0.1);
+    final dropoffReached = reservation.rideStatus == 3 ||
+        (dropoffDetail?.hasArrived ?? false) ||
+        (pickupPassed && distToDropoffKm != null && distToDropoffKm <= 0.1);
+
+    int stage;
+    if (dropoffReached) {
+      stage = TrackingStage.arrived;
+    } else if (!isTripStarted) {
+      stage = TrackingStage.waiting;
+    } else if (pickupPassed) {
+      stage = TrackingStage.toDropoff;
+    } else if (atPickup) {
+      stage = TrackingStage.atPickup;
+    } else {
+      stage = TrackingStage.toPickup;
+    }
+    final missedPickup = pickupSkipped && !isBoarded && stage == TrackingStage.toDropoff;
+
+    // ─── ETA (road distance ≈ 1.3 × straight line, ~25 km/h city average) ────
+    int? etaMinutes;
+    final etaDistance = stage == TrackingStage.toPickup
+        ? distToPickupKm
+        : (stage == TrackingStage.toDropoff ? distToDropoffKm : null);
+    if (etaDistance != null && isLiveLocationAvailable) {
+      etaMinutes = ((etaDistance * 1.3) / 25 * 60).ceil();
+      if (etaMinutes < 1) etaMinutes = 1;
+    }
+
+    // ─── Expected time row ───────────────────────────────────────────────────
+    String formatTime(String? raw) {
+      if (raw == null || raw.trim().isEmpty) return '--:--';
+      return Tools.formatTimeLocalized(raw, lang);
+    }
+
+    final String timeLabel;
+    final String timeValue;
+    if (stage == TrackingStage.arrived) {
+      timeLabel = isArabic ? 'وقت الوصول' : 'Arrived at';
+      timeValue = formatTime(dropoffDetail?.arrivedAt ?? dropoffDetail?.actualTimestamp ?? dropoffDetail?.plannedTimeStamp);
+    } else if (stage == TrackingStage.toDropoff) {
+      timeLabel = isArabic ? 'الوصول المتوقع لوجهتك' : 'Expected at destination';
+      timeValue = Tools.formatEstimatedTime(formatTime(dropoffDetail?.plannedTimeStamp));
+    } else {
+      timeLabel = isArabic ? 'موعد الوصول المتوقع' : 'Expected Arrival';
+      timeValue = Tools.formatEstimatedTime(formatTime(
+          reservation.plannedStartTime ?? pickupDetail?.plannedTimeStamp ?? trip?.firstStopTime));
+    }
+
+    // ─── Status row ──────────────────────────────────────────────────────────
+    final String statusText;
+    final Color statusColor;
+    switch (stage) {
+      case TrackingStage.toPickup:
+        statusText = isArabic ? 'في الطريق إليك' : 'On the way to you';
+        statusColor = successGreen;
+        break;
+      case TrackingStage.atPickup:
+        statusText = isBoarded
+            ? (isArabic ? 'على متن الحافلة' : 'On board')
+            : (isArabic ? 'الحافلة في محطتك' : 'Bus is at your stop');
+        statusColor = successGreen;
+        break;
+      case TrackingStage.toDropoff:
+        statusText = missedPickup
+            ? (isArabic ? 'تم تخطي محطتك' : 'Your stop was skipped')
+            : (isArabic ? 'في الطريق إلى وجهتك' : 'Heading to destination');
+        statusColor = missedPickup ? const Color(0xFFDC2626) : successGreen;
+        break;
+      case TrackingStage.arrived:
+        statusText = isArabic ? 'وصلت إلى وجهتك' : 'Arrived';
+        statusColor = brandNavy;
+        break;
+      default:
+        statusText = isArabic ? 'بانتظار انطلاق الرحلة' : 'Waiting for departure';
+        statusColor = slate;
+    }
+
+    // ─── Next stop row ───────────────────────────────────────────────────────
+    String nextStopLabel = isArabic ? 'المحطة القادمة' : 'Next Stop';
+    String nextStopName;
+    if (stage == TrackingStage.arrived) {
+      nextStopLabel = isArabic ? 'محطة الوصول' : 'Drop-off Stop';
+      nextStopName = dropoffName;
+    } else if (stage == TrackingStage.toDropoff) {
+      nextStopName = dropoffName;
+      if (pickupIdx != -1 && dropoffIdx > pickupIdx) {
+        for (var i = pickupIdx + 1; i <= dropoffIdx; i++) {
+          final d = details[i];
+          if (!d.hasArrived && !d.isSkipped) {
+            nextStopName = d.stop?.name ?? dropoffName;
+            break;
           }
-          break;
         }
       }
-    }
-    // Geofence fallback: distance to customer pickup stop <= 100 meters (0.1 km)
-    if (!hasDriverArrivedAtPickup && !isBoarded && realDistanceKm != null && realDistanceKm <= 0.1) {
-      hasDriverArrivedAtPickup = true;
+    } else {
+      nextStopName = pickupName;
     }
 
-    // Authoritative 3-stage customer tracking timeline:
-    // 1: منتظر (Waiting - trip not started yet)
-    // 2: في الطريق (On the way - trip started, driver en route to customer pickup)
-    // 3: وصلت (Arrived - driver reached customer's specific pickup stop or customer boarded)
-    int currentStage = 1;
-    if (isTripStarted) {
-      if (hasDriverArrivedAtPickup || isBoarded || reservation.rideStatus == 3) {
-        currentStage = 3;
-      } else {
-        currentStage = 2;
-      }
-    }
-
-    return Container(
-      padding: EdgeInsets.all(16.r),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(22.r),
-        border: Border.all(color: const Color(0xFFE2E8F0), width: 1.2),
-        boxShadow: [
-          BoxShadow(
-            color: brandNavy.withOpacity(0.08),
-            blurRadius: 18,
-            offset: const Offset(0, -4),
-          ),
-        ],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // ─── 1) TRIP SUMMARY ROW ──────────────────────────────────────────
-          _buildTripSummaryHeader(isArabic, isBoarded, hasDriverArrivedAtPickup),
+    final content = ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: EdgeInsets.fromLTRB(16.w, 16.h, 16.w, 24.h + MediaQuery.of(context).padding.bottom),
+      children: [
+        _buildHeadline(isArabic, stage, etaMinutes, isBoarded),
+        SizedBox(height: 12.h),
+        if (mapView != null) ...[
+          _buildMapCard(isArabic, stage),
           SizedBox(height: 12.h),
-          _buildInfoCardsRow(
-            isArabic: isArabic,
-            formattedPickupTime: formattedPickupTime,
-            nextStopName: nextStopName,
-            realDistanceKm: realDistanceKm,
-          ),
-          SizedBox(height: 14.h),
-
-          // ─── 2) DRIVER & VEHICLE SECTION ──────────────────────────────────
-          _buildDriverVehicleSection(
-            context: context,
-            isArabic: isArabic,
-            driverName: driverName,
-            driverPhone: driverPhone,
-            driverAvatar: driverAvatar,
-            busLicense: busLicense,
-            vehicleType: vehicleType,
-            vehicleColor: vehicleColor,
-          ),
-          SizedBox(height: 14.h),
-
-          // ─── 3) PROGRESS SECTION ──────────────────────────────────────────
-          _buildProgressSection(isArabic: isArabic, currentStage: currentStage),
-          SizedBox(height: 14.h),
-
-          // ─── 4) ACTION BUTTONS ────────────────────────────────────────────
-          _buildActionButtons(
-            context: context,
-            isArabic: isArabic,
-            driverPhone: driverPhone,
-          ),
         ],
-      ),
+        _buildInfoCardsRow(
+          timeLabel: timeLabel,
+          timeValue: timeValue,
+          statusLabel: isArabic ? 'حالة الرحلة' : 'Trip Status',
+          statusText: statusText,
+          statusColor: statusColor,
+          nextStopLabel: nextStopLabel,
+          nextStopName: nextStopName,
+        ),
+        SizedBox(height: 12.h),
+        // started trip with driver data: shared driver & vehicle card (with call button)
+        if (isTripStarted && TripDriverInfo.of(reservation, isArabic: isArabic) != null)
+          TripDriverCard(reservation: reservation)
+        else
+        _buildDriverVehicleSection(
+          isArabic: isArabic,
+          driverName: driverName,
+          driverAvatar: driverAvatar,
+          busLicense: busLicense,
+          vehicleType: vehicleType,
+        ),
+        SizedBox(height: 12.h),
+        _buildProgressSection(isArabic: isArabic, stage: stage),
+      ],
     );
+
+    if (onRefresh == null) return content;
+    return RefreshIndicator(
+      color: brandNavy,
+      onRefresh: onRefresh!,
+      child: content,
+    );
+  }
+
+  static double? _toDouble(dynamic value) {
+    if (value == null) return null;
+    if (value is num) return value.toDouble();
+    return double.tryParse(value.toString());
   }
 
   // ─── Sub-widgets ──────────────────────────────────────────────────────────
 
-  Widget _buildTripSummaryHeader(bool isArabic, bool isBoarded, bool hasArrivedAtPickup) {
-    Color badgeBg;
-    Color badgeBorder;
-    Color badgeText;
-    IconData badgeIcon;
-    String badgeLabel;
-
-    if (!isTripStarted) {
-      badgeBg = const Color(0xFFF1F5F9);
-      badgeBorder = const Color(0xFFE2E8F0);
-      badgeText = const Color(0xFF475569);
-      badgeIcon = Icons.access_time_rounded;
-      badgeLabel = isArabic ? 'الرحلة لم تبدأ بعد (منتظر)' : 'Trip not started yet (Waiting)';
-    } else if (isBoarded) {
-      badgeBg = const Color(0xFFE6F7F1);
-      badgeBorder = const Color(0xFFC3EEDB);
-      badgeText = AppTheme.success;
-      badgeIcon = Icons.check_circle_rounded;
-      badgeLabel = isArabic ? 'تم صعودك إلى الرحلة' : 'Boarded';
-    } else if (hasArrivedAtPickup) {
-      badgeBg = const Color(0xFFE6F7F1);
-      badgeBorder = const Color(0xFFC3EEDB);
-      badgeText = AppTheme.success;
-      badgeIcon = Icons.place_rounded;
-      badgeLabel = isArabic ? 'وصلت الحافلة إلى محطتك' : 'Bus arrived at your stop';
-    } else {
-      badgeBg = const Color(0xFFFEF3C7);
-      badgeBorder = const Color(0xFFFDE68A);
-      badgeText = const Color(0xFFB45309);
-      badgeIcon = Icons.directions_bus_rounded;
-      badgeLabel = isArabic ? 'في الطريق إليك' : 'On the way';
+  Widget _buildHeadline(bool isArabic, int stage, int? etaMinutes, bool isBoarded) {
+    String lead;
+    String? highlight;
+    String trail = '';
+    switch (stage) {
+      case TrackingStage.toPickup:
+        if (etaMinutes != null) {
+          lead = isArabic ? 'ستصل الحافلة إلى نقطة الركوب خلال ' : 'Bus reaches your pickup in ';
+          highlight = _minutesValue(etaMinutes, isArabic);
+          trail = _minutesUnit(etaMinutes, isArabic);
+        } else {
+          lead = isArabic ? 'الحافلة في الطريق إلى نقطة الركوب' : 'The bus is on its way to your pickup';
+        }
+        break;
+      case TrackingStage.atPickup:
+        lead = isBoarded
+            ? (isArabic ? 'أنت على متن الحافلة، رحلة سعيدة' : 'You are on board, enjoy the ride')
+            : (isArabic ? 'الحافلة في محطتك الآن' : 'The bus is at your stop now');
+        break;
+      case TrackingStage.toDropoff:
+        if (etaMinutes != null) {
+          lead = isArabic ? 'ستصل إلى وجهتك خلال ' : 'You reach your destination in ';
+          highlight = _minutesValue(etaMinutes, isArabic);
+          trail = _minutesUnit(etaMinutes, isArabic);
+        } else {
+          lead = isArabic ? 'في الطريق إلى وجهتك' : 'On the way to your destination';
+        }
+        break;
+      case TrackingStage.arrived:
+        lead = isArabic ? 'وصلت إلى وجهتك بسلامة' : 'You have arrived safely';
+        break;
+      default:
+        lead = isArabic ? 'الرحلة لم تبدأ بعد' : 'The trip has not started yet';
     }
 
+    final bool isLive = stage >= TrackingStage.toPickup && stage <= TrackingStage.toDropoff;
+    final Color chipColor = isLive
+        ? successGreen
+        : (stage == TrackingStage.arrived ? brandNavy : slate);
+    final String chipText = isLive
+        ? (isArabic ? 'رحلة نشطة' : 'Active trip')
+        : (stage == TrackingStage.arrived
+            ? (isArabic ? 'مكتملة' : 'Completed')
+            : (isArabic ? 'لم تبدأ' : 'Not started'));
+
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
+        Expanded(
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(text: lead),
+                if (highlight != null)
+                  TextSpan(
+                    text: highlight,
+                    style: TextStyle(color: brandGold, fontSize: 17.sp, fontWeight: FontWeight.w900),
+                  ),
+                if (trail.isNotEmpty)
+                  TextSpan(
+                    text: ' $trail',
+                    style: const TextStyle(color: brandGold),
+                  ),
+              ],
+            ),
+            style: TextStyle(
+              color: brandDarkNavy,
+              fontSize: 14.sp,
+              fontWeight: FontWeight.w800,
+              height: 1.4,
+            ),
+          ),
+        ),
+        SizedBox(width: 10.w),
         Container(
           padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 5.h),
           decoration: BoxDecoration(
-            color: badgeBg,
-            borderRadius: BorderRadius.circular(10.r),
-            border: Border.all(color: badgeBorder),
+            color: chipColor.withOpacity(0.08),
+            borderRadius: BorderRadius.circular(20.r),
+            border: Border.all(color: chipColor.withOpacity(0.25)),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (isTripStarted && !isBoarded) ...[
+              if (stage == TrackingStage.arrived)
+                Icon(Icons.check_circle_rounded, size: 13.sp, color: chipColor)
+              else
                 Container(
-                  width: 8.r,
-                  height: 8.r,
-                  decoration: const BoxDecoration(
-                    color: brandGold,
-                    shape: BoxShape.circle,
-                  ),
+                  width: 7.r,
+                  height: 7.r,
+                  decoration: BoxDecoration(color: chipColor, shape: BoxShape.circle),
                 ),
-                SizedBox(width: 6.w),
-              ] else ...[
-                Icon(badgeIcon, size: 14.sp, color: badgeText),
-                SizedBox(width: 5.w),
-              ],
+              SizedBox(width: 5.w),
               Text(
-                badgeLabel,
-                style: TextStyle(
-                  color: badgeText,
-                  fontSize: 11.5.sp,
-                  fontWeight: FontWeight.w700,
-                ),
+                chipText,
+                style: TextStyle(color: chipColor, fontSize: 11.sp, fontWeight: FontWeight.w800),
               ),
             ],
           ),
         ),
-        Text(
-          isArabic ? 'تتبع مباشر' : 'Live Tracking',
-          style: TextStyle(
-            color: const Color(0xFF94A3B8),
-            fontSize: 11.sp,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
       ],
+    );
+  }
+
+  String _minutesValue(int minutes, bool isArabic) {
+    if (isArabic && minutes == 1) return 'دقيقة';
+    if (isArabic && minutes == 2) return 'دقيقتين';
+    return '$minutes';
+  }
+
+  String _minutesUnit(int minutes, bool isArabic) {
+    if (!isArabic) return minutes == 1 ? 'minute' : 'minutes';
+    if (minutes <= 2) return '';
+    return minutes <= 10 ? 'دقائق' : 'دقيقة';
+  }
+
+  Widget _buildMapCard(bool isArabic, int stage) {
+    return Container(
+      height: 250.h,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18.r),
+        border: Border.all(color: border),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(18.r),
+        child: Stack(
+          children: [
+            Positioned.fill(child: mapView!),
+            if (isTripStarted && !isLiveLocationAvailable && stage != TrackingStage.arrived)
+              Positioned(
+                top: 10.h,
+                left: 10.w,
+                right: 10.w,
+                child: Center(
+                  child: Container(
+                    padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 6.h),
+                    decoration: BoxDecoration(
+                      color: brandDarkNavy.withOpacity(0.85),
+                      borderRadius: BorderRadius.circular(20.r),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.gps_not_fixed_rounded, size: 14.sp, color: brandGold),
+                        SizedBox(width: 6.w),
+                        Text(
+                          isArabic ? 'بانتظار موقع الحافلة المباشر' : 'Waiting for live bus location',
+                          style: TextStyle(color: Colors.white, fontSize: 11.sp, fontWeight: FontWeight.w700),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            if (onViewFullRoute != null)
+              PositionedDirectional(
+                bottom: 10.h,
+                end: 10.w,
+                child: Material(
+                  color: Colors.white,
+                  elevation: 2,
+                  shadowColor: Colors.black26,
+                  borderRadius: BorderRadius.circular(12.r),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12.r),
+                    onTap: onViewFullRoute,
+                    child: Padding(
+                      padding: EdgeInsets.all(9.r),
+                      child: Icon(Icons.my_location_rounded, size: 20.sp, color: brandNavy),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 
   Widget _buildInfoCardsRow({
-    required bool isArabic,
-    required String formattedPickupTime,
+    required String timeLabel,
+    required String timeValue,
+    required String statusLabel,
+    required String statusText,
+    required Color statusColor,
+    required String nextStopLabel,
     required String nextStopName,
-    required double? realDistanceKm,
   }) {
-    return Row(
-      children: [
-        // Expected Arrival Box
-        Expanded(
-          flex: 4,
-          child: Container(
-            padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
-            decoration: BoxDecoration(
-              color: const Color(0xFFEFF6FF),
-              borderRadius: BorderRadius.circular(12.r),
-              border: Border.all(color: const Color(0xFFDBEAFE)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(Icons.schedule_rounded, size: 13.sp, color: brandNavy),
-                    SizedBox(width: 4.w),
-                    Expanded(
-                      child: Text(
-                        isArabic ? 'موعد الوصول المتوقع' : 'Expected Arrival',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: const Color(0xFF64748B),
-                          fontSize: 10.sp,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                SizedBox(height: 3.h),
-                Text(
-                  formattedPickupTime,
-                  style: TextStyle(
-                    color: brandNavy,
-                    fontSize: 14.sp,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
-            ),
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 14.w),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16.r),
+        border: Border.all(color: border),
+      ),
+      child: Column(
+        children: [
+          _buildInfoListRow(
+            icon: Icons.schedule_rounded,
+            label: timeLabel,
+            value: timeValue,
+            valueColor: brandNavy,
+            valueSize: 15.sp,
           ),
-        ),
-        SizedBox(width: 8.w),
-
-        // Next Stop Box
-        Expanded(
-          flex: 5,
-          child: Container(
-            padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF8FAFC),
-              borderRadius: BorderRadius.circular(12.r),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(Icons.place_rounded, size: 13.sp, color: brandGold),
-                    SizedBox(width: 4.w),
-                    Expanded(
-                      child: Text(
-                        isArabic ? 'المحطة القادمة' : 'Next Stop',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: const Color(0xFF64748B),
-                          fontSize: 10.sp,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                SizedBox(height: 3.h),
-                Text(
-                  nextStopName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: brandDarkNavy,
-                    fontSize: 12.5.sp,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
+          const Divider(height: 1, color: Color(0xFFF1F5F9)),
+          _buildInfoListRow(
+            icon: Icons.directions_bus_rounded,
+            label: statusLabel,
+            value: statusText,
+            valueColor: statusColor,
+            valueSize: 14.sp,
           ),
-        ),
+          const Divider(height: 1, color: Color(0xFFF1F5F9)),
+          _buildInfoListRow(
+            icon: Icons.place_rounded,
+            label: nextStopLabel,
+            value: nextStopName,
+            valueColor: brandDarkNavy,
+            valueSize: 13.5.sp,
+          ),
+        ],
+      ),
+    );
+  }
 
-        // Remaining Distance (ONLY if real GPS distance is available)
-        if (realDistanceKm != null) ...[
+  Widget _buildInfoListRow({
+    required IconData icon,
+    required String label,
+    required String value,
+    required Color valueColor,
+    required double valueSize,
+  }) {
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: 12.h),
+      child: Row(
+        children: [
+          Icon(icon, size: 19.sp, color: brandNavy),
           SizedBox(width: 8.w),
+          Text(
+            label,
+            style: TextStyle(
+              color: slate,
+              fontSize: 12.sp,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          SizedBox(width: 10.w),
           Expanded(
-            flex: 3,
-            child: Container(
-              padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 8.h),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
-                borderRadius: BorderRadius.circular(12.r),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(Icons.straighten_rounded, size: 12.sp, color: brandNavy),
-                      SizedBox(width: 3.w),
-                      Expanded(
-                        child: Text(
-                          isArabic ? 'المسافة' : 'Distance',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: const Color(0xFF64748B),
-                            fontSize: 10.sp,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: 3.h),
-                  Text(
-                    '${realDistanceKm.toStringAsFixed(1)} ${isArabic ? "كم" : "km"}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: brandDarkNavy,
-                      fontSize: 13.sp,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
+            child: Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.end,
+              style: TextStyle(
+                color: valueColor,
+                fontSize: valueSize,
+                fontWeight: FontWeight.w800,
               ),
             ),
           ),
         ],
-      ],
+      ),
     );
   }
 
   Widget _buildDriverVehicleSection({
-    required BuildContext context,
     required bool isArabic,
     required String? driverName,
-    required String? driverPhone,
     required String? driverAvatar,
     required String busLicense,
     required String? vehicleType,
-    required String vehicleColor,
   }) {
     return Container(
-      padding: EdgeInsets.all(12.r),
+      padding: EdgeInsets.all(14.r),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(14.r),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16.r),
+        border: Border.all(color: border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Section Title
           Row(
             children: [
-              Icon(Icons.badge_outlined, color: brandNavy, size: 16.sp),
+              Icon(Icons.person_rounded, color: brandNavy, size: 18.sp),
               SizedBox(width: 6.w),
               Text(
-                isArabic ? 'بيانات السائق والمركبة' : 'Driver & Vehicle Details',
+                isArabic ? 'بيانات السائق والمركبة' : 'Driver & Vehicle',
                 style: TextStyle(
-                  fontSize: 12.5.sp,
+                  fontSize: 13.sp,
                   fontWeight: FontWeight.w800,
-                  color: brandNavy,
+                  color: brandDarkNavy,
                 ),
               ),
             ],
           ),
-          SizedBox(height: 10.h),
-
-          // If trip has not started: show subtle placeholder note
-          if (!isTripStarted) ...[
-            Container(
-              padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(10.r),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-              ),
+          const Divider(height: 20, color: Color(0xFFF1F5F9)),
+          if (!isTripStarted)
+            Row(
+              children: [
+                Icon(Icons.info_outline_rounded, color: const Color(0xFF94A3B8), size: 16.sp),
+                SizedBox(width: 8.w),
+                Expanded(
+                  child: Text(
+                    isArabic
+                        ? 'ستظهر بيانات السائق والمركبة فور انطلاق الرحلة'
+                        : 'Driver & vehicle details will appear once the trip starts',
+                    style: TextStyle(fontSize: 11.5.sp, color: slate, fontWeight: FontWeight.w500),
+                  ),
+                ),
+              ],
+            )
+          else
+            IntrinsicHeight(
               child: Row(
                 children: [
-                  Icon(
-                    Icons.info_outline_rounded,
-                    color: const Color(0xFF94A3B8),
-                    size: 16.sp,
-                  ),
-                  SizedBox(width: 8.w),
+                  // Driver
                   Expanded(
-                    child: Text(
-                      isArabic
-                          ? 'ستظهر بيانات السائق والمركبة فور انطلاق الرحلة'
-                          : 'Driver & vehicle details will appear once the trip starts',
-                      style: TextStyle(
-                        fontSize: 11.5.sp,
-                        color: const Color(0xFF64748B),
-                        fontWeight: FontWeight.w500,
-                      ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 48.r,
+                          height: 48.r,
+                          decoration: BoxDecoration(
+                            color: brandNavy.withOpacity(0.08),
+                            shape: BoxShape.circle,
+                          ),
+                          child: ClipOval(
+                            child: driverAvatar != null && driverAvatar.isNotEmpty
+                                ? Image.network(
+                                    driverAvatar,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) =>
+                                        Icon(Icons.person_rounded, color: brandNavy, size: 24.sp),
+                                  )
+                                : Icon(Icons.person_rounded, color: brandNavy, size: 24.sp),
+                          ),
+                        ),
+                        SizedBox(width: 10.w),
+                        Expanded(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                driverName != null && driverName.isNotEmpty
+                                    ? driverName
+                                    : (isArabic ? 'سائق بيب جو' : 'BeepGo Driver'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13.5.sp,
+                                  fontWeight: FontWeight.w800,
+                                  color: brandDarkNavy,
+                                ),
+                              ),
+                              SizedBox(height: 3.h),
+                              Row(
+                                children: [
+                                  Icon(Icons.verified_rounded, color: brandGold, size: 14.sp),
+                                  SizedBox(width: 3.w),
+                                  Flexible(
+                                    child: Text(
+                                      isArabic ? 'سائق معتمد' : 'Verified driver',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(fontSize: 11.sp, fontWeight: FontWeight.w600, color: slate),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    width: 1,
+                    margin: EdgeInsets.symmetric(horizontal: 10.w),
+                    color: border,
+                  ),
+                  // Vehicle
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              if (vehicleType != null)
+                                Text(
+                                  vehicleType,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontSize: 12.sp, fontWeight: FontWeight.w700, color: brandDarkNavy),
+                                ),
+                              SizedBox(height: 4.h),
+                              Container(
+                                padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF1F5F9),
+                                  borderRadius: BorderRadius.circular(8.r),
+                                  border: Border.all(color: border),
+                                ),
+                                child: Text(
+                                  busLicense.isNotEmpty ? busLicense : '-',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontSize: 12.5.sp, fontWeight: FontWeight.w900, color: brandDarkNavy),
+                                ),
+                              ),
+                              SizedBox(height: 3.h),
+                              Text(
+                                isArabic ? 'رقم المركبة' : 'Plate number',
+                                style: TextStyle(fontSize: 10.sp, color: slate, fontWeight: FontWeight.w600),
+                              ),
+                            ],
+                          ),
+                        ),
+                        SizedBox(width: 6.w),
+                        Icon(Icons.airport_shuttle_rounded, color: brandNavy, size: 30.sp),
+                      ],
                     ),
                   ),
                 ],
               ),
             ),
-          ] else ...[
-            // Trip Started: show real Driver + Vehicle Details
-            Container(
-              padding: EdgeInsets.all(10.r),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12.r),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-              ),
-              child: Column(
-                children: [
-                  // Row A: Driver Info
-                  Row(
-                    children: [
-                      Container(
-                        width: 36.r,
-                        height: 36.r,
-                        decoration: BoxDecoration(
-                          color: brandNavy.withOpacity(0.08),
-                          shape: BoxShape.circle,
-                        ),
-                        child: driverAvatar != null && driverAvatar.isNotEmpty
-                            ? ClipRRect(
-                                borderRadius: BorderRadius.circular(18.r),
-                                child: CachedNetworkImage(
-                                  imageUrl: driverAvatar,
-                                  fit: BoxFit.cover,
-                                  errorWidget: (_, __, ___) => Icon(
-                                    Icons.person_rounded,
-                                    color: brandNavy,
-                                    size: 20.sp,
-                                  ),
-                                ),
-                              )
-                            : Icon(
-                                Icons.person_rounded,
-                                color: brandNavy,
-                                size: 20.sp,
-                              ),
-                      ),
-                      SizedBox(width: 10.w),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              driverName != null && driverName.isNotEmpty
-                                  ? driverName
-                                  : (isArabic ? 'سائق بيپ جو' : 'BeepGo Driver'),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 13.sp,
-                                fontWeight: FontWeight.w700,
-                                color: brandDarkNavy,
-                              ),
-                            ),
-                            SizedBox(height: 2.h),
-                            Row(
-                              children: [
-                                Icon(Icons.star_rounded,
-                                    color: brandGold, size: 14.sp),
-                                SizedBox(width: 3.w),
-                                Text(
-                                  isArabic ? 'سائق معتمد' : 'Verified Driver',
-                                  style: TextStyle(
-                                    fontSize: 11.sp,
-                                    fontWeight: FontWeight.w600,
-                                    color: const Color(0xFF64748B),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                      // Call button if phone exists
-                      if (driverPhone != null && driverPhone.trim().isNotEmpty)
-                        Material(
-                          color: Colors.transparent,
-                          child: InkWell(
-                            onTap: () => _callPhone(driverPhone),
-                            borderRadius: BorderRadius.circular(8.r),
-                            child: Container(
-                              padding: EdgeInsets.all(8.r),
-                              decoration: BoxDecoration(
-                                color: brandNavy.withOpacity(0.08),
-                                borderRadius: BorderRadius.circular(8.r),
-                              ),
-                              child: Icon(
-                                Icons.phone_rounded,
-                                color: brandNavy,
-                                size: 18.sp,
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                  const Divider(height: 16, color: Color(0xFFF1F5F9)),
-
-                  // Row B: Vehicle Grid (Plate, Type [if available], Color)
-                  Row(
-                    children: [
-                      // Vehicle Plate
-                      Expanded(
-                        child: _buildVehicleField(
-                          caption: isArabic ? 'رقم اللوحة' : 'Plate Number',
-                          value: busLicense.isNotEmpty ? busLicense : '-',
-                          icon: Icons.confirmation_number_outlined,
-                        ),
-                      ),
-                      if (vehicleType != null) ...[
-                        Container(
-                          width: 1.w,
-                          height: 24.h,
-                          color: const Color(0xFFE2E8F0),
-                        ),
-                        // Vehicle Type
-                        Expanded(
-                          child: _buildVehicleField(
-                            caption: isArabic ? 'نوع المركبة' : 'Vehicle Type',
-                            value: vehicleType,
-                            icon: Icons.directions_bus_outlined,
-                          ),
-                        ),
-                      ],
-                      Container(
-                        width: 1.w,
-                        height: 24.h,
-                        color: const Color(0xFFE2E8F0),
-                      ),
-                      // Vehicle Color (Display-only fixed to أبيض / White)
-                      Expanded(
-                        child: _buildVehicleField(
-                          caption: isArabic ? 'لون المركبة' : 'Vehicle Color',
-                          value: vehicleColor,
-                          icon: Icons.palette_outlined,
-                          colorDot: Colors.white,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildVehicleField({
-    required String caption,
-    required String value,
-    required IconData icon,
-    Color? colorDot,
-  }) {
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: 4.w),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Text(
-            caption,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 10.sp,
-              color: const Color(0xFF64748B),
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          SizedBox(height: 3.h),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (colorDot != null) ...[
-                Container(
-                  width: 9.r,
-                  height: 9.r,
-                  decoration: BoxDecoration(
-                    color: colorDot,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: const Color(0xFF94A3B8), width: 1),
-                  ),
-                ),
-                SizedBox(width: 4.w),
-              ],
-              Flexible(
-                child: Text(
-                  value,
-                  textAlign: TextAlign.center,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12.sp,
-                    fontWeight: FontWeight.w800,
-                    color: brandDarkNavy,
-                  ),
-                ),
-              ),
-            ],
-          ),
         ],
       ),
     );
@@ -689,115 +699,106 @@ class LiveTrackingCard extends StatelessWidget {
 
   Widget _buildProgressSection({
     required bool isArabic,
-    required int currentStage,
+    required int stage,
   }) {
-    final stages = [
-      isArabic ? 'منتظر' : 'Waiting',
-      isArabic ? 'في الطريق' : 'On the way',
+    final steps = [
+      isArabic ? 'في الطريق إليك' : 'On the way',
+      isArabic ? 'عند محطتك' : 'At your stop',
+      isArabic ? 'إلى وجهتك' : 'To destination',
       isArabic ? 'وصلت' : 'Arrived',
     ];
 
     return Container(
-      padding: EdgeInsets.all(12.r),
+      padding: EdgeInsets.all(14.r),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(14.r),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16.r),
+        border: Border.all(color: border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(Icons.timeline_rounded, color: brandNavy, size: 16.sp),
+              Icon(Icons.route_rounded, color: brandNavy, size: 18.sp),
               SizedBox(width: 6.w),
               Text(
                 isArabic ? 'التقدم الحالي' : 'Current Progress',
                 style: TextStyle(
-                  fontSize: 12.5.sp,
+                  fontSize: 13.sp,
                   fontWeight: FontWeight.w800,
-                  color: brandNavy,
+                  color: brandDarkNavy,
                 ),
               ),
             ],
           ),
-          SizedBox(height: 12.h),
-
-          // Stepper bar
+          SizedBox(height: 14.h),
           Row(
-            children: List.generate(stages.length, (index) {
-              final stepNumber = index + 1;
-              final isReached = currentStage >= stepNumber;
-              final isCurrent = currentStage == stepNumber;
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: List.generate(steps.length, (index) {
+              final stepStage = index + 1;
+              final isDone = stage > stepStage || (stage == TrackingStage.arrived && stepStage == TrackingStage.arrived);
+              final isCurrent = stage == stepStage && stage != TrackingStage.arrived;
+              final isReached = isDone || isCurrent;
 
               return Expanded(
                 child: Column(
                   children: [
                     Row(
                       children: [
-                        // Left line
                         Expanded(
                           child: Container(
-                            height: 3.h,
+                            height: 3,
                             color: index == 0
                                 ? Colors.transparent
-                                : (currentStage >= stepNumber
-                                    ? brandGold
-                                    : const Color(0xFFE2E8F0)),
+                                : (isReached ? brandGold : border),
                           ),
                         ),
-                        // Dot
                         Container(
-                          width: isCurrent ? 20.r : 16.r,
-                          height: isCurrent ? 20.r : 16.r,
+                          width: 22.r,
+                          height: 22.r,
                           decoration: BoxDecoration(
-                            color: isReached ? brandGold : const Color(0xFFE2E8F0),
+                            color: isDone ? brandGold : Colors.white,
                             shape: BoxShape.circle,
-                            border: isCurrent
-                                ? Border.all(color: Colors.white, width: 2)
-                                : null,
+                            border: Border.all(
+                              color: isReached ? brandGold : const Color(0xFFCBD5E1),
+                              width: isCurrent ? 5 : 2,
+                            ),
                             boxShadow: isCurrent
                                 ? [
                                     BoxShadow(
-                                      color: brandGold.withOpacity(0.4),
-                                      blurRadius: 6,
+                                      color: brandGold.withOpacity(0.35),
+                                      blurRadius: 8,
                                       spreadRadius: 1,
                                     ),
                                   ]
                                 : null,
                           ),
-                          child: isReached
-                              ? Icon(
-                                  Icons.check,
-                                  size: 11.sp,
-                                  color: Colors.white,
-                                )
+                          child: isDone
+                              ? Icon(Icons.check_rounded, size: 13.sp, color: Colors.white)
                               : null,
                         ),
-                        // Right line
                         Expanded(
                           child: Container(
-                            height: 3.h,
-                            color: index == stages.length - 1
+                            height: 3,
+                            color: index == steps.length - 1
                                 ? Colors.transparent
-                                : (currentStage > stepNumber
-                                    ? brandGold
-                                    : const Color(0xFFE2E8F0)),
+                                : (stage > stepStage ? brandGold : border),
                           ),
                         ),
                       ],
                     ),
-                    SizedBox(height: 6.h),
+                    SizedBox(height: 7.h),
                     Text(
-                      stages[index],
+                      steps[index],
                       textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      maxLines: 2,
                       style: TextStyle(
                         fontSize: 10.5.sp,
+                        height: 1.2,
                         fontWeight: isCurrent ? FontWeight.w800 : FontWeight.w600,
                         color: isCurrent
-                            ? brandNavy
+                            ? brandDarkNavy
                             : (isReached ? const Color(0xFF334155) : const Color(0xFF94A3B8)),
                       ),
                     ),
@@ -809,80 +810,5 @@ class LiveTrackingCard extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  Widget _buildActionButtons({
-    required BuildContext context,
-    required bool isArabic,
-    required String? driverPhone,
-  }) {
-    final hasValidPhone = driverPhone != null && driverPhone.trim().isNotEmpty && isTripStarted;
-
-    return Row(
-      children: [
-        // View Full Route Button
-        Expanded(
-          child: SizedBox(
-            height: 44.h,
-            child: ElevatedButton.icon(
-              onPressed: onViewFullRoute,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: brandGold,
-                foregroundColor: brandDarkNavy,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12.r),
-                ),
-              ),
-              icon: Icon(Icons.map_rounded, size: 18.sp, color: brandDarkNavy),
-              label: Text(
-                isArabic ? 'عرض المسار' : 'Full Route',
-                style: TextStyle(
-                  fontSize: 13.sp,
-                  fontWeight: FontWeight.w800,
-                  color: brandDarkNavy,
-                ),
-              ),
-            ),
-          ),
-        ),
-
-        // Call Driver Button
-        if (hasValidPhone) ...[
-          SizedBox(width: 10.w),
-          SizedBox(
-            height: 44.h,
-            width: 48.w,
-            child: ElevatedButton(
-              onPressed: () => _callPhone(driverPhone),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: brandNavy,
-                foregroundColor: Colors.white,
-                padding: EdgeInsets.zero,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12.r),
-                ),
-              ),
-              child: Icon(Icons.phone_rounded, size: 20.sp, color: Colors.white),
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-
-  static void _callPhone(String? number) {
-    if (number != null && number.trim().isNotEmpty) {
-      final clean = number.trim().replaceAll(' ', '');
-      final uri = Uri.parse('tel:$clean');
-      launchUrl(uri);
-    } else {
-      Fluttertoast.showToast(
-        msg: 'Phone number not available',
-        backgroundColor: brandNavy,
-        textColor: Colors.white,
-      );
-    }
   }
 }

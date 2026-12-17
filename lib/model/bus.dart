@@ -12,6 +12,8 @@ class Bus{
     int driverId;
     double priceFactor;
     String? vehicleType;
+    // English vehicle type name (vehicleType holds the Arabic one when the server sends both)
+    String? vehicleTypeEn;
 
     BusConfiguration? busConfiguration;
 
@@ -22,7 +24,8 @@ class Bus{
             required this.seatConfig,
             required this.driverId,
             required this.priceFactor,
-            this.vehicleType}
+            this.vehicleType,
+            this.vehicleTypeEn}
         )
     {
         try {
@@ -53,9 +56,11 @@ class Bus{
           return Bus(id: 0, license: '', capacity: 0, seatConfig: '{"rows": 0, "columns": 0, "seat_grid": [], "booked_seats": []}', driverId: 0, priceFactor: 0.0);
         }
         String? vType;
+        String? vTypeEn;
         final rawVType = json['vehicle_type'] ?? json['vehicleType'];
         if (rawVType is Map) {
-          vType = rawVType['name']?.toString() ?? rawVType['type']?.toString();
+          vType = rawVType['name_ar']?.toString() ?? rawVType['name']?.toString() ?? rawVType['type']?.toString();
+          vTypeEn = rawVType['name_en']?.toString();
         } else if (rawVType != null) {
           vType = rawVType.toString();
         }
@@ -67,6 +72,7 @@ class Bus{
             driverId: parseInt(json['driver_id'] ?? json['driverId']) ?? 0,
             priceFactor: parseDouble(json['price_factor'] ?? json['priceFactor']) ?? 0.0,
             vehicleType: vType,
+            vehicleTypeEn: vTypeEn,
         );
     }
 

@@ -90,14 +90,6 @@ class SubscriptionAllowanceSummaryPanel extends StatelessWidget {
               children: [
                 Expanded(
                   child: _MetricBox(
-                    label: isRtl ? 'إجمالي الرصيد' : 'Total',
-                    value: '${total ?? '—'}',
-                    color: AppTheme.primary,
-                  ),
-                ),
-                SizedBox(width: 6.w),
-                Expanded(
-                  child: _MetricBox(
                     label: isRtl ? 'محجوز قادم' : 'Reserved',
                     value: '${pass.ridesReserved ?? 0}',
                     color: const Color(0xFFD97706),
@@ -126,14 +118,6 @@ class SubscriptionAllowanceSummaryPanel extends StatelessWidget {
             // Honest non-faking display when backend returns combined rides_used
             Row(
               children: [
-                Expanded(
-                  child: _MetricBox(
-                    label: isRtl ? 'إجمالي الرصيد' : 'Total',
-                    value: '${total ?? '—'}',
-                    color: AppTheme.primary,
-                  ),
-                ),
-                SizedBox(width: 6.w),
                 Expanded(
                   child: _MetricBox(
                     label: isRtl ? 'محجوز / مستخدم' : 'Reserved/Used',
@@ -182,7 +166,7 @@ class SubscriptionAllowanceSummaryPanel extends StatelessWidget {
               icon: isRtl
                   ? Icons.arrow_forward_rounded
                   : Icons.arrow_back_rounded,
-              accentColor: const Color(0xFFF58216),
+              accentColor: const Color(0xFFF5A114),
               limit: pass.returnRidesLimit ??
                   (total != null ? total - (total ~/ 2) : null),
               usedOrConsumed: hasBreakdown
@@ -309,21 +293,21 @@ class _DirectionProgressRow extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Row(
+            Flexible(child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(icon, size: 15.sp, color: accentColor),
                 SizedBox(width: 5.w),
-                Text(
+                Flexible(child: Text(
                   title,
                   style: TextStyle(
                     fontSize: 12.sp,
                     fontWeight: FontWeight.w800,
                     color: AppTheme.darkGrey,
                   ),
-                ),
+                )),
               ],
-            ),
+            )),
             Text(
               badgeText,
               style: TextStyle(

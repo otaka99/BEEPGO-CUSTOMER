@@ -1,28 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:beepgo_customer/gui/screens/regular_subscription_my_subscriptions_screen.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
-import 'package:unicons/unicons.dart';
 
-import '../../model/place.dart';
+import '../../connection/round_trip_api.dart';
 import '../../model/reservation.dart';
 import '../../services/service_locator.dart';
 import '../../utils/app_theme.dart';
 import '../../view_models/this_application_view_model.dart';
 import '../languages/language_constants.dart';
-import '../widgets/beepgo_app_header.dart';
-import '../widgets/my_subscriptions_content.dart';
-import '../widgets/no_animation_page_route.dart';
-import '../widgets/ticket_widget.dart';
-import 'favorite_places_screen.dart';
-import 'reservation_dialog.dart';
-import 'reservations_screen.dart';
-import 'set_location_on_map_screen.dart';
-import 'set_start_end_time_for_trip_screen.dart';
+import 'notifications_screen.dart';
+import '../widgets/journey_trip_card.dart';
+import 'round_trip_bookings_screen.dart';
 import 'shuttle_discovery_screen.dart';
-import 'track_bus_screen.dart';
-import '../../connection/utils.dart';
-import '../../widgets.dart';
 
 const _navy = AppTheme.primary;
 const _gold = AppTheme.colorSecondary;
@@ -31,7 +22,11 @@ const _neutral = AppTheme.normalGrey;
 const _txtPrimary = AppTheme.darkGrey;
 
 class MyJourneyScreen extends StatefulWidget {
-  const MyJourneyScreen({super.key});
+  const MyJourneyScreen({Key? key}) : super(key: key);
+
+  /// Bumped by the bottom nav each time My Trips is opened, so the screen
+  /// re-picks its default tab (Upcoming when nothing is in progress).
+  static final ValueNotifier<int> opened = ValueNotifier<int>(0);
 
   @override
   State<MyJourneyScreen> createState() => _MyJourneyScreenState();
@@ -39,563 +34,435 @@ class MyJourneyScreen extends StatefulWidget {
 
 class _MyJourneyScreenState extends State<MyJourneyScreen> {
   ThisApplicationViewModel thisApplicationModel = serviceLocator<ThisApplicationViewModel>();
-  Position? currentGPSLocation;
-  bool? locationServiceStatus;
-  int _mainSegmentIdx = 0; // 0 = رحلاتي, 1 = اشتراكاتي
+  int _tripsTabIdx = 0; // 0 = النشطة, 1 = القادمة, 2 = السابقة
+  // true until the customer taps a tab: the tab follows the trips (Active if one is
+  // in progress, otherwise Upcoming)
+  bool _autoTab = true;
+
+  void _onOpened() => setState(() => _autoTab = true);
 
   @override
   void initState() {
     super.initState();
-    checkLocationService(context).then((LocationServicesStatus value) {
-      locationServiceStatus = value == LocationServicesStatus.enabled;
-      if (locationServiceStatus != null && locationServiceStatus!) {
-        getLocation().then((value) {
-          currentGPSLocation = value;
-        });
-      }
-    });
+    MyJourneyScreen.opened.addListener(_onOpened);
   }
 
   @override
   void dispose() {
+    MyJourneyScreen.opened.removeListener(_onOpened);
     super.dispose();
   }
 
-  Future<void> startSearch() async {
-    Place? startPlace;
-    Place? result = await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => const SetLocationOnMapScreen(action: "SetAddress"),
-      ),
-    );
-    if (result != null) {
-      if (currentGPSLocation != null) {
-        startPlace = Place(
-          address: translation(context)?.currentLocation ?? "Current location",
-          latitude: currentGPSLocation?.latitude,
-          longitude: currentGPSLocation?.longitude,
-        );
-      }
-      if (context.mounted) {
-        _pushNoAnim(
-          SetStartEndTimeForTripScreen(
-            startPlace: startPlace,
-            destinationPlace: result,
-          ),
-        );
-      }
-    }
+  void _syncAutoTab(ThisApplicationViewModel m) {
+    if (!_autoTab) return;
+    _tripsTabIdx = m.activeReservations.any(_isTripStarted) ? 0 : 1;
   }
 
-  void _pushNoAnim(Widget page) {
-    Navigator.push(
-      context,
-      NoAnimationPageRoute(builder: (_) => page),
-    );
+  // Active: trip has started and not ended yet
+  bool _isTripStarted(Reservation r) {
+    final trip = r.trip;
+    return trip?.endedAt == null && (trip?.startedAt != null || trip?.movementStartedAt != null);
+  }
+
+  List<Reservation> _reservationsForTab(ThisApplicationViewModel m) {
+    switch (_tripsTabIdx) {
+      case 0:
+        return m.activeReservations.where(_isTripStarted).toList();
+      case 1:
+        return m.activeReservations.where((r) => !_isTripStarted(r)).toList();
+      default:
+        return m.pastReservations;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
       backgroundColor: _bg,
-      appBar: BeepGoAppHeader(
-        title: translation(context)?.myJourney ?? 'رحلتي',
-        showBackButton: false,
-      ),
       body: Consumer<ThisApplicationViewModel>(
         builder: (context, m, _) {
+          final isRtl = Directionality.of(context) == TextDirection.rtl;
+          _syncAutoTab(m);
+          final reservations = _reservationsForTab(m);
+          final token = m.apiToken;
+
           return Column(
             children: [
-              TripsSubscriptionsSegmentedTabs(
-                selectedIndex: _mainSegmentIdx,
-                onTabChanged: (idx) {
-                  setState(() {
-                    _mainSegmentIdx = idx;
-                  });
-                  if (idx == 1 && m.mySubscriptionPasses.isEmpty) {
-                    m.getMySubscriptionPassesEndpoint();
-                  }
-                },
-              ),
+              // Navy Header with Trips Tabs: Active / Upcoming / Past
+              _buildHeader(m, isRtl),
+
               Expanded(
-                child: _mainSegmentIdx == 0
-                    ? RefreshIndicator(
-                        color: _navy,
-                        onRefresh: () async {
-                          m.getReservationsEndpoint();
-                          m.getFavoritesEndpoint();
-                        },
-                        child: SingleChildScrollView(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: EdgeInsets.symmetric(vertical: 16.h),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              // 1. Current / Upcoming Trip Section
-                              _buildUpcomingTripSection(m),
+                child: RefreshIndicator(
+                  color: _navy,
+                  onRefresh: () async {
+                    m.getReservationsEndpoint();
+                  },
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 20.h),
+                    children: [
+                      _buildSubscriptionsLink(m, isRtl),
+                      SizedBox(height: 12.h),
+                      if (m.reservationsLoadingState.inLoading() && reservations.isEmpty)
+                        Padding(
+                          padding: EdgeInsets.only(top: 80.h),
+                          child: const Center(child: CircularProgressIndicator(color: _navy)),
+                        )
+                      else if (reservations.isEmpty)
+                        _buildEmptyState(isRtl)
+                      else
+                        ...List.generate(reservations.length, (i) {
+                          return Padding(
+                            key: ValueKey('journey_res_${reservations[i].id}'),
+                            padding: EdgeInsets.only(bottom: 12.h),
+                            child: JourneyTripCard(
+                              key: ValueKey('journey_ticket_${reservations[i].id}'),
+                              index: i,
+                              reservation: reservations[i],
+                            ),
+                          );
+                        }),
 
-                              SizedBox(height: 20.h),
-
-                              // 2. Live Tracking Section (if active trackable booking exists)
-                              _buildLiveTrackingSection(m),
-
-                              // 3. Quick Action Cards (Favorite Places & All My Trips)
-                              _buildQuickActionCards(m),
-                            ],
+                      // Round-trip bookings link
+                      if (_tripsTabIdx != 0 && token != null && token.isNotEmpty)
+                        Center(
+                          child: TextButton.icon(
+                            onPressed: () => Navigator.push(context, MaterialPageRoute(
+                              builder: (_) => RoundTripBookingsScreen(api: RoundTripApi(token)),
+                            )),
+                            icon: Icon(Icons.swap_horiz_rounded, color: AppTheme.gold, size: 18.sp),
+                            label: Text(
+                              isRtl ? 'حجوزات الذهاب والعودة' : 'Round-trip bookings',
+                              style: TextStyle(fontSize: 12.5.sp, fontWeight: FontWeight.w700, color: _navy),
+                            ),
                           ),
                         ),
-                      )
-                    : MySubscriptionsContent(parentWidget: widget),
+
+                      SizedBox(height: 4.h),
+                      _buildSafetyNote(isRtl),
+                    ],
+                  ),
+                ),
               ),
             ],
           );
         },
       ),
+      ),
     );
   }
 
-  // ── 1. Upcoming / Active Trip Card ─────────────────────────────────────────
-  Widget _buildUpcomingTripSection(ThisApplicationViewModel m) {
-    if (m.reservationsLoadingState.inLoading()) {
-      return Padding(
-        padding: EdgeInsets.symmetric(horizontal: 20.w),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              translation(context)?.upcomingBookings ?? 'رحلتك القادمة',
-              style: TextStyle(
-                fontSize: 17.sp,
-                fontWeight: FontWeight.w700,
-                color: _txtPrimary,
-              ),
-            ),
-            SizedBox(height: 10.h),
-            const Center(child: CircularProgressIndicator(color: _navy)),
+  Widget _buildHeader(ThisApplicationViewModel m, bool isRtl) {
+    final activeCount = m.activeReservations.where(_isTripStarted).length;
+    final upcomingCount = m.activeReservations.length - activeCount;
+    final pastCount = m.pastReservations.length;
+    final tabs = [
+      {'icon': Icons.directions_bus_rounded, 'title': isRtl ? 'النشطة' : 'Active', 'count': activeCount},
+      {'icon': Icons.calendar_month_rounded, 'title': isRtl ? 'القادمة' : 'Upcoming', 'count': upcomingCount},
+      {'icon': Icons.history_rounded, 'title': isRtl ? 'السابقة' : 'Past', 'count': pastCount},
+    ];
+
+    return Container(
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0xFF082C69), // Navy primary
+            Color(0xFF061B40), // Dark navy
           ],
         ),
-      );
-    }
-
-    final List<Reservation> active = m.activeReservations;
-
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: 20.w),
+        borderRadius: BorderRadius.only(
+          bottomLeft: Radius.circular(28.r),
+          bottomRight: Radius.circular(28.r),
+        ),
+      ),
+      padding: EdgeInsets.fromLTRB(16.w, MediaQuery.of(context).padding.top + 10.h, 16.w, 18.h),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Row 1: Logo & Notifications
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                active.isNotEmpty ? 'رحلتك الحالية' : (translation(context)?.upcomingBookings ?? 'رحلتك القادمة'),
-                style: TextStyle(
-                  fontSize: 17.sp,
-                  fontWeight: FontWeight.w700,
-                  color: _txtPrimary,
+              Image.asset(
+                'assets/images/beepgo_logo.png',
+                height: 46.h,
+                fit: BoxFit.contain,
+                color: Colors.white,
+                colorBlendMode: BlendMode.srcIn,
+              ),
+              const Spacer(),
+              GestureDetector(
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+                  );
+                },
+                child: Container(
+                  padding: EdgeInsets.all(8.r),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.12),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(Icons.notifications_none_rounded, color: Colors.white, size: 20.sp),
                 ),
               ),
-              if (active.isNotEmpty)
-                TextButton(
-                  onPressed: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const ReservationsScreen(onlyActive: true)),
-                  ),
-                  child: Text(
-                    translation(context)?.viewAll ?? 'عرض الكل',
-                    style: TextStyle(
-                      color: _navy,
-                      fontSize: 13.sp,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
             ],
           ),
-          SizedBox(height: 10.h),
-          active.isNotEmpty
-              ? Column(
-                  children: active.map((res) {
-                    return Padding(
-                      key: ValueKey('journey_pad_${res.id}'),
-                      padding: EdgeInsets.only(bottom: 12.h),
-                      child: _UpcomingTripCardWrapper(
-                        key: ValueKey('journey_card_${res.id}'),
-                        reservation: res,
+          SizedBox(height: 14.h),
+          // Row 2: Title & Subtitle
+          Text(
+            translation(context)?.myJourney ?? 'رحلتي',
+            style: TextStyle(color: Colors.white, fontSize: 24.sp, fontWeight: FontWeight.w800),
+          ),
+          SizedBox(height: 2.h),
+          Text(
+            isRtl ? 'كل رحلاتك في مكان واحد' : 'All your trips in one place',
+            style: TextStyle(color: Colors.white.withOpacity(0.75), fontSize: 12.5.sp),
+          ),
+          SizedBox(height: 16.h),
+          // Row 3: Segmented Tabs
+          Container(
+            padding: EdgeInsets.all(4.r),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.10),
+              borderRadius: BorderRadius.circular(14.r),
+            ),
+            child: Row(
+              children: List.generate(tabs.length, (index) {
+                final isSelected = _tripsTabIdx == index;
+                final count = tabs[index]['count'] as int;
+                return Expanded(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      setState(() {
+                        _autoTab = false;
+                        _tripsTabIdx = index;
+                      });
+                    },
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      padding: EdgeInsets.symmetric(vertical: 9.h),
+                      decoration: BoxDecoration(
+                        color: isSelected ? Colors.white : Colors.transparent,
+                        borderRadius: BorderRadius.circular(11.r),
                       ),
-                    );
-                  }).toList(),
-                )
-              : Container(
-                  width: double.infinity,
-                  padding: EdgeInsets.symmetric(vertical: 24.h, horizontal: 16.w),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(18.r),
-                    border: Border.all(color: const Color(0xFFEFF2F6)),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(0.02),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
-                      )
-                    ],
-                  ),
-                  child: Column(
-                    children: [
-                      Container(
-                        padding: EdgeInsets.all(12.r),
-                        decoration: const BoxDecoration(
-                          color: _bg,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          Icons.calendar_today_rounded,
-                          color: _neutral.withOpacity(0.6),
-                          size: 24.sp,
-                        ),
-                      ),
-                      SizedBox(height: 12.h),
-                      Text(
-                        translation(context)?.noUpcomingBookings ?? 'لا توجد رحلة قادمة حالياً',
-                        style: TextStyle(
-                          fontSize: 14.sp,
-                          fontWeight: FontWeight.w700,
-                          color: _txtPrimary,
-                        ),
-                      ),
-                      SizedBox(height: 4.h),
-                      Text(
-                        'احجز رحلتك القادمة الآن بكل سهولة!',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 12.sp,
-                          color: _neutral,
-                        ),
-                      ),
-                      SizedBox(height: 16.h),
-                      SizedBox(
-                        height: 38.h,
-                        child: ElevatedButton(
-                          onPressed: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => const ShuttleDiscoveryScreen(),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            tabs[index]['icon'] as IconData,
+                            size: 15.sp,
+                            color: isSelected ? _navy : Colors.white.withOpacity(0.8),
+                          ),
+                          SizedBox(width: 5.w),
+                          Text(
+                            tabs[index]['title'] as String,
+                            style: TextStyle(
+                              fontSize: 12.5.sp,
+                              fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                              color: isSelected ? _navy : Colors.white.withOpacity(0.85),
+                            ),
+                          ),
+                          if (count > 0) ...[
+                            SizedBox(width: 5.w),
+                            Container(
+                              padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 1.h),
+                              decoration: BoxDecoration(
+                                // selected tab is white, so its count sits on navy
+                                color: isSelected ? _navy : Colors.white.withOpacity(0.18),
+                                borderRadius: BorderRadius.circular(10.r),
                               ),
-                            );
-                          },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: _gold,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10.r),
+                              child: Text(
+                                '$count',
+                                style: TextStyle(
+                                  fontSize: 10.sp,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white,
+                                ),
+                              ),
                             ),
-                            elevation: 0,
-                          ),
-                          child: Text(
-                            'احجز رحلة الآن',
-                            style: TextStyle(
-                              fontSize: 13.sp,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
+                          ],
+                        ],
                       ),
-                    ],
+                    ),
                   ),
-                ),
+                );
+              }),
+            ),
+          ),
         ],
       ),
     );
   }
 
-  // ── 2. Live Tracking Card ──────────────────────────────────────────────────
-  Widget _buildLiveTrackingSection(ThisApplicationViewModel m) {
-    final List<Reservation> active = m.activeReservations;
-    if (active.isEmpty) return const SizedBox.shrink();
-
-    final activeRes = active.first;
-    // Check if trip status or booking lifecycle permits live tracking
-    bool canTrack = activeRes.id > 0;
-    if (!canTrack) return const SizedBox.shrink();
-
-    return Padding(
-      padding: EdgeInsets.fromLTRB(20.w, 0, 20.w, 20.h),
-      child: Container(
-        padding: EdgeInsets.all(16.r),
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [Color(0xFF082C69), Color(0xFF0F3C85)],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-          borderRadius: BorderRadius.circular(18.r),
-          boxShadow: [
-            BoxShadow(
-              color: const Color(0xFF082C69).withOpacity(0.25),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
-            )
-          ],
+  /// Shortcut to My Subscriptions from My Trips.
+  Widget _buildSubscriptionsLink(ThisApplicationViewModel m, bool isRtl) {
+    final count = m.mySubscriptionPasses.length;
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16.r),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16.r),
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const RegularSubscriptionMySubscriptionsScreen()),
         ),
-        child: Row(
-          children: [
-            Container(
-              padding: EdgeInsets.all(12.r),
-              decoration: BoxDecoration(
-                color: _gold.withOpacity(0.2),
-                shape: BoxShape.circle,
+        child: Container(
+          padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 12.h),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16.r),
+            border: Border.all(color: _navy.withOpacity(0.10)),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 40.r,
+                height: 40.r,
+                decoration: BoxDecoration(color: _navy, borderRadius: BorderRadius.circular(12.r)),
+                child: Icon(Icons.card_membership_rounded, color: _gold, size: 20.sp),
               ),
-              child: Icon(Icons.location_on_rounded, color: _gold, size: 24.sp),
-            ),
-            SizedBox(width: 14.w),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    translation(context)?.trackTripLive ?? 'تتبع الرحلة مباشرة',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 14.sp,
-                      fontWeight: FontWeight.bold,
+              SizedBox(width: 12.w),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      isRtl ? 'اشتراكاتي' : 'My subscriptions',
+                      style: TextStyle(fontSize: 14.5.sp, fontWeight: FontWeight.w800, color: _navy),
                     ),
-                  ),
-                  SizedBox(height: 2.h),
-                  Text(
-                    'شاهد موقع الباص والمحطات المتبقية في الوقت الفعلي',
-                    style: TextStyle(
-                      color: Colors.white.withOpacity(0.8),
-                      fontSize: 11.sp,
+                    SizedBox(height: 2.h),
+                    Text(
+                      isRtl ? 'رصيد الرحلات وتفاصيل كل اشتراك' : 'Ride balance and details of each pass',
+                      style: TextStyle(fontSize: 11.5.sp, color: AppTheme.normalGrey),
                     ),
-                  ),
-                ],
-              ),
-            ),
-            SizedBox(width: 8.w),
-            ElevatedButton(
-              onPressed: () {
-                if (m.isLoggedIn != true) {
-                  showLoginDialog(context, widget);
-                } else {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => TrackBusScreen(
-                        reservationId: activeRes.id,
-                        channelId: activeRes.trip?.channel,
-                        startDate: activeRes.reservationDate,
-                        startTime: activeRes.plannedStartTime,
-                      ),
-                    ),
-                  );
-                }
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: _gold,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10.r),
-                ),
-                padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 8.h),
-                elevation: 0,
-              ),
-              child: Text(
-                'تتبع الآن',
-                style: TextStyle(
-                  fontSize: 12.sp,
-                  fontWeight: FontWeight.bold,
+                  ],
                 ),
               ),
-            ),
-          ],
+              if (count > 0)
+                Container(
+                  margin: EdgeInsetsDirectional.only(end: 6.w),
+                  padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 2.h),
+                  decoration: BoxDecoration(color: _gold, borderRadius: BorderRadius.circular(10.r)),
+                  child: Text('$count', style: TextStyle(fontSize: 11.sp, fontWeight: FontWeight.w800, color: Colors.white)),
+                ),
+              Icon(isRtl ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, color: _navy.withOpacity(0.5)),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  // ── 3. Quick Action Cards ──────────────────────────────────────────────────
-  Widget _buildQuickActionCards(ThisApplicationViewModel m) {
+  Widget _buildEmptyState(bool isRtl) {
+    final String title;
+    final String subtitle;
+    final IconData icon;
+    switch (_tripsTabIdx) {
+      case 0:
+        icon = Icons.directions_bus_outlined;
+        title = isRtl ? 'لا توجد رحلة نشطة الآن' : 'No active trip right now';
+        subtitle = isRtl ? 'ستظهر رحلتك هنا فور انطلاقها لتتمكن من تتبعها' : 'Your trip appears here once it starts so you can track it';
+        break;
+      case 1:
+        icon = Icons.event_available_outlined;
+        title = isRtl ? 'لا توجد رحلات قادمة' : 'No upcoming trips';
+        subtitle = isRtl ? 'احجز رحلتك القادمة في خطوات بسيطة' : 'Book your next trip in a few simple steps';
+        break;
+      default:
+        icon = Icons.history_rounded;
+        title = isRtl ? 'لا توجد رحلات سابقة' : 'No past trips';
+        subtitle = isRtl ? 'ستظهر هنا رحلاتك المكتملة والملغاة' : 'Your completed and cancelled trips appear here';
+    }
+
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: 20.w),
-      child: Row(
+      padding: EdgeInsets.symmetric(vertical: 48.h, horizontal: 16.w),
+      child: Column(
         children: [
-          // Card A: Favorite Places
-          Expanded(
-            child: GestureDetector(
-              onTap: () {
-                if (m.isLoggedIn != true) {
-                  showLoginDialog(context, widget);
-                } else {
+          Container(
+            width: 84.r,
+            height: 84.r,
+            decoration: BoxDecoration(
+              color: _navy.withOpacity(0.06),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, size: 40.sp, color: _navy),
+          ),
+          SizedBox(height: 16.h),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 16.sp, fontWeight: FontWeight.w800, color: _txtPrimary),
+          ),
+          SizedBox(height: 6.h),
+          Text(
+            subtitle,
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 12.5.sp, color: _neutral),
+          ),
+          if (_tripsTabIdx != 2) ...[
+            SizedBox(height: 20.h),
+            SizedBox(
+              height: 46.h,
+              child: ElevatedButton.icon(
+                onPressed: () {
                   Navigator.push(
                     context,
-                    MaterialPageRoute(builder: (_) => const FavoritePlacesScreen()),
+                    MaterialPageRoute(builder: (_) => const ShuttleDiscoveryScreen()),
                   );
-                }
-              },
-              child: Container(
-                padding: EdgeInsets.all(14.r),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16.r),
-                  border: Border.all(color: const Color(0xFFEFF2F6)),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.03),
-                      blurRadius: 8,
-                      offset: const Offset(0, 3),
-                    )
-                  ],
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: _gold,
+                  elevation: 0,
+                  padding: EdgeInsets.symmetric(horizontal: 22.w),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
                 ),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: EdgeInsets.all(10.r),
-                      decoration: BoxDecoration(
-                        color: Colors.red.withOpacity(0.08),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(UniconsLine.heart, color: Colors.redAccent, size: 20.sp),
-                    ),
-                    SizedBox(width: 10.w),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            translation(context)?.favoritePlaces ?? 'أماكني المفضلة',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: _navy,
-                              fontSize: 12.sp,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          SizedBox(height: 2.h),
-                          Text(
-                            'الأماكن المحفوظة',
-                            style: TextStyle(
-                              color: _neutral,
-                              fontSize: 10.sp,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                icon: Icon(Icons.directions_bus_rounded, color: Colors.white, size: 18.sp),
+                label: Text(
+                  isRtl ? 'احجز رحلة شاتل' : 'Book a Shuttle',
+                  style: TextStyle(fontSize: 13.5.sp, fontWeight: FontWeight.w800, color: Colors.white),
                 ),
               ),
             ),
-          ),
-          SizedBox(width: 12.w),
-          // Card B: All My Trips
-          Expanded(
-            child: GestureDetector(
-              onTap: () {
-                if (m.isLoggedIn != true) {
-                  showLoginDialog(context, widget);
-                } else {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const ReservationsScreen()),
-                  );
-                }
-              },
-              child: Container(
-                padding: EdgeInsets.all(14.r),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16.r),
-                  border: Border.all(color: const Color(0xFFEFF2F6)),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.03),
-                      blurRadius: 8,
-                      offset: const Offset(0, 3),
-                    )
-                  ],
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: EdgeInsets.all(10.r),
-                      decoration: BoxDecoration(
-                        color: _navy.withOpacity(0.08),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(UniconsLine.ticket, color: _navy, size: 20.sp),
-                    ),
-                    SizedBox(width: 10.w),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            translation(context)?.allMyTrips ?? 'كل رحلاتي',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: _navy,
-                              fontSize: 12.sp,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          SizedBox(height: 2.h),
-                          Text(
-                            'سجل الحجوزات',
-                            style: TextStyle(
-                              color: _neutral,
-                              fontSize: 10.sp,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
+          ],
         ],
       ),
     );
   }
-}
 
-class _UpcomingTripCardWrapper extends StatelessWidget {
-  final Reservation reservation;
-  const _UpcomingTripCardWrapper({super.key, required this.reservation});
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildSafetyNote(bool isRtl) {
     return Container(
-      width: double.infinity,
+      padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 12.h),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16.r),
-        border: Border.all(color: const Color(0xFFEFF2F6), width: 1.5),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.04),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          )
-        ],
+        borderRadius: BorderRadius.circular(14.r),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
       ),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () {
-          showReservationDetailsModal(context, reservation, index: 0);
-        },
-        child: TicketContentWidget(
-          key: ValueKey('upcoming_ticket_${reservation.id}'),
-          isDialog: false,
-          index: 0,
-          reservation: reservation,
-        ),
+      child: Row(
+        children: [
+          Icon(Icons.verified_user_outlined, color: _navy, size: 22.sp),
+          SizedBox(width: 10.w),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isRtl ? 'رحلتك آمنة ومضمونة مع BeepGo' : 'Your trip is safe with BeepGo',
+                  style: TextStyle(fontSize: 12.5.sp, fontWeight: FontWeight.w800, color: _txtPrimary),
+                ),
+                SizedBox(height: 2.h),
+                Text(
+                  isRtl ? 'في حالة وجود أي مشكلة، تواصل معنا على مدار الساعة' : 'If anything goes wrong, contact us around the clock',
+                  style: TextStyle(fontSize: 10.5.sp, color: _neutral),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

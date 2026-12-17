@@ -203,33 +203,6 @@ class ReservationsScreenState extends State<ReservationsScreen> with TickerProvi
     }
   }
 
-  bool checkReservationsExist(ThisApplicationViewModel thisAppModel, int index) {
-    if (index == 0 && thisAppModel.activeReservations.isNotEmpty) {
-      return true;
-    }
-    else
-    if (index == 1 && thisAppModel.pastReservations.isNotEmpty) {
-      return true;
-    }
-    return false;
-  }
-
-  List<Widget> reservationsListScreen(ThisApplicationViewModel thisAppModel, int index) {
-    List<Reservation> reservations = index == 0 ? thisAppModel.activeReservations : thisAppModel.pastReservations;
-    return List.generate(reservations.length, (i) {
-      return Padding(
-        key: ValueKey('res_pad_${reservations[i].id}'),
-        padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 6.h),
-        child: TicketContentWidget(
-          key: ValueKey('res_ticket_${reservations[i].id}'),
-          index: i,
-          reservation: reservations[i],
-          isDialog: false,
-        ),
-      );
-    });
-  }
-
   @override
   Widget build(context) {
     return Consumer<ThisApplicationViewModel>(
@@ -275,6 +248,4 @@ class ReservationsScreenState extends State<ReservationsScreen> with TickerProvi
         });
   }
 }
-
-
 

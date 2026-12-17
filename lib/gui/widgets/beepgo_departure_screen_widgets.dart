@@ -1,12 +1,14 @@
 import 'package:beepgo_customer/gui/widgets/route_day_time_selector.dart';
 import 'package:beepgo_customer/model/trip_occurrence_item.dart';
 import 'package:beepgo_customer/utils/app_theme.dart';
+import 'package:beepgo_customer/gui/widgets/clock_text.dart';
 import 'package:flutter/material.dart';
+import 'package:beepgo_customer/gui/widgets/in_app_banner.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 const Color kBeepGoHeaderNavy = Color(0xFF082C69);
 const Color kBeepGoHeaderDark = Color(0xFF051D47);
-const Color kBeepGoOrange = Color(0xFFF58216);
+const Color kBeepGoOrange = Color(0xFFF5A114);
 const Color kBeepGoPageBg = Color(0xFFF4F6FA);
 const Color kBeepGoCardBorder = Color(0xFFE2E8F0);
 const Color kBeepGoSelectedCardBg = Color(0xFFEEF5FF);
@@ -33,16 +35,7 @@ bool beepGoMatchesPeriodFilter(
   if (match == null) return false;
   final hour = int.tryParse(match.group(1)!);
   if (hour == null) return false;
-  switch (filter) {
-    case ShuttleTimeFilter.early:
-      return hour >= 0 && hour < 12;
-    case ShuttleTimeFilter.midday:
-      return hour >= 12 && hour < 17;
-    case ShuttleTimeFilter.late:
-      return hour >= 17 && hour < 24;
-    case ShuttleTimeFilter.all:
-      return true;
-  }
+  return shuttleHourMatches(hour, filter);
 }
 
 String formatArabicFullDate(String yyyyMmDd, {required bool isArabic}) {
@@ -147,6 +140,7 @@ class BeepGoDepartureHeader extends StatelessWidget {
   final VoidCallback? onRetryRoundTripSupport;
   final ValueChanged<bool> onModeChanged;
   final VoidCallback? onBack;
+  final bool showModeSelector;
 
   const BeepGoDepartureHeader({
     super.key,
@@ -161,6 +155,7 @@ class BeepGoDepartureHeader extends StatelessWidget {
     this.onRetryRoundTripSupport,
     required this.onModeChanged,
     this.onBack,
+    this.showModeSelector = true,
   });
 
   @override
@@ -194,7 +189,7 @@ class BeepGoDepartureHeader extends StatelessWidget {
                 child: SafeArea(
                   bottom: false,
                   child: Padding(
-                    padding: EdgeInsets.fromLTRB(16.w, 10.h, 16.w, 36.h),
+                    padding: EdgeInsets.fromLTRB(16.w, 10.h, 16.w, showModeSelector ? 36.h : 22.h),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -202,7 +197,8 @@ class BeepGoDepartureHeader extends StatelessWidget {
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
-                            _buildBrandMark(),
+                            // back on the leading side (right in Arabic), like every other page
+                            _buildBackButton(context, isRtl),
                             Expanded(
                               child: Center(
                                 child: _StepProgressIndicator(
@@ -212,7 +208,7 @@ class BeepGoDepartureHeader extends StatelessWidget {
                                 ),
                               ),
                             ),
-                            _buildBackButton(context, isRtl),
+                            _buildBrandMark(),
                           ],
                         ),
                         SizedBox(height: 14.h),
@@ -242,20 +238,21 @@ class BeepGoDepartureHeader extends StatelessWidget {
                 ),
               ),
             ),
-            Positioned(
-              left: 20.w,
-              right: 20.w,
-              bottom: -23.h,
-              child: BeepGoTripModePillSelector(
-                roundTrip: roundTrip,
-                roundTripSupported: roundTripSupported,
-                roundTripLoading: roundTripLoading,
-                onChanged: onModeChanged,
+            if (showModeSelector)
+              Positioned(
+                left: 20.w,
+                right: 20.w,
+                bottom: -23.h,
+                child: BeepGoTripModePillSelector(
+                  roundTrip: roundTrip,
+                  roundTripSupported: roundTripSupported,
+                  roundTripLoading: roundTripLoading,
+                  onChanged: onModeChanged,
+                ),
               ),
-            ),
           ],
         ),
-        SizedBox(height: 32.h),
+        SizedBox(height: showModeSelector ? 32.h : 12.h),
         if (roundTripError != null && roundTripError!.isNotEmpty)
           Padding(
             padding: EdgeInsets.fromLTRB(16.w, 0, 16.w, 8.h),
@@ -311,7 +308,7 @@ class BeepGoDepartureHeader extends StatelessWidget {
         colorFilter: _kDarkBgLogoFilter,
         child: Image.asset(
           'assets/images/beepgo_logo.png',
-          height: 32.h,
+          height: 46.h,
           fit: BoxFit.contain,
           errorBuilder: (_, _, _) => Row(
             mainAxisSize: MainAxisSize.min,
@@ -350,10 +347,11 @@ class BeepGoDepartureHeader extends StatelessWidget {
         onTap: onBack ?? () => Navigator.maybePop(context),
         child: Padding(
           padding: EdgeInsets.all(8.r),
+          // mirrors itself in Arabic
           child: Icon(
-            isRtl ? Icons.chevron_right_rounded : Icons.chevron_left_rounded,
+            Icons.arrow_back_ios_new_rounded,
             color: Colors.white,
-            size: 22.sp,
+            size: 18.sp,
           ),
         ),
       ),
@@ -502,7 +500,8 @@ class BeepGoTripModePillSelector extends StatelessWidget {
       height: 48.h,
       padding: EdgeInsets.all(4.r),
       decoration: BoxDecoration(
-        color: Colors.white,
+        // grey track so the selected white pill stands out
+        color: const Color(0xFFEEF1F6),
         borderRadius: BorderRadius.circular(28.r),
         border: Border.all(color: const Color(0xFFE2E8F0)),
         boxShadow: [
@@ -526,16 +525,7 @@ class BeepGoTripModePillSelector extends StatelessWidget {
                 if (roundTripSupported) {
                   onChanged(true);
                 } else if (!roundTripLoading) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        isRtl
-                            ? 'خيار الذهاب والعودة غير متاح لهذا الخط حالياً'
-                            : 'Round trip is not available for this route',
-                      ),
-                      duration: const Duration(seconds: 2),
-                    ),
-                  );
+                  InAppBanner.show(title: isRtl ? 'خيار الذهاب والعودة غير متاح لهذا الخط حالياً' : 'Round trip is not available for this route', type: InAppBannerType.info);
                 }
               },
             ),
@@ -578,10 +568,12 @@ class _ModeOptionPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fg = selected
-        ? Colors.white
+        ? kBeepGoHeaderNavy
         : (enabled ? const Color(0xFF1E293B) : const Color(0xFF94A3B8));
     return Material(
-      color: selected ? kBeepGoHeaderNavy : Colors.transparent,
+      color: selected ? Colors.white : Colors.transparent,
+      elevation: selected ? 1.5 : 0,
+      shadowColor: AppTheme.primary.withValues(alpha: 0.25),
       borderRadius: BorderRadius.circular(24.r),
       child: InkWell(
         borderRadius: BorderRadius.circular(24.r),
@@ -636,6 +628,9 @@ class BeepGoRouteDateSelectorCard extends StatelessWidget {
   final bool seatsEnabled;
   final ValueChanged<int>? onSeatsChanged;
   final String? badgeSubtitle;
+  /// When given (yyyy-MM-dd, consecutive), the picker shows exactly these days
+  /// as one centred week; days missing from [availableDates] are disabled.
+  final List<String>? weekDates;
 
   const BeepGoRouteDateSelectorCard({
     super.key,
@@ -651,6 +646,7 @@ class BeepGoRouteDateSelectorCard extends StatelessWidget {
     this.seatsEnabled = true,
     this.onSeatsChanged,
     this.badgeSubtitle,
+    this.weekDates,
   });
 
   @override
@@ -708,7 +704,7 @@ class BeepGoRouteDateSelectorCard extends StatelessWidget {
                   children: [
                     Text(
                       displayRoute,
-                      maxLines: 1,
+                      maxLines: 4,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 15.sp,
@@ -778,7 +774,21 @@ class BeepGoRouteDateSelectorCard extends StatelessWidget {
                   ],
                 ),
               ),
-              if (seatsCount != null && onSeatsChanged != null)
+            ],
+          ),
+          // passengers on their own row so the route name and date get the full width
+          if (seatsCount != null && onSeatsChanged != null) ...[
+            SizedBox(height: 10.h),
+            Row(
+              children: [
+                Icon(Icons.people_alt_rounded, size: 16.sp, color: AppTheme.normalGrey),
+                SizedBox(width: 6.w),
+                Expanded(
+                  child: Text(
+                    isRtl ? 'عدد الركاب' : 'Passengers',
+                    style: TextStyle(fontSize: 12.5.sp, fontWeight: FontWeight.w700, color: AppTheme.darkGrey),
+                  ),
+                ),
                 _CompactSeatsStepper(
                   seats: seatsCount!,
                   maxSeats: maxSeats,
@@ -786,10 +796,19 @@ class BeepGoRouteDateSelectorCard extends StatelessWidget {
                   isArabic: isRtl,
                   onChanged: onSeatsChanged!,
                 ),
-            ],
-          ),
+              ],
+            ),
+          ],
           SizedBox(height: 12.h),
-          if (availableDates.isEmpty)
+          if (weekDates != null && weekDates!.isNotEmpty)
+            _BeepGoWeekRow(
+              weekDates: weekDates!,
+              availableDates: availableDates,
+              selectedDate: selectedDate,
+              onDateSelected: onDateSelected,
+              isArabic: isRtl,
+            )
+          else if (availableDates.isEmpty)
             Container(
               width: double.infinity,
               padding: EdgeInsets.symmetric(vertical: 14.h, horizontal: 12.w),
@@ -827,20 +846,20 @@ class BeepGoRouteDateSelectorCard extends StatelessWidget {
                       width: 68.w,
                       decoration: BoxDecoration(
                         color: selected
-                            ? kBeepGoHeaderNavy
+                            ? AppTheme.gold
                             : const Color(0xFFF8FAFC),
                         borderRadius: BorderRadius.circular(14.r),
                         border: Border.all(
                           color: selected
-                              ? kBeepGoHeaderNavy
+                              ? AppTheme.gold
                               : kBeepGoCardBorder,
                           width: selected ? 1.5 : 1,
                         ),
                         boxShadow: selected
                             ? [
                                 BoxShadow(
-                                  color: kBeepGoHeaderNavy.withValues(
-                                    alpha: 0.22,
+                                  color: AppTheme.gold.withValues(
+                                    alpha: 0.30,
                                   ),
                                   blurRadius: 8,
                                   offset: const Offset(0, 3),
@@ -870,7 +889,7 @@ class BeepGoRouteDateSelectorCard extends StatelessWidget {
                                         fontSize: 10.5.sp,
                                         fontWeight: FontWeight.w600,
                                         color: selected
-                                            ? Colors.white.withValues(alpha: 0.9)
+                                            ? kBeepGoHeaderNavy.withValues(alpha: 0.85)
                                             : AppTheme.normalGrey,
                                       ),
                                     ),
@@ -882,7 +901,7 @@ class BeepGoRouteDateSelectorCard extends StatelessWidget {
                                         fontWeight: FontWeight.w800,
                                         height: 1.1,
                                         color: selected
-                                            ? Colors.white
+                                            ? kBeepGoHeaderNavy
                                             : AppTheme.darkGrey,
                                       ),
                                     ),
@@ -895,7 +914,7 @@ class BeepGoRouteDateSelectorCard extends StatelessWidget {
                                         fontSize: 10.5.sp,
                                         fontWeight: FontWeight.w600,
                                         color: selected
-                                            ? Colors.white.withValues(alpha: 0.88)
+                                            ? kBeepGoHeaderNavy.withValues(alpha: 0.85)
                                             : AppTheme.normalGrey,
                                       ),
                                     ),
@@ -913,13 +932,13 @@ class BeepGoRouteDateSelectorCard extends StatelessWidget {
                                 width: 16.r,
                                 height: 16.r,
                                 decoration: const BoxDecoration(
-                                  color: Colors.white,
+                                  color: kBeepGoHeaderNavy,
                                   shape: BoxShape.circle,
                                 ),
                                 child: Icon(
                                   Icons.check_rounded,
                                   size: 11.sp,
-                                  color: kBeepGoHeaderNavy,
+                                  color: Colors.white,
                                 ),
                               ),
                             ),
@@ -931,6 +950,140 @@ class BeepGoRouteDateSelectorCard extends StatelessWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// The next 7 running days in one row: equal cells on a light track, the
+/// selected day a white pill (never gold), days without a bookable trip faded.
+class _BeepGoWeekRow extends StatelessWidget {
+  final List<String> weekDates;
+  final List<String> availableDates;
+  final String? selectedDate;
+  final ValueChanged<String> onDateSelected;
+  final bool isArabic;
+
+  const _BeepGoWeekRow({
+    required this.weekDates,
+    required this.availableDates,
+    required this.selectedDate,
+    required this.onDateSelected,
+    required this.isArabic,
+  });
+
+  static const _ar = {1: 'إثنين', 2: 'ثلاثاء', 3: 'أربعاء', 4: 'خميس', 5: 'جمعة', 6: 'سبت', 7: 'أحد'};
+  static const _en = {1: 'Mon', 2: 'Tue', 3: 'Wed', 4: 'Thu', 5: 'Fri', 6: 'Sat', 7: 'Sun'};
+
+  @override
+  Widget build(BuildContext context) {
+    final hasAny = weekDates.any(availableDates.contains);
+    return Column(
+      children: [
+        Row(
+          children: [
+            for (int i = 0; i < weekDates.length; i++) ...[
+              if (i > 0) SizedBox(width: 5.w),
+              Expanded(child: _cell(weekDates[i], weekDates[i] == _today())),
+            ],
+          ],
+        ),
+        if (!hasAny) ...[
+          SizedBox(height: 10.h),
+          Text(
+            isArabic
+                ? 'لا توجد رحلات على هذا الخط في الأيام القادمة'
+                : 'No trips on this route in the coming days',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 12.sp,
+              fontWeight: FontWeight.w600,
+              color: AppTheme.normalGrey,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  static String _today() {
+    final n = DateTime.now();
+    return '${n.year}-${n.month.toString().padLeft(2, '0')}-${n.day.toString().padLeft(2, '0')}';
+  }
+
+  Widget _cell(String date, bool isToday) {
+    final dt = DateTime.tryParse(date);
+    final enabled = availableDates.contains(date);
+    final selected = enabled && date == selectedDate;
+    final weekday = dt == null ? '' : (isToday ? (isArabic ? 'اليوم' : 'Today') : (isArabic ? _ar : _en)[dt.weekday]!);
+    final Color bg = selected
+        ? Colors.white
+        : (enabled ? const Color(0xFFEEF1F6) : const Color(0xFFF7F8FB));
+    final Color fg = selected
+        ? kBeepGoHeaderNavy
+        : (enabled ? AppTheme.darkGrey : const Color(0xFFB8C2D0));
+    return GestureDetector(
+      onTap: enabled ? () => onDateSelected(date) : null,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        height: 66.h,
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(12.r),
+          border: Border.all(
+            color: selected ? kBeepGoHeaderNavy : Colors.transparent,
+            width: selected ? 1.6 : 1,
+          ),
+          boxShadow: selected
+              ? [
+                  BoxShadow(
+                    color: kBeepGoHeaderNavy.withValues(alpha: 0.12),
+                    blurRadius: 6,
+                    offset: const Offset(0, 2),
+                  ),
+                ]
+              : null,
+        ),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: 3.w),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  weekday,
+                  style: TextStyle(
+                    fontSize: 10.sp,
+                    fontWeight: FontWeight.w700,
+                    color: selected ? kBeepGoHeaderNavy : (isToday && enabled ? kBeepGoHeaderNavy : fg),
+                  ),
+                ),
+                SizedBox(height: 3.h),
+                Text(
+                  dt == null ? '' : '${dt.day}',
+                  style: TextStyle(
+                    fontSize: 17.sp,
+                    fontWeight: FontWeight.w800,
+                    height: 1.1,
+                    color: fg,
+                  ),
+                ),
+                SizedBox(height: 3.h),
+                Container(
+                  width: 5.r,
+                  height: 5.r,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: enabled
+                        ? (selected ? kBeepGoHeaderNavy : const Color(0xFF16A34A))
+                        : Colors.transparent,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -1046,6 +1199,8 @@ class BeepGoDirectionDeparturesSection extends StatelessWidget {
   final String? selectedReturnDate;
   final ValueChanged<String>? onReturnDateChanged;
   final Widget? customBody;
+  /// B-04: "notify me if a seat opens" on a full departure
+  final ValueChanged<TripOccurrenceItem>? onNotifyMe;
 
   const BeepGoDirectionDeparturesSection({
     super.key,
@@ -1060,6 +1215,7 @@ class BeepGoDirectionDeparturesSection extends StatelessWidget {
     this.fallbackOriginName,
     this.fallbackDestinationName,
     this.emptyMessage = 'لا توجد مواعيد متاحة في هذه الفترة',
+    this.onNotifyMe,
     this.returnDates,
     this.selectedReturnDate,
     this.onReturnDateChanged,
@@ -1069,10 +1225,6 @@ class BeepGoDirectionDeparturesSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isRtl = Directionality.of(context) == TextDirection.rtl;
-    final dirArrow = isReturnDirection
-        ? (isRtl ? Icons.arrow_forward_rounded : Icons.arrow_back_rounded)
-        : (isRtl ? Icons.arrow_back_rounded : Icons.arrow_forward_rounded);
-
     return Container(
       width: double.infinity,
       padding: EdgeInsets.all(14.w),
@@ -1115,8 +1267,6 @@ class BeepGoDirectionDeparturesSection extends StatelessWidget {
                   ),
                 ),
               ),
-              SizedBox(width: 5.w),
-              Icon(dirArrow, size: 17.sp, color: kBeepGoHeaderNavy),
             ],
           ),
           if (customBody != null) ...[
@@ -1213,7 +1363,28 @@ class BeepGoDirectionDeparturesSection extends StatelessWidget {
                       fallbackOriginName: fallbackOriginName,
                       fallbackDestinationName: fallbackDestinationName,
                       onTap: () => onOccurrenceSelected(occurrences[i]),
+                      onNotifyMe: onNotifyMe == null ? null : () => onNotifyMe!(occurrences[i]),
                     ),
+                    // round-trip mode greys out departures without a matching return: say why
+                    if (occurrences[i].isSelectable &&
+                        !(isOccurrenceEnabled?.call(occurrences[i]) ?? true))
+                      Padding(
+                        padding: EdgeInsetsDirectional.only(start: 6.w, top: 4.h),
+                        child: Row(
+                          children: [
+                            Icon(Icons.info_outline_rounded, size: 13.sp, color: AppTheme.normalGrey),
+                            SizedBox(width: 4.w),
+                            Expanded(
+                              child: Text(
+                                Directionality.of(context) == TextDirection.rtl
+                                    ? 'لا توجد رحلة عودة مناسبة بعد هذا الموعد'
+                                    : 'No matching return trip after this time',
+                                style: TextStyle(fontSize: 11.sp, color: AppTheme.normalGrey),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     if (i < occurrences.length - 1) SizedBox(height: 10.h),
                   ],
                 ],
@@ -1246,25 +1417,23 @@ class _TimePeriodFilterRow extends StatelessWidget {
         Icons.wb_sunny_outlined,
       ),
       (
-        ShuttleTimeFilter.midday,
-        isArabic ? 'منتصف اليوم' : 'Midday',
-        Icons.light_mode_rounded,
-      ),
-      (
         ShuttleTimeFilter.late,
         isArabic ? 'المساء' : 'Evening',
         Icons.nightlight_round,
       ),
     ];
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
+    // one segmented control: every period stays visible on narrow screens
+    return Container(
+      padding: EdgeInsets.all(4.r),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF1F4F9),
+        borderRadius: BorderRadius.circular(12.r),
+      ),
       child: Row(
         children: [
-          for (int i = 0; i < options.length; i++) ...[
-            _buildChip(options[i].$1, options[i].$2, options[i].$3),
-            if (i < options.length - 1) SizedBox(width: 7.w),
-          ],
+          for (int i = 0; i < options.length; i++)
+            Expanded(child: _buildChip(options[i].$1, options[i].$2, options[i].$3)),
         ],
       ),
     );
@@ -1277,16 +1446,17 @@ class _TimePeriodFilterRow extends StatelessWidget {
       onTap: () => onChanged(filter),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
-        padding: EdgeInsets.symmetric(horizontal: 11.w, vertical: 6.5.h),
+        padding: EdgeInsets.symmetric(horizontal: 4.w, vertical: 8.h),
         decoration: BoxDecoration(
-          color: selected ? const Color(0xFFFFF7ED) : const Color(0xFFF8FAFC),
-          borderRadius: BorderRadius.circular(10.r),
-          border: Border.all(
-            color: selected ? const Color(0xFFF59E0B) : kBeepGoCardBorder,
-            width: selected ? 1.3 : 1,
-          ),
+          color: selected ? Colors.white : Colors.transparent,
+          borderRadius: BorderRadius.circular(9.r),
+          boxShadow: selected
+              ? [BoxShadow(color: kBeepGoHeaderNavy.withValues(alpha: 0.10), blurRadius: 6, offset: const Offset(0, 2))]
+              : null,
         ),
-        child: Row(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             if (icon != null) ...[
@@ -1308,6 +1478,7 @@ class _TimePeriodFilterRow extends StatelessWidget {
               ),
             ),
           ],
+          ),
         ),
       ),
     );
@@ -1323,6 +1494,7 @@ class BeepGoDepartureOptionCard extends StatelessWidget {
   final String? fallbackOriginName;
   final String? fallbackDestinationName;
   final VoidCallback onTap;
+  final VoidCallback? onNotifyMe;
 
   const BeepGoDepartureOptionCard({
     super.key,
@@ -1332,7 +1504,50 @@ class BeepGoDepartureOptionCard extends StatelessWidget {
     this.fallbackOriginName,
     this.fallbackDestinationName,
     required this.onTap,
+    this.onNotifyMe,
   });
+
+  bool get _isFull =>
+      occurrence.hasBus &&
+      (occurrence.isSoldOut ||
+          (occurrence.availableSeats != null && occurrence.availableSeats! <= 0));
+
+  @override
+  Widget build(BuildContext context) {
+    final card = _buildCard(context);
+    if (!_isFull || onNotifyMe == null) return card;
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
+    // B-03 / B-04: say why it is full and offer an alert when protected seats open
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        card,
+        Padding(
+          padding: EdgeInsets.only(top: 6.h),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  isRtl
+                      ? 'محجوزة بالكامل لمشتركين وحجوزات مؤكدة'
+                      : 'Fully booked by subscribers and confirmed bookings',
+                  style: TextStyle(fontSize: 11.sp, color: AppTheme.normalGrey),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: onNotifyMe,
+                icon: Icon(Icons.notifications_active_outlined, size: 16.sp),
+                label: Text(
+                  isRtl ? 'نبّهني لو فتح مكان' : 'Notify me',
+                  style: TextStyle(fontSize: 12.sp, fontWeight: FontWeight.w800),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 
   String _compactSeatsText(bool isArabic) {
     if (!isArabic) {
@@ -1354,8 +1569,7 @@ class BeepGoDepartureOptionCard extends StatelessWidget {
     return '+3 مقاعد';
   }
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildCard(BuildContext context) {
     final isRtl = Directionality.of(context) == TextDirection.rtl;
     final depTime = occurrence.formattedDepartureTime;
     final arrTime = occurrence.formattedArrivalTime;
@@ -1367,11 +1581,6 @@ class BeepGoDepartureOptionCard extends StatelessWidget {
         (occurrence.destinationStopName?.trim().isNotEmpty == true)
         ? occurrence.destinationStopName!.trim()
         : (fallbackDestinationName?.trim() ?? '');
-    final lowSeats =
-        occurrence.availableSeats != null &&
-        occurrence.availableSeats! > 0 &&
-        occurrence.availableSeats! <= 2;
-
     return Opacity(
       opacity: enabled ? 1.0 : 0.48,
       child: Material(
@@ -1421,183 +1630,96 @@ class BeepGoDepartureOptionCard extends StatelessWidget {
                 ),
                 SizedBox(width: 10.w),
 
-                // Departure & Expected Arrival Times + Endpoints
+                // pickup time on top; under it the two stops one per line, the arrival time
+                // at the end of the drop-off line (no arrows between times: hard to read in Arabic)
                 Expanded(
-                  flex: 5,
-                  child: Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Flexible(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              depTime,
-                              style: TextStyle(
-                                fontSize: 15.5.sp,
-                                fontWeight: FontWeight.w800,
-                                color: AppTheme.darkGrey,
-                                height: 1.15,
-                              ),
-                            ),
-                            if (origin.isNotEmpty) ...[
-                              SizedBox(height: 2.h),
-                              Text(
-                                origin,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 11.sp,
-                                  color: AppTheme.normalGrey,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                      if (arrTime != null || destination.isNotEmpty) ...[
-                        Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 6.w),
-                          child: Icon(
-                            isRtl
-                                ? Icons.arrow_back_rounded
-                                : Icons.arrow_forward_rounded,
-                            size: 15.sp,
-                            color: const Color(0xFF64748B),
-                          ),
-                        ),
-                        Flexible(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                arrTime ?? '—:—',
-                                style: TextStyle(
-                                  fontSize: 15.5.sp,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppTheme.darkGrey,
-                                  height: 1.15,
-                                ),
-                              ),
-                              if (destination.isNotEmpty) ...[
-                                SizedBox(height: 2.h),
-                                Text(
-                                  destination,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                      Row(
+                        children: [
+                          // time and duration shrink first so the seats pill never pushes off the card
+                          Expanded(
+                            child: Row(
+                              children: [
+                                ClockText(
+                                  depTime,
                                   style: TextStyle(
-                                    fontSize: 11.sp,
-                                    color: AppTheme.normalGrey,
-                                    fontWeight: FontWeight.w600,
+                                    fontSize: 17.sp,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppTheme.darkGrey,
+                                    height: 1.15,
                                   ),
                                 ),
+                                if (durationMins != null && durationMins > 0) ...[
+                                  SizedBox(width: 8.w),
+                                  Flexible(
+                                    child: Container(
+                                      padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFF1F5F9),
+                                        borderRadius: BorderRadius.circular(20.r),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(Icons.timelapse_rounded, size: 12.sp, color: const Color(0xFF475569)),
+                                          SizedBox(width: 4.w),
+                                          Flexible(
+                                            child: Text(
+                                              _durationText(durationMins, isRtl),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 11.sp,
+                                                fontWeight: FontWeight.w700,
+                                                color: const Color(0xFF334155),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ],
-                            ],
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-
-                // Duration Column (when supported)
-                if (durationMins != null) ...[
-                  SizedBox(width: 6.w),
-                  Flexible(
-                    flex: 2,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            isRtl ? 'مدة الرحلة' : 'Duration',
-                            style: TextStyle(
-                              fontSize: 10.sp,
-                              color: AppTheme.normalGrey,
-                              fontWeight: FontWeight.w500,
                             ),
                           ),
-                          SizedBox(height: 2.h),
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.access_time_rounded,
-                                size: 12.sp,
-                                color: const Color(0xFF475569),
+                          SizedBox(width: 6.w),
+                          // seats as one pill: the label alone says what it is
+                          Container(
+                            padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
+                            decoration: BoxDecoration(
+                              color: !enabled ? const Color(0xFFF1F4F9) : const Color(0xFFEEF2FA),
+                              borderRadius: BorderRadius.circular(20.r),
+                            ),
+                            child: Text(
+                              _compactSeatsText(isRtl),
+                              style: TextStyle(
+                                fontSize: 11.5.sp,
+                                fontWeight: FontWeight.w800,
+                                color: !enabled ? AppTheme.normalGrey : kBeepGoHeaderNavy,
                               ),
-                              SizedBox(width: 3.w),
-                              Text(
-                                isRtl
-                                    ? '$durationMins دقيقة'
-                                    : '$durationMins min',
-                                style: TextStyle(
-                                  fontSize: 11.sp,
-                                  fontWeight: FontWeight.w700,
-                                  color: const Color(0xFF334155),
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
                         ],
                       ),
-                    ),
-                  ),
-                ],
-
-                SizedBox(width: 8.w),
-
-                // Available Seats Column (STRICTLY NO PRICE!)
-                Flexible(
-                  flex: 3,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          isRtl ? 'المقاعد المتاحة' : 'Available seats',
-                          style: TextStyle(
-                            fontSize: 10.sp,
-                            color: AppTheme.normalGrey,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        SizedBox(height: 3.h),
-                        Container(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: 7.w,
-                            vertical: 2.5.h,
-                          ),
-                          decoration: BoxDecoration(
-                            color: !enabled
-                                ? const Color(0xFFF1F5F9)
-                                : (lowSeats
-                                      ? const Color(0xFFFEF3C7)
-                                      : const Color(0xFFECFDF5)),
-                            borderRadius: BorderRadius.circular(8.r),
-                          ),
-                          child: Text(
-                            _compactSeatsText(isRtl),
-                            style: TextStyle(
-                              fontSize: 11.5.sp,
-                              fontWeight: FontWeight.w800,
-                              color: !enabled
-                                  ? const Color(0xFF64748B)
-                                  : (lowSeats
-                                        ? const Color(0xFFB45309)
-                                        : const Color(0xFF15803D)),
-                            ),
-                          ),
+                      if (origin.isNotEmpty) ...[
+                        SizedBox(height: 8.h),
+                        _stopLine(origin, filled: true),
+                      ],
+                      if (destination.isNotEmpty || arrTime != null) ...[
+                        SizedBox(height: 5.h),
+                        _stopLine(
+                          destination,
+                          filled: false,
+                          trailing: arrTime != null
+                              ? (isRtl ? 'الوصول $arrTime' : 'Arrives $arrTime')
+                              : null,
                         ),
                       ],
-                    ),
+                    ],
                   ),
                 ),
               ],
@@ -1606,6 +1728,61 @@ class BeepGoDepartureOptionCard extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Widget _stopLine(String name, {required bool filled, String? trailing}) {
+    return Row(
+      children: [
+        Container(
+          width: 8.r,
+          height: 8.r,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: filled ? kBeepGoHeaderNavy : Colors.white,
+            border: Border.all(color: kBeepGoHeaderNavy, width: 1.6),
+          ),
+        ),
+        SizedBox(width: 8.w),
+        Expanded(
+          // full stop name, wrapped (never cut)
+          child: Text(
+            name,
+            style: TextStyle(
+              fontSize: 12.5.sp,
+              color: AppTheme.darkGrey,
+              fontWeight: FontWeight.w600,
+              height: 1.3,
+            ),
+          ),
+        ),
+        if (trailing != null) ...[
+          SizedBox(width: 8.w),
+          Text(
+            trailing,
+            style: TextStyle(
+              fontSize: 11.5.sp,
+              color: AppTheme.normalGrey,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// "45 دقيقة", "ساعة و30 دقيقة", "ساعتان" / "45 min", "1 h 30 min"
+  static String _durationText(int minutes, bool isAr) {
+    final h = minutes ~/ 60;
+    final m = minutes % 60;
+    if (!isAr) {
+      if (h == 0) return '$m min';
+      return m == 0 ? '$h h' : '$h h $m min';
+    }
+    if (h == 0) return '$m دقيقة';
+    final String hours = h == 1
+        ? 'ساعة'
+        : (h == 2 ? 'ساعتان' : (h <= 10 ? '$h ساعات' : '$h ساعة'));
+    return m == 0 ? hours : '$hours و$m دقيقة';
   }
 }
 
@@ -1724,29 +1901,6 @@ class BeepGoDepartureBottomBar extends StatelessWidget {
                     ],
                   ),
                 ),
-                Flexible(
-                  child: Container(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: 8.w,
-                      vertical: 4.h,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF8FAFC),
-                      borderRadius: BorderRadius.circular(8.r),
-                      border: Border.all(color: kBeepGoCardBorder),
-                    ),
-                    child: Text(
-                      isRtl ? 'الخطوة التالية: المحطات' : 'Next: Stops',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 10.5.sp,
-                        fontWeight: FontWeight.w700,
-                        color: const Color(0xFF475569),
-                      ),
-                    ),
-                  ),
-                ),
               ],
             ),
             SizedBox(height: 11.h),
@@ -1756,10 +1910,10 @@ class BeepGoDepartureBottomBar extends StatelessWidget {
               child: ElevatedButton(
                 onPressed: canContinue ? onContinue : null,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: kBeepGoOrange,
-                  disabledBackgroundColor: const Color(0xFFCBD5E1),
+                  backgroundColor: AppTheme.gold,
+                  disabledBackgroundColor: const Color(0xFFE6EBF2),
                   foregroundColor: Colors.white,
-                  disabledForegroundColor: Colors.white,
+                  disabledForegroundColor: const Color(0xFF8A97A8),
                   elevation: 0,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14.r),
@@ -1776,7 +1930,6 @@ class BeepGoDepartureBottomBar extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 15.5.sp,
                           fontWeight: FontWeight.w800,
-                          color: Colors.white,
                         ),
                       ),
                     ),
@@ -1786,7 +1939,6 @@ class BeepGoDepartureBottomBar extends StatelessWidget {
                           ? Icons.arrow_back_rounded
                           : Icons.arrow_forward_rounded,
                       size: 19.sp,
-                      color: Colors.white,
                     ),
                   ],
                 ),

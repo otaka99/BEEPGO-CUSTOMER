@@ -8,6 +8,10 @@ import '../../view_models/this_application_view_model.dart';
 import '../../widgets.dart';
 import '../languages/language_constants.dart';
 import 'subscription_ride_card.dart';
+import '../../connection/waitlist_api.dart';
+import '../../model/waitlist.dart';
+import '../screens/waitlist_request_screen.dart';
+import 'beepgo_flow_scaffold.dart';
 
 /// Segmented tab header for switching between "رحلاتي / My Trips" and "اشتراكاتي / My Subscriptions"
 class TripsSubscriptionsSegmentedTabs extends StatelessWidget {
@@ -130,11 +134,93 @@ class MySubscriptionsContent extends StatefulWidget {
 }
 
 class _MySubscriptionsContentState extends State<MySubscriptionsContent> {
+  // waitlist / notify-me requests live in the same tab as subscriptions (spec p.39)
+  List<WaitlistRequest> _requests = const [];
+
+  WaitlistApi? _waitlistApi(ThisApplicationViewModel vm) {
+    final token = vm.apiToken;
+    return (token == null || token.isEmpty) ? null : WaitlistApi(token);
+  }
+
+  Future<void> _loadRequests(ThisApplicationViewModel vm) async {
+    final api = _waitlistApi(vm);
+    if (api == null) return;
+    try {
+      final items = await api.myRequests();
+      if (!mounted) return;
+      setState(() => _requests = items.where((r) => r.isOpen).toList());
+    } catch (_) {
+      // older server without the waitlist: just show subscriptions
+    }
+  }
+
+  void _openRequest(ThisApplicationViewModel vm, WaitlistRequest req) {
+    final api = _waitlistApi(vm);
+    if (api == null) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => WaitlistRequestScreen(api: api, requestId: req.id, initial: req)),
+    ).then((_) => _loadRequests(vm));
+  }
+
+  Widget _requestCard(ThisApplicationViewModel vm, WaitlistRequest req) {
+    final needsAction = req.status == 'notified' || req.status == 'needs_new_start';
+    String detail;
+    if (req.status == 'notified') {
+      detail = 'حجز مؤقت · أكّد قبل انتهاء المهلة';
+    } else if (req.status == 'needs_new_start') {
+      detail = 'تاريخ البداية فات · انقل طلبك';
+    } else if (req.kind == 'waitlist') {
+      detail = '${req.position != null ? 'ترتيبك ${req.position} · ' : ''}متوفر ${req.availableTrips} من ${req.requiredTrips}';
+    } else {
+      detail = req.statusLabel;
+    }
+    return GestureDetector(
+      onTap: () => _openRequest(vm, req),
+      child: FlowCard(
+        borderColor: needsAction ? AppTheme.gold : null,
+        padding: EdgeInsets.all(14.r),
+        child: Row(
+          children: [
+            Container(
+              padding: EdgeInsets.all(9.r),
+              decoration: BoxDecoration(color: req.statusColor.withValues(alpha: 0.10), shape: BoxShape.circle),
+              child: Icon(
+                req.status == 'notified' ? Icons.timer_outlined : Icons.people_alt_outlined,
+                color: req.statusColor,
+                size: 20.sp,
+              ),
+            ),
+            SizedBox(width: 12.w),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${req.code} · ${req.routeName ?? ''}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 13.5.sp, fontWeight: FontWeight.w800, color: AppTheme.darkGrey),
+                  ),
+                  SizedBox(height: 3.h),
+                  Text(detail, style: TextStyle(fontSize: 11.5.sp, color: AppTheme.normalGrey)),
+                ],
+              ),
+            ),
+            SizedBox(width: 8.w),
+            FlowStatusChip(req.statusLabel, req.statusColor),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final vm = Provider.of<ThisApplicationViewModel>(context, listen: false);
+      if (vm.isLoggedIn == true) _loadRequests(vm);
       if (vm.isLoggedIn == true &&
           vm.mySubscriptionPasses.isEmpty &&
           !vm.myPassesLoadingState.inLoading()) {
@@ -145,6 +231,7 @@ class _MySubscriptionsContentState extends State<MySubscriptionsContent> {
 
   Future<void> _refreshSubscriptionPasses(ThisApplicationViewModel vm) async {
     vm.getMySubscriptionPassesEndpoint();
+    _loadRequests(vm);
     int loops = 0;
     while (vm.myPassesLoadingState.inLoading() && loops < 25) {
       await Future.delayed(const Duration(milliseconds: 100));
@@ -167,7 +254,7 @@ class _MySubscriptionsContentState extends State<MySubscriptionsContent> {
         final isRtl = Directionality.of(context) == TextDirection.rtl;
         final passes = thisAppModel.mySubscriptionPasses;
 
-        if (passes.isEmpty) {
+        if (passes.isEmpty && _requests.isEmpty) {
           return RefreshIndicator(
             onRefresh: () => _refreshSubscriptionPasses(thisAppModel),
             color: AppTheme.primary,
@@ -218,10 +305,13 @@ class _MySubscriptionsContentState extends State<MySubscriptionsContent> {
           color: AppTheme.primary,
           child: ListView.separated(
             padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
-            itemCount: displayPasses.length,
+            itemCount: _requests.length + displayPasses.length,
             separatorBuilder: (_, __) => SizedBox(height: 12.h),
             itemBuilder: (context, index) {
-              return SubscriptionRideCard(pass: displayPasses[index]);
+              if (index < _requests.length) {
+                return _requestCard(thisAppModel, _requests[index]);
+              }
+              return SubscriptionRideCard(pass: displayPasses[index - _requests.length]);
             },
           ),
         );

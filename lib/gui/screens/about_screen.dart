@@ -128,7 +128,7 @@ class AboutScreenState extends State<AboutScreen> {
               ),
               child: Column(
                 children: [
-                  _buildDetailRow(translation(context)?.version ?? "Version", "1.0.0"),
+                  _buildDetailRow(translation(context)?.version ?? "Version", Config.systemVersion),
                   _buildDivider(),
                   _buildDetailRow(translation(context)?.developer ?? "Developer", translation(context)?.developerCompanyName ?? Config.systemCompany),
                   _buildDivider(),
@@ -166,7 +166,7 @@ class AboutScreenState extends State<AboutScreen> {
                 _buildSocialButton(Icons.email_outlined, () async {
                   final Uri emailUri = Uri(
                     scheme: 'mailto',
-                    path: 'support@beepgo.net',
+                    path: 'customerservice@beepgo.org',
                     query: 'subject=Support Inquiry&body=Hello BeepGo Team,',
                   );
                   if (await canLaunchUrl(emailUri)) {
@@ -249,14 +249,14 @@ class AboutScreenState extends State<AboutScreen> {
               color: AppTheme.primary,
             ),
           ),
-          Text(
+          Flexible(child: Text(
             value,
             style: TextStyle(
               fontSize: 14.sp,
               color: AppTheme.normalGrey,
               fontWeight: FontWeight.w500,
             ),
-          ),
+          )),
         ],
       ),
     );

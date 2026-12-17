@@ -128,14 +128,14 @@ class TicketSuccessScreen extends StatelessWidget {
                           'نوع الطلب:',
                           style: TextStyle(fontSize: 13.sp, color: AppTheme.normalGrey),
                         ),
-                        Text(
+                        Flexible(child: Text(
                           categoryLabel,
                           style: TextStyle(
                             fontSize: 13.sp,
                             fontWeight: FontWeight.bold,
                             color: AppTheme.primary,
                           ),
-                        ),
+                        )),
                       ],
                     ),
                     SizedBox(height: 8.h),
@@ -175,7 +175,8 @@ class TicketSuccessScreen extends StatelessWidget {
                   );
                 },
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.primary,
+                  backgroundColor: AppTheme.gold,
+          foregroundColor: Colors.white,
                   minimumSize: Size(double.infinity, 52.h),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16.r),
@@ -205,7 +206,7 @@ class TicketSuccessScreen extends StatelessWidget {
                 },
                 style: OutlinedButton.styleFrom(
                   minimumSize: Size(double.infinity, 50.h),
-                  side: const BorderSide(color: AppTheme.primary, width: 1.5),
+                  side: BorderSide(color: AppTheme.gold, width: 1.5),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16.r),
                   ),
@@ -215,7 +216,7 @@ class TicketSuccessScreen extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 15.sp,
                     fontWeight: FontWeight.bold,
-                    color: AppTheme.primary,
+                    color: Colors.white,
                   ),
                 ),
               ),

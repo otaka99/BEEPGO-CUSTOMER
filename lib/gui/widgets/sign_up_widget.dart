@@ -12,6 +12,7 @@ import '../../main.dart';
 import '../languages/language_constants.dart';
 import '../screens/pin_code_verification_screen.dart';
 import '../screens/sign_in_screen.dart';
+import '../screens/terms_conditions_screen.dart';
 
 class SignUpForm extends StatefulWidget {
   final Widget? nextScreen;
@@ -68,6 +69,7 @@ class SignUpFormState extends State<SignUpForm> {
 
   @override
   Widget build(BuildContext context) {
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
     return Form(
       key: _formKey,
       child: SingleChildScrollView(
@@ -235,19 +237,29 @@ class SignUpFormState extends State<SignUpForm> {
               children: [
                 Checkbox(
                   value: acceptTerms,
-                  activeColor: AppTheme.colorSecondary,
+                  activeColor: AppTheme.primary,
                   checkColor: Colors.white,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4.r)),
                   onChanged: (val) => setState(() => acceptTerms = val ?? false),
                 ),
                 Expanded(
-                  child: Text(
-                    "I accept the Terms and Conditions",
-                    style: TextStyle(
-                      fontSize: 12.sp,
-                      color: AppTheme.darkGrey,
-                      
-                    ),
+                  child: Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      GestureDetector(
+                        onTap: () => setState(() => acceptTerms = !acceptTerms),
+                        child: Text(
+                          isRtl ? "قرأت وأوافق على " : "I have read and agree to the ",
+                          style: TextStyle(fontSize: 12.sp, color: AppTheme.darkGrey),
+                        ),
+                      ),
+                      _termsLink(translation(context)?.termsAndConditions ?? "Terms & Conditions", 0),
+                      Text(
+                        isRtl ? " و" : " and ",
+                        style: TextStyle(fontSize: 12.sp, color: AppTheme.darkGrey),
+                      ),
+                      _termsLink(translation(context)?.privacyPolicy ?? "Privacy Policy", 1),
+                    ],
                   ),
                 ),
               ],
@@ -313,8 +325,9 @@ class SignUpFormState extends State<SignUpForm> {
                   }
                 },
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.primary,
-                  disabledBackgroundColor: AppTheme.primary.withOpacity(0.4),
+                  backgroundColor: AppTheme.gold,
+          foregroundColor: Colors.white,
+                  disabledBackgroundColor: AppTheme.gold.withOpacity(0.4),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12.r),
                   ),
@@ -364,7 +377,7 @@ class SignUpFormState extends State<SignUpForm> {
                   child: Text(
                     translation(context)?.login ?? "Sign In",
                     style: TextStyle(
-                      color: AppTheme.colorSecondary,
+                      color: AppTheme.primary,
                       fontSize: 13.sp,
                       
                       fontWeight: FontWeight.w700,
@@ -453,6 +466,29 @@ class SignUpFormState extends State<SignUpForm> {
           ),
         ),
       ],
+    );
+  }
+
+  // opens the terms screen on the given tab (0 terms, 1 privacy)
+  Widget _termsLink(String text, int tab) {
+    return GestureDetector(
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => TermsConditionsScreen(initialTab: tab),
+          ),
+        );
+      },
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 12.sp,
+          color: AppTheme.primary,
+          fontWeight: FontWeight.bold,
+          decoration: TextDecoration.underline,
+        ),
+      ),
     );
   }
 }

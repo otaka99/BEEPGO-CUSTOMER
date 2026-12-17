@@ -1,4 +1,6 @@
 
+import 'package:beepgo_customer/gui/widgets/in_app_banner.dart';
+import 'package:beepgo_customer/utils/push_preference.dart';
 import 'dart:io';
 import 'package:beepgo_customer/gui/screens/sign_in_screen.dart';
 import 'package:beepgo_customer/gui/screens/wallet_screen.dart';
@@ -10,22 +12,19 @@ import 'package:beepgo_customer/services/service_locator.dart';
 import 'package:beepgo_customer/utils/app_theme.dart';
 import 'package:beepgo_customer/view_models/this_application_view_model.dart';
 import 'package:provider/provider.dart';
-import 'package:share_extend/share_extend.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:permission_handler/permission_handler.dart';
 
 import '../../utils/config.dart';
+import '../../utils/area_suggestion.dart';
 import '../../widgets.dart';
 import '../languages/language_constants.dart';
-import '../widgets/delete_account_dialog.dart';
 import 'about_screen.dart';
 import 'change_language_screen.dart';
 import 'terms_conditions_screen.dart';
 import 'devices_screen.dart';
 import 'favorite_places_screen.dart';
-import 'reservations_screen.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import 'my_profile_screen.dart';
@@ -33,8 +32,6 @@ import 'package:beepgo_customer/gui/widgets/beepgo_app_header.dart';
 import 'regular_subscription_my_subscriptions_screen.dart';
 import 'refund_requests_list_screen.dart';
 import 'support/support_home_screen.dart';
-import 'support/my_tickets_screen.dart';
-import 'support/create_ticket_screen.dart';
 
 class MoreScreen extends StatefulWidget {
   const MoreScreen({Key? key}): super(key: key);
@@ -51,6 +48,9 @@ class ProfileScreen extends State<MoreScreen> {
   @override
   void initState() {
     super.initState();
+    PushPreference.isEnabled().then((v) {
+      if (mounted) setState(() => _notificationsEnabled = v);
+    });
   }
 
   @override
@@ -131,29 +131,24 @@ class ProfileScreen extends State<MoreScreen> {
     );
     if (pickedFile == null) return null;
 
-    String cow = await createFolder('driver_documents');
+    String cow = await createFolder('profile_photos');
     File file = File(pickedFile.path);
     String fileName = p.basename(file.path);
     File newImage = await file.copy('$cow/$fileName');
     return newImage.path;
   }
 
+  // app-specific folder: needs no storage permission
   Future<String> createFolder(String cow) async {
     final dir = Directory('${(Platform.isAndroid
         ? await getExternalStorageDirectory()
         : await getApplicationSupportDirectory()
     )!
         .path}/$cow');
-    var status = await Permission.storage.status;
-    if (!status.isGranted) {
-      await Permission.storage.request();
+    if (!(await dir.exists())) {
+      await dir.create(recursive: true);
     }
-    if ((await dir.exists())) {
-      return dir.path;
-    } else {
-      dir.create();
-      return dir.path;
-    }
+    return dir.path;
   }
 
   Widget allProfileEntries(ThisApplicationViewModel thisApplicationViewModel) {
@@ -250,16 +245,17 @@ class ProfileScreen extends State<MoreScreen> {
                             color: AppTheme.primary,
                           ),
                         ),
-                        SizedBox(height: 4.h),
-                        Text(
-                          thisApplicationViewModel.isLoggedIn == true
-                              ? (isRtl ? "عضو مميز" : "Premium Member")
-                              : (isRtl ? "سجل الدخول للوصول لجميع الميزات" : "Log in to access all features"),
-                          style: TextStyle(
-                            fontSize: 13.sp,
-                            color: AppTheme.normalGrey,
+                        // signed in: the name alone (no membership tier); guests get the sign-in hint
+                        if (thisApplicationViewModel.isLoggedIn != true) ...[
+                          SizedBox(height: 4.h),
+                          Text(
+                            isRtl ? "سجل الدخول للوصول لجميع الميزات" : "Log in to access all features",
+                            style: TextStyle(
+                              fontSize: 13.sp,
+                              color: AppTheme.normalGrey,
+                            ),
                           ),
-                        ),
+                        ],
                       ],
                     ),
                   ),
@@ -269,14 +265,14 @@ class ProfileScreen extends State<MoreScreen> {
                         goToScreen(context, thisAppModel, const MyProfileScreen());
                       },
                       style: TextButton.styleFrom(
-                        backgroundColor: AppTheme.primary,
+                        backgroundColor: AppTheme.gold,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(15.r),
                         ),
                         padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
                       ),
                       child: Text(
-                        isRtl ? "تعديل" : (translation(context)?.myProfile ?? "Edit"),
+                        translation(context)?.edit ?? (isRtl ? "تعديل" : "Edit"),
                         style: TextStyle(
                           color: Colors.white,
                           fontSize: 12.sp,
@@ -288,37 +284,23 @@ class ProfileScreen extends State<MoreScreen> {
               ),
             ),
 
-            // Account Section
+            // Account Section (profile is edited from the card above; past trips live in the "My Trips" tab)
             _buildSectionCard(
-              context,
-              "Account",
+              isRtl ? "الحساب" : "Account",
               [
-                _buildMenuItem(
-                  icon: Icons.person_outline_rounded,
-                  title: translation(context)?.myProfile ?? 'My Profile',
-                  onTap: () {
-                    goToScreen(context, thisAppModel, const MyProfileScreen());
-                  },
-                ),
-                _buildDivider(),
                 _buildMenuItem(
                   icon: Icons.card_membership_rounded,
                   title: translation(context)?.mySubscriptions ?? 'My Subscriptions',
                   onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const RegularSubscriptionMySubscriptionsScreen(),
-                      ),
-                    );
+                    goToScreen(context, thisAppModel, const RegularSubscriptionMySubscriptionsScreen());
                   },
                 ),
                 _buildDivider(),
                 _buildMenuItem(
-                  icon: Icons.history_rounded,
-                  title: translation(context)?.tripHistory ?? 'Trip History',
+                  icon: UniconsLine.wallet,
+                  title: translation(context)?.wallet ?? 'Wallet',
                   onTap: () {
-                    goToScreen(context, thisAppModel, const ReservationsScreen());
+                    goToScreen(context, thisAppModel, const WalletScreen());
                   },
                 ),
                 _buildDivider(),
@@ -351,8 +333,7 @@ class ProfileScreen extends State<MoreScreen> {
 
             // Settings Section
             _buildSectionCard(
-              context,
-              "Settings",
+              isRtl ? "الإعدادات" : "Settings",
               [
                 _buildMenuItem(
                   icon: Icons.language_rounded,
@@ -368,78 +349,44 @@ class ProfileScreen extends State<MoreScreen> {
                 ),
                 _buildDivider(),
                 _buildMenuItem(
-                  icon: UniconsLine.wallet,
-                  title: translation(context)?.wallet ?? 'Wallet',
-                  onTap: () {
-                    goToScreen(context, thisAppModel, const WalletScreen());
-                  },
-                ),
-                _buildDivider(),
-                _buildMenuItem(
                   icon: Icons.notifications_none_rounded,
                   title: translation(context)?.notifications ?? "Notifications",
                   trailing: Switch(
                     value: _notificationsEnabled,
-                    activeColor: AppTheme.gold,
-                    activeTrackColor: AppTheme.primary.withOpacity(0.2),
-                    onChanged: (val) {
-                      setState(() {
-                        _notificationsEnabled = val;
-                      });
-                    },
+                    // on = navy track (selected states are navy, not gold)
+                    activeColor: Colors.white,
+                    activeTrackColor: AppTheme.primary,
+                    inactiveThumbColor: Colors.white,
+                    inactiveTrackColor: const Color(0xFFCBD5E1),
+                    onChanged: _setNotifications,
                   ),
-                  onTap: () {},
+                  // the whole row toggles, not only the switch
+                  onTap: () => _setNotifications(!_notificationsEnabled),
                 ),
               ],
             ),
 
-            // Support Section
+            // Support Section (the support hub holds "my tickets" and "new ticket")
             _buildSectionCard(
-              context,
-              "Support & Help",
+              isRtl ? "الدعم والمساعدة" : "Support & Help",
               [
                 _buildMenuItem(
+                  icon: Icons.add_location_alt_outlined,
+                  title: isRtl ? "اقترح منطقة أو محطة" : "Suggest an area or stop",
+                  onTap: () => openAreaSuggestionForm(context),
+                ),
+                _buildDivider(),
+                _buildMenuItem(
                   icon: Icons.headset_mic_outlined,
-                  title: isRtl ? "مركز الدعم والشكاوى" : "Support & Complaints",
+                  title: isRtl ? "الدعم والشكاوى" : "Support & Complaints",
                   onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const SupportHomeScreen(),
-                      ),
-                    );
-                  },
-                ),
-                _buildDivider(),
-                _buildMenuItem(
-                  icon: Icons.confirmation_number_outlined,
-                  title: isRtl ? "تذاكري والشكاوى" : "My Tickets",
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const MyTicketsScreen(),
-                      ),
-                    );
-                  },
-                ),
-                _buildDivider(),
-                _buildMenuItem(
-                  icon: Icons.add_comment_outlined,
-                  title: isRtl ? "إنشاء تذكرة جديدة" : "New Ticket",
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const CreateTicketScreen(),
-                      ),
-                    );
+                    goToScreen(context, thisAppModel, const SupportHomeScreen());
                   },
                 ),
                 _buildDivider(),
                 _buildMenuItem(
                   icon: Icons.description_outlined,
-                  title: translation(context)?.termsConditions ?? "Terms & Conditions",
+                  title: translation(context)?.termsAndConditions ?? "Terms & Conditions",
                   onTap: () {
                     Navigator.push(
                       context,
@@ -486,7 +433,7 @@ class ProfileScreen extends State<MoreScreen> {
                     style: ElevatedButton.styleFrom(
                       backgroundColor: thisApplicationViewModel.isLoggedIn == true
                           ? const Color(0xFFFEE2E2)
-                          : AppTheme.primary,
+                          : AppTheme.gold,
                       foregroundColor: thisApplicationViewModel.isLoggedIn == true
                           ? Colors.red
                           : Colors.white,
@@ -562,14 +509,25 @@ class ProfileScreen extends State<MoreScreen> {
     );
   }
 
-  Widget _buildSectionCard(BuildContext context, String title, List<Widget> children) {
+  Future<void> _setNotifications(bool val) async {
+    setState(() {
+      _notificationsEnabled = val;
+    });
     final isRtl = Directionality.of(context) == TextDirection.rtl;
-    String displayTitle = title;
-    if (isRtl) {
-      if (title == "Account") displayTitle = "الحساب";
-      if (title == "Settings") displayTitle = "الإعدادات";
-      if (title == "Support & Help") displayTitle = "الدعم والمساعدة";
-    }
+    final ok = await PushPreference.setEnabled(val, thisAppModel.apiToken);
+    InAppBanner.show(
+      title: ok
+          ? (val
+              ? (isRtl ? 'تم تفعيل الإشعارات' : 'Notifications turned on')
+              : (isRtl ? 'تم إيقاف الإشعارات' : 'Notifications turned off'))
+          : (isRtl
+              ? 'تم حفظ اختيارك على هذا الجهاز، وتعذّر تحديثه على الخادم الآن.'
+              : 'Saved on this device; the server could not be updated right now.'),
+      type: ok ? InAppBannerType.success : InAppBannerType.info,
+    );
+  }
+
+  Widget _buildSectionCard(String displayTitle, List<Widget> children) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -666,10 +624,6 @@ class ProfileScreen extends State<MoreScreen> {
     );
   }
 
-  void _shareContent() {
-    ShareExtend.share(Config.shareText, "text");
-  }
-
   void goToScreen(BuildContext context, ThisApplicationViewModel thisAppModel, Widget screen) {
     if(thisAppModel.isLoggedIn == true) {
       Navigator.push(
@@ -686,8 +640,32 @@ class ProfileScreen extends State<MoreScreen> {
   }
 
   void showAlertDeleteDialog(BuildContext context, ThisApplicationViewModel thisApplicationViewModel) {
-    showDeleteAccountConfirmDialog(context, thisApplicationViewModel);
+    showBeepGoActionSheet(
+      context,
+      icon: Icons.delete_forever_rounded,
+      title: translation(context)?.deleteAccount ?? "Delete Account",
+      message: translation(context)?.deleteAccountConfirmMessage ?? "Are you sure you want to delete your account? This action cannot be undone.",
+      confirmText: translation(context)?.delete ?? "Delete",
+      cancelText: translation(context)?.cancel ?? "Cancel",
+      destructive: true,
+    ).then((confirmed) async {
+      if (confirmed != true) return;
+      // deletion is scheduled (permanent within 3 days); the account is signed out after it
+      final ok = await thisApplicationViewModel.submitDeleteAccountRequest();
+      if (!mounted) return;
+      InAppBanner.show(
+        title: ok
+            ? (translation(context)?.deleteAccountRequestSuccess ?? 'Account deletion scheduled.')
+            : (thisApplicationViewModel.requestDeleteAccountLoadingState.error ?? translation(context)?.error ?? 'Error'),
+        type: ok ? InAppBannerType.success : InAppBannerType.error,
+        duration: const Duration(seconds: 6),
+      );
+      if (ok) {
+        await thisApplicationViewModel.signOut();
+      }
+    });
   }
+
 }
 
 
