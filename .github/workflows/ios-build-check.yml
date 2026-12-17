@@ -79,7 +79,8 @@ jobs:
       - name: Print build errors on failure
         if: failure()
         shell: bash
-        run: grep -nE "error:|Error \(Xcode\)|Undefined symbol|ld: |fatal error" logs/*.log | head -120 || true
+        run: |
+          grep -nE "error:|Error \(Xcode\)|Undefined symbol|ld: |fatal error" logs/*.log | head -120 || true
 
       - name: Upload iOS build logs and Podfile.lock
         if: always()
