@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 //App colors and theme
 class AppTheme {
@@ -21,7 +20,8 @@ class AppTheme {
 
   static const Color veryLightGrey = Color(0xFFF1F5F9);
   static const Color lightGrey = Color(0xFFE2E8F0);
-  static const Color normalGrey = Color(0xFF64748B);
+  // #5B6B82 keeps secondary text at 4.5:1+ on white and on the page background
+  static const Color normalGrey = Color(0xFF5B6B82);
   static const Color darkGrey = Color(0xFF081A38);
 
   // BeepGo brand semantic colors
@@ -31,7 +31,7 @@ class AppTheme {
   static const Color navy = Color(0xFF082C69);
   static const Color darkNavy = Color(0xFF061B40);
 
-  static const String fontName = "Open Sans";
+  static const String fontName = "Cairo";
 
 
   static const TextStyle menuItem = TextStyle( // h4 -> display1

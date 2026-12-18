@@ -213,7 +213,7 @@ class _PinCodeVerificationScreenState extends State<PinCodeVerificationScreen> {
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12.r),
                             ),
-                            side: BorderSide(color: AppTheme.primary.withOpacity(0.4), width: 1.5),
+                            side: BorderSide(color: AppTheme.gold.withOpacity(0.4), width: 1.5),
                           ),
                           child: Text(
                             translation(context)?.back ?? 'Back',
@@ -267,7 +267,8 @@ class _PinCodeVerificationScreenState extends State<PinCodeVerificationScreen> {
                             }
                           },
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: AppTheme.primary,
+                            backgroundColor: AppTheme.gold,
+          foregroundColor: Colors.white,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12.r),
                             ),

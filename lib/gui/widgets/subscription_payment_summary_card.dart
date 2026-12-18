@@ -64,18 +64,26 @@ class SubscriptionPaymentSummaryCard extends StatelessWidget {
     }
 
     // 4. Canonical Expected Arrival / Dropoff Time (omit cleanly if absent)
-    final canonicalDropoffTimeRaw = (endStop.plannedTime != null && endStop.plannedTime!.isNotEmpty)
+    String? canonicalDropoffTimeRaw = (endStop.plannedTime != null && endStop.plannedTime!.isNotEmpty)
         ? endStop.plannedTime!
         : (endStop.timeOffset.isNotEmpty ? endStop.timeOffset : null);
+    // The stop times belong to the route's reference trip, so shift the arrival to the
+    // departure the customer picked: picked pickup + (drop-off - pickup) of the reference trip.
+    final bool bothPlanned = (startStop.plannedTime?.isNotEmpty ?? false) && (endStop.plannedTime?.isNotEmpty ?? false);
+    final int? refStart = _clockMinutes(bothPlanned ? startStop.plannedTime : startStop.timeOffset);
+    final int? refEnd = _clockMinutes(bothPlanned ? endStop.plannedTime : endStop.timeOffset);
+    final int? pickedPickup = _clockMinutes(subscriptionState.selectedTime);
+    if (pickedPickup != null && refStart != null && refEnd != null) {
+      var travel = refEnd - refStart;
+      if (travel < 0) travel += 24 * 60;
+      final arrival = (pickedPickup + travel) % (24 * 60);
+      canonicalDropoffTimeRaw =
+          '${(arrival ~/ 60).toString().padLeft(2, '0')}:${(arrival % 60).toString().padLeft(2, '0')}';
+    }
     final String? formattedDropoffTime = (canonicalDropoffTimeRaw != null && canonicalDropoffTimeRaw.isNotEmpty)
         ? Tools.formatEstimatedTime(canonicalDropoffTimeRaw)
         : null;
 
-    // 5. Plan Name & Rides Count
-    final ridesCount = quote?.ridesLimit ?? plan.effectiveRidesLimit;
-    final planNameText = isRtl
-        ? "${plan.localizedName(true)} ($ridesCount رحلة)"
-        : "${plan.localizedName(false)} ($ridesCount rides)";
 
     return Container(
       padding: EdgeInsets.all(18.r),
@@ -112,13 +120,11 @@ class SubscriptionPaymentSummaryCard extends StatelessWidget {
                         color: AppTheme.primary,
                         height: 1.3,
                       ),
-                      maxLines: 2,
+                      maxLines: 4,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    if (route.supportsRoundTrip) ...[
-                      SizedBox(height: 6.h),
-                      const RoundTripBadge(compact: true),
-                    ],
+                    SizedBox(height: 6.h),
+                    RoundTripBadge(compact: true, oneWay: !route.supportsRoundTrip),
                   ],
                 ),
               ),
@@ -156,7 +162,8 @@ class SubscriptionPaymentSummaryCard extends StatelessWidget {
           const Divider(color: Color(0xFFEFF2F6), height: 1, thickness: 1),
           SizedBox(height: 16.h),
 
-          // 6-Field Information Grid (2 columns x 3 rows matching Shuttle card layout)
+          // Information grid (2 columns x 3 rows matching the Shuttle card layout):
+          // pickup and drop-off, start date and plan type, pickup and arrival times
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -170,7 +177,33 @@ class SubscriptionPaymentSummaryCard extends StatelessWidget {
                 ),
               ),
               SizedBox(width: 12.w),
-              // Field 2: نوع الاشتراك
+              // Field 2: نقطة النزول
+              Expanded(
+                child: _buildGridItem(
+                  icon: Icons.flag_outlined,
+                  iconColor: AppTheme.gold,
+                  label: isRtl ? "نقطة النزول" : "Drop-off Point",
+                  value: endName,
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: 14.h),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Field 3: تاريخ بداية الاشتراك
+              Expanded(
+                child: _buildGridItem(
+                  icon: Icons.calendar_today_rounded,
+                  iconColor: AppTheme.primary,
+                  // short labels: the long question form was cut off in the half-width column
+                  label: isRtl ? "تاريخ البدء" : "Start date",
+                  value: formattedStartDate,
+                ),
+              ),
+              SizedBox(width: 12.w),
+              // Field 4: نوع الاشتراك
               Expanded(
                 child: _buildGridItem(
                   icon: Icons.alt_route_rounded,
@@ -185,54 +218,27 @@ class SubscriptionPaymentSummaryCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Field 3: تاريخ بداية الاشتراك
-              Expanded(
-                child: _buildGridItem(
-                  icon: Icons.calendar_today_rounded,
-                  iconColor: AppTheme.primary,
-                  label: translation(context)?.subscriptionStartDate ?? (isRtl ? "تاريخ بداية الاشتراك" : "Start Date"),
-                  value: formattedStartDate,
-                ),
-              ),
-              SizedBox(width: 12.w),
-              // Field 4: موعد المغادرة
+              // Field 5: موعد الركوب
               Expanded(
                 child: _buildGridItem(
                   icon: Icons.access_time_rounded,
-                  iconColor: AppTheme.gold,
-                  label: isRtl ? "موعد المغادرة" : "Departure Time",
+                  iconColor: AppTheme.primary,
+                  label: isRtl ? "موعد الركوب" : "Pickup time",
                   value: formattedPickupTime,
                 ),
               ),
-            ],
-          ),
-          SizedBox(height: 14.h),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (formattedDropoffTime != null) ...[
-                // Field 5: الموعد المتوقع للوصول
-                Expanded(
-                  child: _buildGridItem(
-                    icon: Icons.schedule_rounded,
-                    iconColor: AppTheme.primary,
-                    label: translation(context)?.expectedArrivalTime ?? (isRtl ? "الموعد المتوقع للوصول" : "Expected Arrival"),
-                    value: formattedDropoffTime,
-                  ),
-                ),
-                SizedBox(width: 12.w),
-              ],
-              // Field 6: نوع الباقة
+              SizedBox(width: 12.w),
+              // Field 6: موعد الوصول (empty half when the arrival time is unknown)
               Expanded(
-                child: _buildGridItem(
-                  icon: Icons.card_membership_rounded,
-                  iconColor: AppTheme.gold,
-                  label: isRtl ? "نوع الباقة" : "Plan Type",
-                  value: planNameText,
-                ),
+                child: formattedDropoffTime != null
+                    ? _buildGridItem(
+                        icon: Icons.schedule_rounded,
+                        iconColor: AppTheme.gold,
+                        label: isRtl ? "موعد الوصول" : "Arrival time",
+                        value: formattedDropoffTime,
+                      )
+                    : const SizedBox.shrink(),
               ),
-              if (formattedDropoffTime == null)
-                const Spacer(),
             ],
           ),
         ],
@@ -269,7 +275,7 @@ class SubscriptionPaymentSummaryCard extends StatelessWidget {
                   color: AppTheme.normalGrey,
                   fontWeight: FontWeight.w500,
                 ),
-                maxLines: 1,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
               SizedBox(height: 2.h),
@@ -280,7 +286,7 @@ class SubscriptionPaymentSummaryCard extends StatelessWidget {
                   fontWeight: FontWeight.w600,
                   color: AppTheme.darkPrimary,
                 ),
-                maxLines: 2,
+                maxLines: 3,
                 overflow: TextOverflow.ellipsis,
               ),
             ],
@@ -288,5 +294,20 @@ class SubscriptionPaymentSummaryCard extends StatelessWidget {
         ),
       ],
     );
+  }
+
+  /// "16:45", "4:45 PM" or "4:45 م" -> minutes after midnight (null if not a time).
+  static int? _clockMinutes(String? value) {
+    if (value == null) return null;
+    final m = RegExp(r'(\d{1,2}):(\d{2})').firstMatch(value);
+    if (m == null) return null;
+    var h = int.parse(m.group(1)!);
+    final min = int.parse(m.group(2)!);
+    final rest = value.substring(m.end).toLowerCase();
+    final isPm = rest.contains('pm') || rest.contains('م');
+    final isAm = rest.contains('am') || rest.contains('ص');
+    if (isPm && h < 12) h += 12;
+    if (isAm && h == 12) h = 0;
+    return h * 60 + min;
   }
 }

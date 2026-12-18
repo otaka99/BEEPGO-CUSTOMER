@@ -58,7 +58,7 @@ class _RefundRequestsListScreenState extends State<RefundRequestsListScreen> {
       case RefundRequest.statusSubmitted:
         return const Color(0xFFC2410C);
       case RefundRequest.statusCustomerServiceReview:
-        return const Color(0xFF1D4ED8);
+        return const Color(0xFF082C69);
       case RefundRequest.statusSentToFinance:
         return const Color(0xFF4338CA);
       case RefundRequest.statusFinanceApproved:
@@ -191,30 +191,7 @@ class _RefundRequestsListScreenState extends State<RefundRequestsListScreen> {
                 const Divider(height: 1, color: Color(0xFFF1F5F9)),
                 SizedBox(height: 10.h),
 
-                // Booking ref & route
-                if (request.bookingRef != null)
-                  Padding(
-                    padding: EdgeInsets.only(bottom: 6.h),
-                    child: Row(
-                      children: [
-                        Icon(Icons.confirmation_number_outlined, size: 14.sp, color: AppTheme.normalGrey),
-                        SizedBox(width: 6.w),
-                        Text(
-                          "${isArabic ? 'رقم الحجز' : 'Booking Ref'}: ",
-                          style: TextStyle(fontSize: 12.sp, color: AppTheme.normalGrey),
-                        ),
-                        Text(
-                          request.bookingRef!,
-                          style: TextStyle(
-                            fontSize: 12.sp,
-                            fontWeight: FontWeight.w600,
-                            color: const Color(0xFF1E293B),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
+                // route (booking numbers are not shown to customers)
                 if (request.routeName != null && request.routeName!.isNotEmpty)
                   Padding(
                     padding: EdgeInsets.only(bottom: 6.h),
@@ -329,7 +306,7 @@ class _RefundRequestsListScreenState extends State<RefundRequestsListScreen> {
                           style: TextStyle(
                             fontSize: 12.sp,
                             fontWeight: FontWeight.bold,
-                            color: AppTheme.colorSecondary,
+                            color: AppTheme.primary,
                           ),
                         ),
                         SizedBox(width: 4.w),
@@ -439,7 +416,8 @@ class _RefundRequestsListScreenState extends State<RefundRequestsListScreen> {
                           ElevatedButton(
                             onPressed: _refresh,
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: AppTheme.primary,
+                              backgroundColor: AppTheme.gold,
+          foregroundColor: Colors.white,
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(10.r),
                               ),

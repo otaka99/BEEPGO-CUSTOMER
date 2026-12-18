@@ -29,7 +29,10 @@ class Config {
   static String splashScreenText2 = "Your ride, smarter and easier.\nNever be late once more with our rides moving around the clock.";
   static String splashScreenText3 = "Smart and safe transportation.\nOur main priority is your comfort and security on every trip.";
 
-  static String shareText = "Let's go anywhere with our smart transport app $systemName! Easy booking, live tracking, and secure payments.";
+  // questionnaire where customers suggest new areas / stops (opened from home and More)
+  static String areaSuggestionFormUrl = "https://bit.ly/4BBTZyV";
+
+  static String shareText ="Let's go anywhere with our smart transport app $systemName! Easy booking, live tracking, and secure payments.";
 
   static String credits = "Icons and several images are made by vectorjuice from www.flaticon.com. See more at https://www.freepik.com/author/vectorjuice";
 

@@ -1,14 +1,17 @@
 import 'package:beepgo_customer/connection/round_trip_api.dart';
 import 'package:beepgo_customer/gui/screens/subscription_stop_selection_screen.dart';
 import 'package:beepgo_customer/gui/widgets/beepgo_departure_screen_widgets.dart';
+import 'package:beepgo_customer/gui/widgets/discovery_route_preview_card.dart';
 import 'package:beepgo_customer/gui/widgets/round_trip_departures.dart';
 import 'package:beepgo_customer/gui/widgets/route_day_time_selector.dart';
 import 'package:beepgo_customer/model/subscription_pass.dart';
 import 'package:beepgo_customer/model/trip_occurrence_adapters.dart';
 import 'package:beepgo_customer/model/trip_occurrence_item.dart';
 import 'package:beepgo_customer/services/service_locator.dart';
+import 'package:beepgo_customer/utils/app_theme.dart';
 import 'package:beepgo_customer/view_models/this_application_view_model.dart';
 import 'package:flutter/material.dart';
+import 'package:beepgo_customer/gui/widgets/in_app_banner.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:intl/intl.dart' as intl;
 
@@ -89,6 +92,8 @@ class _SubscriptionStartOccurrenceScreenState
     for (final item in adapted) {
       if (item.plannedDate.isEmpty) continue;
       if (item.plannedDate.compareTo(todayStr) < 0) continue;
+      // start dates are offered for the coming week only
+      if (!isInComingWeek(item.plannedDate)) continue;
       if (item.plannedDate == todayStr &&
           item.isPassedOnToday(todayStr, currentTimeStr)) {
         continue;
@@ -135,12 +140,7 @@ class _SubscriptionStartOccurrenceScreenState
 
   void _proceedToStopSelection() {
     if (_selectedOccurrence == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('يرجى اختيار موعد الرحلة للمتابعة'),
-          backgroundColor: Colors.redAccent,
-        ),
-      );
+      InAppBanner.show(title: 'يرجى اختيار موعد الرحلة للمتابعة', type: InAppBannerType.warning);
       return;
     }
     if (_roundTrip && _returnOccurrence == null) return;
@@ -197,6 +197,21 @@ class _SubscriptionStartOccurrenceScreenState
     final adaptedOccurrences = _adaptRouteOccurrences(route);
     final availableDates = _computeValidDates(adaptedOccurrences);
 
+    // Same day strip as one-time booking, limited to the coming week (start dates):
+    // today .. today+6 on the days the route runs (today only while it can still start)
+    final runWeekdays = adaptedOccurrences
+        .map((o) => DateTime.tryParse(o.plannedDate)?.weekday)
+        .whereType<int>()
+        .toSet();
+    final weekDates = <String>[];
+    for (int i = 0; i < 7; i++) {
+      final d = DateTime.now().add(Duration(days: i));
+      if (runWeekdays.isNotEmpty && !runWeekdays.contains(d.weekday)) continue;
+      final ds = intl.DateFormat('yyyy-MM-dd').format(d);
+      if (i == 0 && !availableDates.contains(ds)) continue;
+      weekDates.add(ds);
+    }
+
     final now = DateTime.now();
     final todayStr = intl.DateFormat('yyyy-MM-dd').format(now);
     final currentTimeStr = intl.DateFormat('HH:mm:ss').format(now);
@@ -237,13 +252,26 @@ class _SubscriptionStartOccurrenceScreenState
               ? 'اختر مواعيد الذهاب والعودة'
               : 'Choose Outbound & Return Times')
         : (isRtl
-              ? 'اختر موعد بداية الاشتراك'
-              : 'Choose Subscription Start Time');
+              ? 'مواعيد الاشتراك'
+              : 'Subscription Schedule');
     final headerSubtitle = isRtl
-        ? 'حدد المواعيد المناسبة لرحلتك'
-        : 'Select the best schedule for your subscription';
+        ? 'اختر تاريخ بداية اشتراكك والمواعيد المناسبة لك'
+        : 'Choose your start date and the times that suit you';
 
-    final planBadge = widget.state.selectedPlan.localizedName(isRtl);
+    // Recurring subscription days: the weekdays this route operates on during the coming
+    // week (today + 6 days), the same rule as the route card's operating days (Sunday first)
+    final Map<int, String> operatingDays = {};
+    for (final o in adaptedOccurrences) {
+      if (!isInComingWeek(o.plannedDate)) continue;
+      final d = DateTime.tryParse(o.plannedDate);
+      if (d != null) {
+        operatingDays[d.weekday % 7] =
+            intl.DateFormat('EEEE', isRtl ? 'ar' : 'en').format(d);
+      }
+    }
+    final sortedDayKeys = operatingDays.keys.toList()..sort();
+
+    // no plan badge here: weekly / monthly is chosen in a later step
 
     return Scaffold(
       backgroundColor: kBeepGoPageBg,
@@ -272,8 +300,8 @@ class _SubscriptionStartOccurrenceScreenState
                         ? route.primaryRouteTitle()
                         : null,
                     availableDates: availableDates,
+                    weekDates: weekDates,
                     selectedDate: _selectedDay,
-                    badgeSubtitle: planBadge,
                     onDateSelected: (newDay) {
                       setState(() {
                         _returnOccurrence = null;
@@ -284,8 +312,16 @@ class _SubscriptionStartOccurrenceScreenState
                       });
                     },
                   ),
+                  if (sortedDayKeys.isNotEmpty) ...[
+                    SizedBox(height: 14.h),
+                    _buildRecurringDaysCard(
+                      isRtl: isRtl,
+                      days: sortedDayKeys.map((k) => operatingDays[k]!).toList(),
+                    ),
+                  ],
                   SizedBox(height: 14.h),
                   BeepGoDirectionDeparturesSection(
+                    // same section title as one-time booking
                     title: isRtl ? 'رحلات الذهاب' : 'Outbound trips',
                     isReturnDirection: false,
                     occurrences: dayOccurrences,
@@ -328,6 +364,8 @@ class _SubscriptionStartOccurrenceScreenState
                           setState(() => _returnOccurrence = value),
                     ),
                   ],
+                  SizedBox(height: 14.h),
+                  _buildPriceNote(isRtl),
                 ],
               ),
             ),
@@ -337,8 +375,107 @@ class _SubscriptionStartOccurrenceScreenState
             outboundSelection: selectedAdaptedItem,
             returnSelection: _returnOccurrence,
             canContinue: canContinue,
-            buttonLabel: isRtl ? 'متابعة الحجز' : 'Continue booking',
+            buttonLabel: isRtl ? 'التالي' : 'Next',
             onContinue: _proceedToStopSelection,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRecurringDaysCard({required bool isRtl, required List<String> days}) {
+    return Container(
+      padding: EdgeInsets.all(14.r),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16.r),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.event_repeat_rounded, color: AppTheme.primary, size: 18.sp),
+              SizedBox(width: 6.w),
+              Expanded(
+                child: Text(
+                  isRtl ? 'أيام الاشتراك المتكررة' : 'Recurring subscription days',
+                  style: TextStyle(fontSize: 14.sp, fontWeight: FontWeight.w800, color: AppTheme.darkGrey),
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: 2.h),
+          Text(
+            isRtl ? 'الأيام التي يعمل فيها هذا المسار ضمن اشتراكك' : 'The days this route runs within your subscription',
+            style: TextStyle(fontSize: 11.sp, color: AppTheme.normalGrey),
+          ),
+          SizedBox(height: 10.h),
+          Wrap(
+            spacing: 8.w,
+            runSpacing: 8.h,
+            children: days.map((day) {
+              return Container(
+                padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 6.h),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF8EB),
+                  borderRadius: BorderRadius.circular(10.r),
+                  border: Border.all(color: AppTheme.colorSecondary.withOpacity(0.6)),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.check_circle_rounded, color: AppTheme.colorSecondary, size: 15.sp),
+                    SizedBox(width: 4.w),
+                    Text(
+                      day,
+                      style: TextStyle(fontSize: 12.sp, fontWeight: FontWeight.w700, color: AppTheme.darkGrey),
+                    ),
+                  ],
+                ),
+              );
+            }).toList(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPriceNote(bool isRtl) {
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
+      decoration: BoxDecoration(
+        color: const Color(0xFFEFF6FF),
+        borderRadius: BorderRadius.circular(12.r),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 24.r,
+            height: 24.r,
+            decoration: const BoxDecoration(
+              color: AppTheme.primary,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(Icons.info_outline_rounded, color: Colors.white, size: 15.sp),
+          ),
+          SizedBox(width: 10.w),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isRtl ? 'سيتم تحديد السعر بعد اختيار جميع المواعيد والتواريخ' : 'The price is set after all times and dates are chosen',
+                  style: TextStyle(fontSize: 11.5.sp, fontWeight: FontWeight.w800, color: AppTheme.darkGrey),
+                ),
+                SizedBox(height: 2.h),
+                Text(
+                  isRtl ? 'يعتمد سعر الاشتراك على المسار الذي تختاره والمواعيد المحددة.' : 'The subscription price depends on your route and chosen times.',
+                  style: TextStyle(fontSize: 10.5.sp, color: AppTheme.normalGrey),
+                ),
+              ],
+            ),
           ),
         ],
       ),

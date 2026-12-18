@@ -1,8 +1,9 @@
 import 'dart:io';
+import 'package:beepgo_customer/utils/push_preference.dart';
+import 'dart:math' as math;
 
 import 'package:animated_splash_screen/animated_splash_screen.dart';
 import 'package:beepgo_customer/utils/config.dart';
-import 'package:beepgo_customer/widgets.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -17,6 +18,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:beepgo_customer/services/service_locator.dart';
 import 'package:beepgo_customer/utils/app_theme.dart';
+import 'package:beepgo_customer/gui/widgets/beepgo_splash.dart';
+import 'package:beepgo_customer/gui/screens/waitlist_request_screen.dart';
+import 'package:beepgo_customer/gui/screens/shuttle_discovery_screen.dart';
+import 'package:beepgo_customer/connection/waitlist_api.dart';
 import 'package:beepgo_customer/utils/size_config.dart';
 import 'package:beepgo_customer/utils/tools.dart';
 import 'package:beepgo_customer/utils/time_utils.dart';
@@ -28,10 +33,12 @@ import 'gui/languages/l10n/app_localizations.dart';
 import 'gui/languages/language_constants.dart';
 import 'gui/screens/home_screen.dart';
 import 'gui/screens/landing_pages_screen.dart';
+import 'gui/screens/regular_subscription_my_subscriptions_screen.dart';
+import 'gui/screens/language_select_screen.dart';
 import 'gui/screens/notifications_screen.dart';
 import 'gui/screens/sign_in_screen.dart';
 
-import 'gui/screens/subscription_entry_choice_screen.dart';
+import 'gui/screens/subscription_discovery_screen.dart';
 import 'gui/screens/my_journey_screen.dart';
 import 'gui/screens/support/ticket_detail_screen.dart';
 import 'gui/screens/support/support_home_screen.dart';
@@ -39,6 +46,7 @@ import 'gui/screens/refund_request_details_screen.dart';
 import 'gui/screens/refund_requests_list_screen.dart';
 
 import 'gui/widgets/custom_app_bar.dart';
+import 'gui/widgets/in_app_banner.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'model/push_notification.dart';
 
@@ -51,28 +59,15 @@ class MyHttpOverrides extends HttpOverrides {
   }
 }
 
-void showNotification(PushNotification notification) {
-  showSimpleNotification(
-    Text(
-      notification.title!,
-      style: const TextStyle(
-          fontSize: 18,
-          fontWeight: FontWeight.bold,
-          color: AppTheme.colorSecondary),
-    ),
-    subtitle: Text(
-      notification.body!,
-      style: const TextStyle(fontSize: 14, color: AppTheme.darkGrey),
-    ),
-    background: Colors.white,
-    leading: const ClipRRect(
-      borderRadius: BorderRadius.all(Radius.circular(20)),
-      child: CircleAvatar(
-        backgroundImage: AssetImage("assets/images/notification.png"),
-        backgroundColor: AppTheme.lightGrey,
-      ),
-    ),
-    duration: const Duration(seconds: 4),
+void showNotification(PushNotification notification, {VoidCallback? onTap}) async {
+  // customer turned notifications off (More → Notifications)
+  if (!await PushPreference.isEnabled()) return;
+  InAppBanner.show(
+    title: notification.title ?? '',
+    message: notification.body,
+    type: InAppBannerType.notification,
+    duration: const Duration(seconds: 5),
+    onTap: onTap,
   );
 
   ThisApplicationViewModel thisAppModel =
@@ -82,6 +77,10 @@ void showNotification(PushNotification notification) {
 
 final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
 final FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin = FlutterLocalNotificationsPlugin();
+
+// Navigator of the inner MaterialApp (MainApp); the outer splash app forwards Back to it.
+// same navigator as appNavigatorKey (in-app banners and auth redirects use one key)
+final GlobalKey<NavigatorState> mainNavigatorKey = appNavigatorKey;
 
 const AndroidNotificationChannel beepgoSupportChannel = AndroidNotificationChannel(
   'beepgo_support_v1',
@@ -117,7 +116,7 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   final title = message.notification?.title ?? message.data["title"];
   final body = message.notification?.body ?? message.data["body"];
 
-  if (title != null || body != null) {
+  if ((title != null || body != null) && await PushPreference.isEnabled()) {
     try {
       await flutterLocalNotificationsPlugin.show(
         0,
@@ -204,10 +203,14 @@ Future<void> main() async {
 
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp])
       .then((_) {
-    runApp(ScreenUtilInit(
+    runApp(PhoneWidthFrame(child: ScreenUtilInit(
       designSize: const Size(1440/4, 3120/4),
-      minTextAdapt: false,
+      minTextAdapt: true,
       splitScreenMode: false,
+      // .sp follows the smaller screen axis and is capped, so text keeps the
+      // same weight on small phones, large phones and tablets
+      fontSizeResolver: (fontSize, instance) =>
+          fontSize * math.min(instance.scaleWidth, instance.scaleHeight).clamp(0.9, 1.2),
       builder: (context, child) {
         return MultiProvider(
             providers: [
@@ -218,8 +221,37 @@ Future<void> main() async {
               home: MyApp(),
             ));
       }
-    ));
+    )));
   });
+}
+
+/// Tablets and other wide screens: the app keeps a phone-width column centred on a
+/// navy background instead of stretching. ScreenUtil sits below this, so all sizes
+/// are computed for the column width.
+class PhoneWidthFrame extends StatelessWidget {
+  final Widget child;
+  static const double maxWidth = 480;
+
+  const PhoneWidthFrame({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQueryData.fromView(View.of(context));
+    if (media.size.width <= 600) return child;
+    final width = maxWidth.clamp(0.0, media.size.width).toDouble();
+    return ColoredBox(
+      color: const Color(0xFF061B40),
+      child: Center(
+        child: SizedBox(
+          width: width,
+          child: MediaQuery(
+            data: media.copyWith(size: Size(width, media.size.height)),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class MyApp extends StatefulWidget {
@@ -233,11 +265,28 @@ class MyAppState extends State<MyApp> {
   ThisApplicationViewModel thisAppModel =
   serviceLocator<ThisApplicationViewModel>();
 
+  // Splash runs before the saved locale is applied, so read it directly (Arabic by default)
+  bool _isArabicSplash = true;
+
+  @override
+  void initState() {
+    super.initState();
+    getLocale().then((locale) {
+      if (mounted) {
+        setState(() {
+          _isArabicSplash = locale.languageCode == ARABIC;
+        });
+      }
+    });
+  }
+
   Future<Widget> loadFromFuture() async {
     bool doNotShowLanding = false;
+    bool languageChosen = true;
     try {
       await Future.delayed(const Duration(milliseconds: 800));
       doNotShowLanding = await Tools.getDonotShow();
+      languageChosen = await hasChosenLanguage();
       await thisAppModel.initPlatformState().timeout(const Duration(seconds: 3));
       await thisAppModel.isUserLoggedIn().timeout(const Duration(seconds: 4));
     } catch (e) {
@@ -245,7 +294,25 @@ class MyAppState extends State<MyApp> {
         print("Splash screen initialization error: $e");
       }
     }
-    return MainApp(doNotShowLanding);
+    // MainApp runs its own MaterialApp inside this outer one. Without this the
+    // outer route reports "nothing to pop" to Android (predictive back) and Back
+    // closes the app from any screen. Forward Back to the inner navigator so its
+    // screens (and the home PopScope) handle it; leave the app only if none does.
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        final innerNavigator = mainNavigatorKey.currentState;
+        if (innerNavigator == null) {
+          SystemNavigator.pop();
+          return;
+        }
+        innerNavigator.maybePop().then((handled) {
+          if (!handled) SystemNavigator.pop();
+        });
+      },
+      child: MainApp(doNotShowLanding, languageChosen: languageChosen),
+    );
   }
 
   @override
@@ -253,6 +320,7 @@ class MyAppState extends State<MyApp> {
     SizeConfig().init(context);
     return AnimatedSplashScreen.withScreenFunction(
       splash: getSplashScreen(),
+      backgroundColor: AppTheme.darkPrimary,
       centered: true,
       splashIconSize: SizeConfig.screenHeight,
       screenFunction: () async {
@@ -262,178 +330,15 @@ class MyAppState extends State<MyApp> {
   }
 
   Widget getSplashScreen() {
-    final isRtl = Directionality.of(context) == TextDirection.rtl;
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Color(0xFF082C69), // Navy primary
-            Color(0xFF061B40), // Dark navy
-            Color(0xFF041030), // Deepest navy
-          ],
-          stops: [0.0, 0.55, 1.0],
-        ),
-      ),
-      child: Stack(
-        children: [
-          // ── Decorative background circles ───────────────────
-          Positioned(
-            top: -80,
-            right: -80,
-            child: Container(
-              width: 300,
-              height: 300,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: const Color(0xFFF5A114).withValues(alpha: 0.06),
-              ),
-            ),
-          ),
-          Positioned(
-            bottom: -120,
-            left: -60,
-            child: Container(
-              width: 350,
-              height: 350,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: Colors.white.withValues(alpha: 0.04),
-              ),
-            ),
-          ),
-          Positioned(
-            top: 200,
-            left: -40,
-            child: Container(
-              width: 150,
-              height: 150,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: const Color(0xFFF5A114).withValues(alpha: 0.04),
-              ),
-            ),
-          ),
-
-          // ── Main content ─────────────────────────────────────
-          SafeArea(
-            child: Column(
-              children: [
-                // Top spacer — takes ~30% of screen
-                const Spacer(flex: 30),
-
-                // ── Logo — centered in high-contrast box ────
-                Container(
-                  padding: EdgeInsets.symmetric(horizontal: 28.w, vertical: 16.h),
-                  margin: EdgeInsets.symmetric(horizontal: 40.w),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.92),
-                    borderRadius: BorderRadius.circular(20.r),
-                    border: Border.all(color: Colors.white),
-                  ),
-                  child: Image.asset(
-                    'assets/images/beepgo_logo.png',
-                    width: SizeConfig.screenWidth! * 0.65,
-                    fit: BoxFit.contain,
-                  ),
-                ),
-
-                const SizedBox(height: 32),
-
-                // ── Tagline ──────────────────────────────────────
-                Text(
-                  isRtl ? 'رحلتك أذكى وأسهل' : 'Your ride, smarter and easier',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w600,
-                    
-                    letterSpacing: 0.3,
-                  ),
-                ),
-
-                const SizedBox(height: 8),
-
-                // ── Sub-tagline ──────────────────────────────────
-                Text(
-                  isRtl ? 'تنقل ذكي وآمن' : 'Smart and safe transportation',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Color(0xFFB8C8E8),
-                    fontSize: 14,
-                    fontWeight: FontWeight.w400,
-                    
-                    letterSpacing: 0.2,
-                  ),
-                ),
-
-                // Middle spacer
-                const Spacer(flex: 40),
-
-                // ── Gold progress indicator ──────────────────────
-                const SizedBox(
-                  width: 36,
-                  height: 36,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 3,
-                    valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFF5A114)),
-                    backgroundColor: Color(0x33F5A114),
-                  ),
-                ),
-
-                const SizedBox(height: 10),
-
-                // ── Preparing text ───────────────────────────────
-                Text(
-                  isRtl ? 'جاري تجهيز رحلتك القادمة...' : 'Preparing your next journey...',
-                  style: const TextStyle(
-                    color: Color(0xFF94A3B8),
-                    fontSize: 12,
-                    
-                    letterSpacing: 0.3,
-                  ),
-                ),
-
-                const Spacer(flex: 10),
-
-                // ── Bottom brand line ─────────────────────────────
-                Container(
-                  padding: const EdgeInsets.symmetric(vertical: 20),
-                  child: const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.location_on_rounded,
-                        color: Color(0xFFF5A114),
-                        size: 14,
-                      ),
-                      SizedBox(width: 5),
-                      Text(
-                        'BeepGo · Powered by PeoFree ltd.',
-                        style: TextStyle(
-                          color: Color(0xFF64748B),
-                          fontSize: 11,
-                          
-                          letterSpacing: 0.4,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
+    return BeepGoSplash(isRtl: _isArabicSplash);
   }
 }
 
 class MainApp extends StatefulWidget {
   final bool? doNotShowLanding;
-  const MainApp(this.doNotShowLanding, {Key? key}) : super(key: key);
+  /// false on first launch: the language screen comes before onboarding
+  final bool languageChosen;
+  const MainApp(this.doNotShowLanding, {Key? key, this.languageChosen = true}) : super(key: key);
 
   @override
   State<MainApp> createState() => _MainAppState();
@@ -451,6 +356,7 @@ class _MainAppState extends State<MainApp> {
   Locale? _locale;
 
   setLocale(Locale locale) {
+    Tools.displayLocale = locale.languageCode;
     setState(() {
       _locale = locale;
     });
@@ -464,6 +370,7 @@ class _MainAppState extends State<MainApp> {
           print("locale ${locale.languageCode}");
         }
         _locale = locale;
+        Tools.displayLocale = locale.languageCode;
       });
     });
     super.initState();
@@ -483,6 +390,9 @@ class _MainAppState extends State<MainApp> {
     } else {
       startScreen = const LandingPagesScreen();
     }
+    if (!widget.languageChosen) {
+      startScreen = LanguageSelectScreen(next: startScreen);
+    }
 
     return OverlaySupport(
       child: MaterialApp(
@@ -491,53 +401,184 @@ class _MainAppState extends State<MainApp> {
           title: Config.systemName,
           theme: customizeAppTheme(),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
+          supportedLocales: appLocales,
           locale: _locale,
+          // Respect the user's text size, within limits the layouts can hold
+          builder: (context, child) => MediaQuery.withClampedTextScaling(
+                minScaleFactor: 0.9,
+                maxScaleFactor: 1.2,
+                child: child!,
+              ),
           home: startScreen),
     );
   }
 
   customizeAppTheme() {
-    final isArabic = _locale?.languageCode == 'ar';
+    // BeepGo brand theme: navy primary, gold accent, one font (Cairo) for every
+    // language, and consistent shapes so default widgets match the custom screens.
+    final colorScheme = ColorScheme.fromSeed(
+      seedColor: AppTheme.primary,
+      brightness: Brightness.light,
+    ).copyWith(
+      primary: AppTheme.primary,
+      onPrimary: Colors.white,
+      secondary: AppTheme.gold,
+      onSecondary: Colors.white,
+      surface: Colors.white,
+      onSurface: AppTheme.darkGrey,
+      error: AppTheme.error,
+    );
+    final buttonShape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(14));
+    // one typeface everywhere: component text styles below are Cairo too (a plain TextStyle
+    // there would fall back to the system font for app bar titles, buttons, tabs and fields)
+    final buttonText = GoogleFonts.cairo(fontSize: 15, fontWeight: FontWeight.w700);
+
     final baseTheme = ThemeData(
-      fontFamily: AppTheme.fontName,
-      colorScheme: const ColorScheme.light().copyWith(
-        primary: AppTheme.veryLightPrimary,
+      useMaterial3: true,
+      fontFamily: GoogleFonts.cairo().fontFamily,
+      colorScheme: colorScheme,
+      scaffoldBackgroundColor: AppTheme.backgroundColor,
+      splashFactory: InkSparkle.splashFactory,
+      appBarTheme: AppBarTheme(
+        backgroundColor: AppTheme.primary,
+        foregroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        centerTitle: true,
+        titleTextStyle: GoogleFonts.cairo(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: AppTheme.gold,
+          // white text on gold (brand choice)
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: AppTheme.lightGrey,
+          elevation: 0,
+          minimumSize: const Size(64, 50),
+          shape: buttonShape,
+          textStyle: buttonText,
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: AppTheme.primary,
+          foregroundColor: Colors.white,
+          minimumSize: const Size(64, 50),
+          shape: buttonShape,
+          textStyle: buttonText,
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppTheme.primary,
+          side: const BorderSide(color: AppTheme.gold, width: 1.4),
+          minimumSize: const Size(64, 50),
+          shape: buttonShape,
+          textStyle: buttonText,
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: AppTheme.primary,
+          textStyle: GoogleFonts.cairo(fontSize: 14, fontWeight: FontWeight.w700),
+        ),
+      ),
+      cardTheme: CardThemeData(
+        color: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: AppTheme.lightGrey),
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: Colors.white,
+        selectedColor: const Color(0xFFE8EEF8),
+        side: const BorderSide(color: AppTheme.lightGrey),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        labelStyle: GoogleFonts.cairo(fontWeight: FontWeight.w700, color: AppTheme.darkGrey),
+        secondaryLabelStyle: GoogleFonts.cairo(fontWeight: FontWeight.w700, color: AppTheme.primary),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: AppTheme.darkGrey,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+      progressIndicatorTheme: const ProgressIndicatorThemeData(
+        color: AppTheme.gold,
+        linearTrackColor: AppTheme.veryLightGrey,
+      ),
+      tabBarTheme: TabBarThemeData(
+        labelColor: AppTheme.primary,
+        unselectedLabelColor: AppTheme.normalGrey,
+        indicatorColor: AppTheme.primary,
+        dividerColor: Colors.transparent,
+        labelStyle: GoogleFonts.cairo(fontWeight: FontWeight.w800),
+        unselectedLabelStyle: GoogleFonts.cairo(fontWeight: FontWeight.w600),
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? Colors.white : null),
+        trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? AppTheme.primary : null),
+      ),
+      checkboxTheme: CheckboxThemeData(
+        fillColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? AppTheme.primary : null),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+      ),
+      radioTheme: RadioThemeData(
+        fillColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? AppTheme.primary : AppTheme.veryLightPrimary),
+      ),
+      listTileTheme: ListTileThemeData(
+        iconColor: AppTheme.primary,
+        titleTextStyle: GoogleFonts.cairo(fontSize: 15, fontWeight: FontWeight.w700, color: AppTheme.darkGrey),
+      ),
+      floatingActionButtonTheme: const FloatingActionButtonThemeData(
+        backgroundColor: AppTheme.gold,
+        foregroundColor: Colors.white,
       ),
       dividerTheme: const DividerThemeData(
         color: AppTheme.lightGrey,
         thickness: 1,
       ),
-      inputDecorationTheme: const InputDecorationTheme(
-        labelStyle: TextStyle(
-          color: AppTheme.veryLightPrimary,
+      textSelectionTheme: const TextSelectionThemeData(
+        cursorColor: AppTheme.primary,
+        selectionHandleColor: AppTheme.primary,
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        labelStyle: GoogleFonts.cairo(color: AppTheme.normalGrey),
+        floatingLabelStyle: GoogleFonts.cairo(color: AppTheme.primary, fontWeight: FontWeight.w700),
+        hintStyle: GoogleFonts.cairo(color: AppTheme.veryLightPrimary),
+        focusedBorder: const UnderlineInputBorder(
+          borderSide: BorderSide(color: AppTheme.primary, width: 1.6),
         ),
-        hintStyle: TextStyle(
-          color: AppTheme.veryLightPrimary,
-        ),
-        focusedBorder: UnderlineInputBorder(
-          borderSide: BorderSide(
-            color: AppTheme.veryLightPrimary,
-          ),
-        ),
-        enabledBorder: UnderlineInputBorder(
-          borderSide: BorderSide(
-            color: AppTheme.veryLightPrimary,
-          ),
+        enabledBorder: const UnderlineInputBorder(
+          borderSide: BorderSide(color: AppTheme.lightGrey),
         ),
       ),
     );
 
-    if (isArabic) {
-      try {
-        return baseTheme.copyWith(
-          textTheme: GoogleFonts.cairoTextTheme(baseTheme.textTheme),
-        );
-      } catch (e) {
-        return baseTheme;
-      }
+    // Cairo covers Arabic and Latin, so both languages share one typeface
+    try {
+      return baseTheme.copyWith(
+        textTheme: GoogleFonts.cairoTextTheme(baseTheme.textTheme).apply(
+          bodyColor: AppTheme.darkGrey,
+          displayColor: AppTheme.darkGrey,
+        ),
+      );
+    } catch (e) {
+      return baseTheme;
     }
-    return baseTheme;
   }
 }
 
@@ -557,14 +598,15 @@ class MyHomePageState extends State<MyHomePage> {
   String title = Config.systemName;
   final List<Widget> _children = [
     const HomeTab(),
-    const SubscriptionEntryChoiceScreen(isTab: true),
+    // the Subscriptions tab opens the fixed-route subscriptions directly (flexible is not offered yet)
+    const SubscriptionDiscoveryScreen(isTab: true),
     const MyJourneyScreen(),
-    const SizedBox.shrink(),
     const MoreScreen()
   ];
   PageController? _pageController;
 
   void setIndex(int index) {
+    if (index == 2) MyJourneyScreen.opened.value++;
     setState(() {
       _currentIndex = index;
       _pageController?.jumpToPage(index);
@@ -577,43 +619,22 @@ class MyHomePageState extends State<MyHomePage> {
   }
 
   int _currentIndex = 0;
-  bool _isExitDialogShowing = false;
+  DateTime? _lastBackPressAt;
 
   void _showExitDialog(BuildContext context) {
-    if (_isExitDialogShowing) return;
-    _isExitDialogShowing = true;
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16.r),
-          ),
-          title: Text(translation(context)?.exitTitle ?? "Exit BeepGo?"),
-          content: Text(translation(context)?.exitMessage ?? "Are you sure you want to close the app?"),
-          actions: <Widget>[
-            TextButton(
-              child: Text(translation(context)?.stay ?? "Stay"),
-              onPressed: () {
-                _isExitDialogShowing = false;
-                Navigator.of(context).pop();
-              },
-            ),
-            TextButton(
-              child: Text(translation(context)?.exit ?? "Exit", style: const TextStyle(color: Colors.red)),
-              onPressed: () {
-                _isExitDialogShowing = false;
-                Navigator.of(context).pop();
-                SystemNavigator.pop();
-              },
-            ),
-          ],
-        );
-      },
-    ).then((_) {
-      _isExitDialogShowing = false;
-    });
+    // Press back twice to leave instead of a blocking confirm dialog.
+    final now = DateTime.now();
+    if (_lastBackPressAt != null && now.difference(_lastBackPressAt!) < const Duration(seconds: 2)) {
+      InAppBanner.dismiss();
+      SystemNavigator.pop();
+      return;
+    }
+    _lastBackPressAt = now;
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    InAppBanner.show(
+      title: isArabic ? 'اضغط رجوع مرة أخرى للخروج' : 'Press back again to exit',
+      duration: const Duration(seconds: 2),
+    );
   }
 
   @override
@@ -643,9 +664,12 @@ class MyHomePageState extends State<MyHomePage> {
           body: message.notification?.body ?? message.data["body"],
           id: message.data["id"]);
 
-      showNotification(notification);
-      showNotificationDialog(context, notification);
+      showNotification(notification, onTap: () => _routeNotificationMessage(message));
       thisAppModel.getNotificationsEndpoint();
+      final trackedId = thisAppModel.trackedReservationId;
+      if (trackedId != null) {
+        thisAppModel.refreshReservationDetailsQuietly(trackedId);
+      }
       final type = message.data["type"]?.toString();
       if (type == "trip_cancelled" || type == "trip_rescheduled") {
         thisAppModel.getReservationsEndpoint();
@@ -703,6 +727,42 @@ class MyHomePageState extends State<MyHomePage> {
           }
         }
 
+        // Waitlist: "your trips are available" / reminders open the request with its countdown
+        final waitlistIdStr = message.data["waitlist_request_id"];
+        if (type == "subscription_waitlist" && waitlistIdStr != null && thisAppModel.apiToken != null) {
+          final requestId = int.tryParse(waitlistIdStr.toString());
+          if (requestId != null) {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (context) => WaitlistRequestScreen(api: WaitlistApi(thisAppModel.apiToken!), requestId: requestId)),
+            );
+            return;
+          }
+        }
+
+        // B-04: "your seat is waiting" opens that route's booking on the held day
+        if (type == "seat_alert") {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => ShuttleDiscoveryScreen(
+                openRouteId: int.tryParse(message.data["route_id"]?.toString() ?? ""),
+                openDate: message.data["planned_date"]?.toString(),
+              ),
+            ),
+          );
+          return;
+        }
+
+        // A-10: "your subscription ends soon" opens My Subscriptions (renew from there)
+        if (type == "subscription_renewal") {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (context) => const RegularSubscriptionMySubscriptionsScreen()),
+          );
+          return;
+        }
+
         if (type == "trip_cancelled" || type == "trip_rescheduled") {
           thisAppModel.getReservationsEndpoint();
         }
@@ -750,7 +810,7 @@ class MyHomePageState extends State<MyHomePage> {
       child: Scaffold(
         backgroundColor: AppTheme.backgroundColor,
         // No AppBar — Home, Subscriptions, Trips and Wallet tabs manage their own headers.
-        appBar: (_currentIndex == 0 || _currentIndex == 1 || _currentIndex == 2 || _currentIndex == 3) ? null : _getAppBar(),
+        appBar: (_currentIndex == 0 || _currentIndex == 1 || _currentIndex == 2) ? null : _getAppBar(),
         body: SizedBox.expand(
           child: PageView(
             controller: _pageController,
@@ -774,14 +834,12 @@ class MyHomePageState extends State<MyHomePage> {
       translation(context)?.home ?? 'Home',
       translation(context)?.subscriptions ?? 'Subscriptions',
       translation(context)?.myJourney ?? 'My Journey',
-      translation(context)?.carBooking ?? 'Car Booking',
       translation(context)?.more ?? 'More',
     ];
     final icons = [
       UniconsLine.estate,
       Icons.card_membership_rounded,
       UniconsLine.ticket,
-      Icons.directions_car_rounded,
       UniconsLine.ellipsis_h,
     ];
 
@@ -822,39 +880,11 @@ class MyHomePageState extends State<MyHomePage> {
                       color: isActive ? AppTheme.primary : AppTheme.normalGrey,
                       size: iconSize),
                   itemCount: vm.activeReservations.length,
-                  badgeColor: AppTheme.colorSecondary,
+                  // navy on the active pill, gold otherwise; the number is always white
+                  badgeColor: isActive ? AppTheme.primary : AppTheme.colorSecondary,
                   itemColor: Colors.white,
                   hideZero: true,
                   right: 0,
-                );
-              } else if (index == 3) {
-                final isRtl = Directionality.of(context) == TextDirection.rtl;
-                iconWidget = Stack(
-                  clipBehavior: Clip.none,
-                  alignment: Alignment.center,
-                  children: [
-                    iconWidget,
-                    Positioned(
-                      top: -6.h,
-                      right: isRtl ? null : -12.w,
-                      left: isRtl ? -12.w : null,
-                      child: Container(
-                        padding: EdgeInsets.symmetric(horizontal: 4.w, vertical: 1.h),
-                        decoration: BoxDecoration(
-                          color: AppTheme.colorSecondary,
-                          borderRadius: BorderRadius.circular(6.r),
-                        ),
-                        child: Text(
-                          isRtl ? 'قريباً' : 'Soon',
-                          style: TextStyle(
-                            fontSize: 7.sp,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
                 );
               }
 
@@ -862,13 +892,10 @@ class MyHomePageState extends State<MyHomePage> {
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () {
-                    if (index == 3) {
-                      _showCarBookingComingSoonSheet(context);
-                      return;
-                    }
                     setState(() {
                       _currentIndex = index;
                     });
+                    if (index == 2) MyJourneyScreen.opened.value++;
                     _pageController?.jumpToPage(index);
                   },
                   child: Column(
@@ -881,8 +908,9 @@ class MyHomePageState extends State<MyHomePage> {
                             horizontal: isActive ? activeHorizontalPadding : 0,
                             vertical: 4.h),
                         decoration: BoxDecoration(
+                          // selected tab: light grey pill with a navy icon (selected states are never gold)
                           color: isActive
-                              ? AppTheme.primary.withValues(alpha: 0.10)
+                              ? const Color(0xFFEEF1F6)
                               : Colors.transparent,
                           borderRadius: BorderRadius.circular(14.r),
                         ),
@@ -914,122 +942,6 @@ class MyHomePageState extends State<MyHomePage> {
           ),
         ),
       ),
-    );
-  }
-
-  void _showCarBookingComingSoonSheet(BuildContext context) {
-    final isRtl = Directionality.of(context) == TextDirection.rtl;
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (ctx) {
-        return Container(
-          padding: EdgeInsets.fromLTRB(24.w, 16.h, 24.w, 28.h),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24.r)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.10),
-                blurRadius: 20,
-                offset: const Offset(0, -4),
-              ),
-            ],
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Grab handle
-              Container(
-                width: 40.w,
-                height: 4.h,
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade300,
-                  borderRadius: BorderRadius.circular(2.r),
-                ),
-              ),
-              SizedBox(height: 20.h),
-              // Icon with circular container
-              Container(
-                width: 64.r,
-                height: 64.r,
-                decoration: BoxDecoration(
-                  color: AppTheme.colorSecondary.withValues(alpha: 0.12),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.directions_car_rounded,
-                  color: AppTheme.colorSecondary,
-                  size: 32.sp,
-                ),
-              ),
-              SizedBox(height: 12.h),
-              // Badge pill
-              Container(
-                padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
-                decoration: BoxDecoration(
-                  color: AppTheme.colorSecondary.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(20.r),
-                ),
-                child: Text(
-                  isRtl ? 'قريباً' : 'Coming Soon',
-                  style: TextStyle(
-                    color: AppTheme.colorSecondary,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 12.sp,
-                  ),
-                ),
-              ),
-              SizedBox(height: 12.h),
-              Text(
-                translation(context)?.carBooking ?? (isRtl ? 'حجز سيارة خاصة' : 'Private Car Booking'),
-                style: TextStyle(
-                  fontSize: 18.sp,
-                  fontWeight: FontWeight.bold,
-                  color: AppTheme.primary,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              SizedBox(height: 8.h),
-              Text(
-                isRtl
-                    ? 'خدمة حجز السيارات الخاصة قيد التطوير حالياً وستكون متاحة قريباً في تحديث قادم.'
-                    : 'Private car booking service is currently under development and will be available soon in an upcoming update.',
-                style: TextStyle(
-                  fontSize: 13.sp,
-                  color: AppTheme.normalGrey,
-                  height: 1.4,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              SizedBox(height: 24.h),
-              SizedBox(
-                width: double.infinity,
-                height: 48.h,
-                child: ElevatedButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.primary,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14.r),
-                    ),
-                    elevation: 0,
-                  ),
-                  child: Text(
-                    isRtl ? 'حسناً' : 'Got it',
-                    style: TextStyle(
-                      fontSize: 15.sp,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
     );
   }
 

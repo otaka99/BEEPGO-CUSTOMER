@@ -1,6 +1,8 @@
 import 'dart:math';
 
 import 'package:beepgo_customer/connection/round_trip_api.dart';
+import 'package:beepgo_customer/connection/waitlist_api.dart';
+import 'package:beepgo_customer/gui/widgets/in_app_banner.dart';
 import 'package:beepgo_customer/gui/screens/shuttle_stop_selection_screen.dart';
 import 'package:beepgo_customer/gui/widgets/beepgo_departure_screen_widgets.dart';
 import 'package:beepgo_customer/gui/widgets/round_trip_departures.dart';
@@ -37,6 +39,24 @@ class _ShuttleDateTimeSelectionScreenState
     extends State<ShuttleDateTimeSelectionScreen> {
   List<TripOccurrenceItem> _adaptedOccurrences = [];
   List<String> _availableDates = [];
+  // The next 7 days the route runs, starting today if today's trip can still be
+  // booked (e.g. runs Sun-Thu, today Wed: Wed, Thu, Sun, Mon, Tue, Wed, Thu);
+  // days the route never runs are not shown at all
+  List<String> _weekDates = const [];
+
+  Set<int> _operatingWeekdays(List<TripOccurrenceItem> items) {
+    final fromRoute = widget.tripData['operating_weekdays_set'];
+    if (fromRoute is Set<int> && fromRoute.isNotEmpty) return fromRoute;
+    final fromTrip = ((widget.tripData['operating_weekdays'] as List?) ?? const [])
+        .map((d) => int.tryParse(d.toString()))
+        .whereType<int>()
+        .toSet();
+    if (fromTrip.isNotEmpty) return fromTrip;
+    return items
+        .map((o) => DateTime.tryParse(o.plannedDate)?.weekday)
+        .whereType<int>()
+        .toSet();
+  }
   String? _selectedDate;
   TripOccurrenceItem? _selectedOccurrence;
   ShuttleTimeFilter _selectedPeriod = ShuttleTimeFilter.all;
@@ -130,7 +150,20 @@ class _ShuttleDateTimeSelectionScreenState
       );
     }).toList();
 
-    _availableDates = _computeValidDates(_adaptedOccurrences);
+    final operating = _operatingWeekdays(_adaptedOccurrences);
+    final validDates = _computeValidDates(_adaptedOccurrences);
+    final todayStr = intl.DateFormat('yyyy-MM-dd').format(DateTime.now());
+    final days = <String>[];
+    for (int i = 0; i < 28 && days.length < 7; i++) {
+      final d = DateTime.now().add(Duration(days: i));
+      if (operating.isNotEmpty && !operating.contains(d.weekday)) continue;
+      final ds = intl.DateFormat('yyyy-MM-dd').format(d);
+      // today only while its trip can still be booked
+      if (ds == todayStr && !validDates.contains(ds)) continue;
+      days.add(ds);
+    }
+    _weekDates = days;
+    _availableDates = validDates.where(_weekDates.contains).toList();
     if (widget.initialDate != null &&
         _availableDates.contains(widget.initialDate)) {
       _selectedDate = widget.initialDate;
@@ -235,6 +268,22 @@ class _ShuttleDateTimeSelectionScreenState
     });
   }
 
+  // B-04: alert when a seat opens on a full departure (protected seats opening or a cancellation)
+  Future<void> _requestSeatAlert(TripOccurrenceItem occ) async {
+    if (!serviceLocator.isRegistered<ThisApplicationViewModel>()) return;
+    final token = serviceLocator<ThisApplicationViewModel>().apiToken;
+    if (token == null || token.isEmpty) return;
+    try {
+      await WaitlistApi(token).seatAlert(occ.plannedTripId);
+      InAppBanner.show(
+        title: 'هنبلغك فور فتح مكان على ${occ.formattedDepartureTime}',
+        type: InAppBannerType.success,
+      );
+    } catch (e) {
+      InAppBanner.show(title: e.toString(), type: InAppBannerType.error);
+    }
+  }
+
   void _proceedToStopSelection() {
     if (_selectedOccurrence == null) return;
     if (_roundTrip && _returnOccurrence == null) return;
@@ -320,6 +369,7 @@ class _ShuttleDateTimeSelectionScreenState
                     destinationName: lastStopName,
                     fallbackRouteName: routeName,
                     availableDates: _availableDates,
+                    weekDates: _weekDates,
                     selectedDate: _selectedDate,
                     onDateSelected: _selectDate,
                     seatsCount: _requestedSeats,
@@ -341,6 +391,7 @@ class _ShuttleDateTimeSelectionScreenState
                         : null,
                     fallbackOriginName: firstStopName,
                     fallbackDestinationName: lastStopName,
+                    onNotifyMe: _requestSeatAlert,
                     emptyMessage: isRtl
                         ? 'لا توجد مواعيد انطلاق متاحة لهذا اليوم في هذه الفترة'
                         : 'No departure times available for this period',

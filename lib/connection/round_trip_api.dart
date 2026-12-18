@@ -191,13 +191,16 @@ class RoundTripApi {
   Future<Map<String, dynamic>> book(
     String quote,
     int paymentMethod,
-    String key,
-  ) => _request(
+    String key, {
+    // terms section 2 (children): child_seats_count, infants_count, minors_accompanied_confirmed
+    Map<String, dynamic>? passengers,
+  }) => _request(
     'round-trips/book',
     body: {
       'quote_token': quote,
       'payment_method': paymentMethod,
       'idempotency_key': key,
+      ...?passengers,
     },
   );
 
@@ -209,6 +212,7 @@ class RoundTripApi {
     required int dropoffId,
     required String date,
     String? paymentMethod,
+    int? returnId,
   }) => _request(
     'route-subscription-passes/$action',
     body: {
@@ -219,6 +223,8 @@ class RoundTripApi {
       'dropoff_stop_id': dropoffId,
       'starts_at': date,
       if (paymentMethod != null) 'payment_method': paymentMethod,
+      // the chosen return departure: its seat is guaranteed for the period too
+      'return_planned_trip_id': ?returnId,
     },
   );
 

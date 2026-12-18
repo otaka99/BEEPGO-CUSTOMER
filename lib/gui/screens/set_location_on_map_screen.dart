@@ -3,9 +3,9 @@ import 'package:beepgo_customer/gui/screens/recent_places_screen.dart';
 import 'package:beepgo_customer/utils/tools.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:beepgo_customer/gui/widgets/in_app_banner.dart';
 import 'package:beepgo_customer/utils/app_theme.dart';
 import 'package:flutter_google_places_hoc081098/google_maps_webservice_places.dart';
-import 'package:fluttertoast/fluttertoast.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_api_headers/google_api_headers.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -427,7 +427,9 @@ class SetLocationOnMapScreenState extends State<SetLocationOnMapScreen> {
                                   ),
                                   SizedBox(height: 4.h),
                                   Text(
-                                    "Please verify the pickup location accuracy",
+                                    Directionality.of(context) == TextDirection.rtl
+                                        ? "تأكد من دقة الموقع على الخريطة"
+                                        : "Please verify the pickup location accuracy",
                                     style: TextStyle(
                                       color: AppTheme.normalGrey,
                                       fontSize: 12.sp,
@@ -621,14 +623,7 @@ class SetLocationOnMapScreenState extends State<SetLocationOnMapScreen> {
     else {
       return;
     }
-    Fluttertoast.showToast(
-        msg: text,
-        toastLength: Toast.LENGTH_LONG,
-        gravity: ToastGravity.TOP,
-        timeInSecForIosWeb: 1,
-        textColor: Colors.red,
-        fontSize: 16.0
-    );
+    InAppBanner.show(title: text, type: InAppBannerType.info);
   }
 }
 
@@ -753,7 +748,7 @@ class PlaceSearchDelegate extends SearchDelegate<Prediction?> {
                         Text(
                           distanceText,
                           style: TextStyle(
-                            color: AppTheme.colorSecondary,
+                            color: AppTheme.primary,
                             fontWeight: FontWeight.bold,
                             fontSize: 13.sp,
                           ),

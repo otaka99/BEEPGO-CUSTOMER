@@ -9,9 +9,11 @@ AppBar buildAppBar(BuildContext context, String title, {Widget? left, Widget? ri
     centerTitle: true,
     toolbarHeight: 65,
     leadingWidth: 65,
-    backgroundColor: AppTheme.backgroundColor,
+    // navy bar: white title, back button = white circle with a navy arrow (gold-on-white icons were 2.1:1)
+    backgroundColor: AppTheme.primary,
+    surfaceTintColor: Colors.transparent,
     iconTheme: const IconThemeData(
-      color: AppTheme.colorSecondary,
+      color: AppTheme.primary,
     ),
     actions: [
       right ?? Container(),
@@ -20,7 +22,7 @@ AppBar buildAppBar(BuildContext context, String title, {Widget? left, Widget? ri
     elevation: 0,
     title: AutoScrollingHeaderTitle(
       text: title,
-      style: titleStyle ?? AppTheme.title,
+      style: titleStyle ?? AppTheme.title.copyWith(color: Colors.white, fontSize: 20),
       textDirection: textDirection ?? (MainApp.isRtl(context) ? TextDirection.rtl : TextDirection.ltr),
     ),
   );

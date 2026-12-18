@@ -9,7 +9,6 @@ import 'package:beepgo_customer/utils/app_theme.dart';
 import 'package:beepgo_customer/utils/tools.dart';
 import 'package:beepgo_customer/gui/screens/subscription_selection.dart';
 import 'package:beepgo_customer/gui/screens/regular_subscription_pass_screen.dart';
-import 'package:fluttertoast/fluttertoast.dart';
 
 class SubscriptionRideCard extends StatelessWidget {
   final SubscriptionPass pass;
@@ -56,17 +55,19 @@ class SubscriptionRideCard extends StatelessWidget {
     );
   }
 
-  Widget _buildSeatsBox({required bool isArabic, int? remainingRides}) {
+  /// [confirmed]: the "booked, not taken yet" counter (navy) instead of rides left (green).
+  Widget _buildSeatsBox({required bool isArabic, int? remainingRides, bool confirmed = false}) {
     final String valText = remainingRides != null ? "$remainingRides" : "—";
-    final String labelText = isArabic ? "متبقي" : "Left";
+    final String labelText = confirmed ? (isArabic ? "مؤكدة" : "Booked") : (isArabic ? "متبقي" : "Left");
+    final Color fg = confirmed ? AppTheme.primary : const Color(0xFF16A36D);
 
     return Container(
       width: 50.w,
       height: 52.h,
       decoration: BoxDecoration(
-        color: const Color(0xFFF0FDF4),
+        color: confirmed ? const Color(0xFFEEF2FA) : const Color(0xFFF0FDF4),
         borderRadius: BorderRadius.circular(12.r),
-        border: Border.all(color: const Color(0xFF86EFAC), width: 1.2),
+        border: Border.all(color: confirmed ? AppTheme.primary.withOpacity(0.25) : const Color(0xFF86EFAC), width: 1.2),
       ),
       child: FittedBox(
         fit: BoxFit.scaleDown,
@@ -79,7 +80,7 @@ class SubscriptionRideCard extends StatelessWidget {
               Text(
                 valText,
                 style: TextStyle(
-                  color: const Color(0xFF16A36D),
+                  color: fg,
                   fontSize: 18.sp,
                   fontWeight: FontWeight.w900,
                   height: 1.1,
@@ -89,7 +90,7 @@ class SubscriptionRideCard extends StatelessWidget {
               Text(
                 labelText,
                 style: TextStyle(
-                  color: const Color(0xFF16A36D),
+                  color: fg,
                   fontSize: 9.5.sp,
                   fontWeight: FontWeight.w700,
                 ),
@@ -229,7 +230,6 @@ class SubscriptionRideCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final bool isArabic = Localizations.localeOf(context).languageCode == 'ar';
     final String localeCode = Localizations.localeOf(context).languageCode;
-    final String passRef = pass.passCode.isNotEmpty ? pass.passCode : "BG-${pass.id}";
 
     final String fromStop = pass.fromStop.isNotEmpty
         ? getLocalizedValue(context, pass.fromStop)
@@ -280,7 +280,8 @@ class SubscriptionRideCard extends StatelessWidget {
     final String subscriptionType = pass.subscriptionTypeLabel(isArabic);
     final totalRides = pass.ridesLimit;
     final usedRides = pass.ridesUsed;
-    final remRides = pass.remainingRides ?? (totalRides != null && usedRides != null
+    // left = total − completed (booked rides still count); confirmed shown alongside
+    final remRides = pass.ridesLeftToTake ?? (totalRides != null && usedRides != null
         ? (totalRides - usedRides).clamp(0, totalRides).toInt()
         : null);
 
@@ -331,55 +332,11 @@ class SubscriptionRideCard extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     _buildTopBadge(isArabic: isArabic, status: effectiveStatus),
-                    if (pass.isRoundTrip)
-                      const RoundTripBadge(compact: true),
+                    RoundTripBadge(compact: true, oneWay: !pass.isRoundTrip),
                   ],
                 ),
               ),
-              GestureDetector(
-                onTap: () {
-                  Clipboard.setData(ClipboardData(text: passRef));
-                  Fluttertoast.showToast(
-                    msg: isArabic ? "تم نسخ رقم الاشتراك" : "Pass reference copied",
-                    toastLength: Toast.LENGTH_SHORT,
-                  );
-                },
-                behavior: HitTestBehavior.opaque,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      isArabic ? "رقم الاشتراك" : "Pass Ref",
-                      style: TextStyle(
-                        color: const Color(0xFF8A94A6),
-                        fontSize: 10.sp,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    SizedBox(height: 2.h),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          passRef,
-                          style: TextStyle(
-                            color: const Color(0xFF082C69),
-                            fontSize: 12.sp,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.3,
-                          ),
-                        ),
-                        SizedBox(width: 4.w),
-                        Icon(
-                          Icons.copy_rounded,
-                          size: 12.sp,
-                          color: const Color(0xFF8A94A6),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
+              // pass numbers are not shown to customers
             ],
           ),
           SizedBox(height: 12.h),
@@ -432,6 +389,10 @@ class SubscriptionRideCard extends StatelessWidget {
                 )
               else
                 _buildSeatsBox(isArabic: isArabic, remainingRides: remRides),
+              if (!pass.isRoundTrip) ...[
+                SizedBox(width: 6.w),
+                _buildSeatsBox(isArabic: isArabic, remainingRides: pass.confirmedRides, confirmed: true),
+              ],
               SizedBox(width: 10.w),
               Expanded(
                 child: Row(

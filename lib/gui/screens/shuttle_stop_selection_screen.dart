@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:beepgo_customer/gui/widgets/in_app_banner.dart';
 import 'package:beepgo_customer/gui/screens/round_trip_checkout_screen.dart';
 import 'package:beepgo_customer/connection/round_trip_api.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -9,6 +10,7 @@ import 'package:beepgo_customer/connection/response/trip_search_response.dart';
 import 'package:beepgo_customer/gui/languages/language_constants.dart';
 import 'package:beepgo_customer/gui/screens/pay_for_trip_screen.dart';
 import 'package:beepgo_customer/gui/screens/set_location_on_map_screen.dart';
+import 'package:beepgo_customer/gui/widgets/beepgo_departure_screen_widgets.dart';
 import 'package:beepgo_customer/model/place.dart';
 import 'package:beepgo_customer/model/stop.dart';
 import 'package:beepgo_customer/model/trip.dart';
@@ -51,21 +53,26 @@ class ShuttleStopSelectionScreen extends StatefulWidget {
 }
 
 class _ShuttleStopSelectionScreenState extends State<ShuttleStopSelectionScreen> {
-  bool _isMapMode = false;
   LatLng? _currentGpsLocation;
 
   Map<String, dynamic>? _selectedStartStop;
   Map<String, dynamic>? _selectedEndStop;
   Map<String, dynamic>? _recommendedStartStop;
-  double? _recommendedDistanceMeters;
 
   int _requestedSeatsCount = 1;
   bool _isLoadingPrepare = false;
-  double? _unitFare;
-  bool _isLoadingFare = false;
   Map<String, dynamic>? _resolvedReturnStops;
   bool _isLoadingRoundTripStops = false;
   String? _roundTripStopError;
+  // Return departures the server accepts for the chosen stops. The return time
+  // is picked before stops exist, so it may not serve them; we then switch to
+  // the closest compatible one instead of blocking the booking.
+  List<TripOccurrenceItem> _compatibleReturns = const [];
+  TripOccurrenceItem? _returnOverride;
+  bool _returnAutoChanged = false;
+
+  TripOccurrenceItem? get _effectiveReturn =>
+      _returnOverride ?? widget.returnOccurrence;
 
   RoundTripApi? get _roundTripApi {
     if (widget.roundTripApiOverride != null) return widget.roundTripApiOverride;
@@ -175,7 +182,6 @@ class _ShuttleStopSelectionScreenState extends State<ShuttleStopSelectionScreen>
     if (nearest != null && mounted) {
       setState(() {
         _recommendedStartStop = nearest;
-        _recommendedDistanceMeters = minDist;
       });
     }
   }
@@ -208,13 +214,7 @@ class _ShuttleStopSelectionScreenState extends State<ShuttleStopSelectionScreen>
         }
       });
       _fetchFareQuote();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('تم اختيار محطة الركوب الأقرب: ${_recommendedStartStop!['name']}'),
-          backgroundColor: _navy,
-          duration: const Duration(seconds: 2),
-        ),
-      );
+      InAppBanner.show(title: 'تم اختيار محطة الركوب الأقرب: ${_recommendedStartStop!['name']}', type: InAppBannerType.success);
     }
   }
 
@@ -396,23 +396,13 @@ class _ShuttleStopSelectionScreenState extends State<ShuttleStopSelectionScreen>
 
   void _openDestinationStopSelector() {
     if (_selectedStartStop == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('يرجى اختيار محطة الركوب (من) أولاً'),
-          backgroundColor: Colors.orange,
-        ),
-      );
+      InAppBanner.show(title: 'يرجى اختيار محطة الركوب (من) أولاً', type: InAppBannerType.warning);
       return;
     }
 
     final downstreamStops = _validDownstreamStops;
     if (downstreamStops.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('لا توجد محطات تالية متوفرة على هذا المسار'),
-          backgroundColor: Colors.orange,
-        ),
-      );
+      InAppBanner.show(title: 'لا توجد محطات تالية متوفرة على هذا المسار', type: InAppBannerType.warning);
       return;
     }
 
@@ -605,120 +595,31 @@ class _ShuttleStopSelectionScreenState extends State<ShuttleStopSelectionScreen>
       });
       _fetchFareQuote();
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('تم تحديد محطة الركوب: ${nearest['name']}'),
-          backgroundColor: _navy,
-          duration: const Duration(seconds: 2),
-        ),
-      );
-    }
-  }
-
-  Future<void> _pickDestinationStopOnMap() async {
-    if (_selectedStartStop == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('يرجى اختيار محطة الركوب (من) أولاً'),
-          backgroundColor: Colors.orange,
-        ),
-      );
-      return;
-    }
-
-    final downstreamStops = _validDownstreamStops;
-    if (downstreamStops.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('لا توجد محطات تالية متوفرة على هذا المسار'),
-          backgroundColor: Colors.orange,
-        ),
-      );
-      return;
-    }
-
-    final Place? place = await Navigator.push<Place>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => const SetLocationOnMapScreen(action: "SetAddress"),
-      ),
-    );
-
-    if (place == null || place.latitude == null || place.longitude == null) return;
-
-    final loc = LatLng(place.latitude!, place.longitude!);
-    Map<String, dynamic>? nearest;
-    double minDist = double.infinity;
-
-    for (var stop in downstreamStops) {
-      final sLat = double.tryParse(stop['lat'].toString()) ?? 0.0;
-      final sLng = double.tryParse(stop['lng'].toString()) ?? 0.0;
-      if (sLat == 0.0 || sLng == 0.0) continue;
-
-      final d = _distanceInMeters(loc.latitude, loc.longitude, sLat, sLng);
-      if (d < minDist) {
-        minDist = d;
-        nearest = stop;
-      }
-    }
-
-    if (nearest != null && mounted) {
-      setState(() {
-        _selectedEndStop = nearest;
-      });
-      _fetchFareQuote();
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('تم تحديد محطة النزول: ${nearest['name']}'),
-          backgroundColor: _navy,
-          duration: const Duration(seconds: 2),
-        ),
-      );
+      InAppBanner.show(title: 'تم تحديد محطة الركوب: ${nearest['name']}', type: InAppBannerType.success);
     }
   }
 
   Future<void> _fetchFareQuote() async {
     if (widget.returnOccurrence != null) {
       await _validateRoundTripStops();
-      return;
     }
-    if (_selectedStartStop == null || _selectedEndStop == null) {
-      setState(() {
-        _unitFare = null;
-      });
-      return;
+  }
+
+  TripOccurrenceItem _closestReturn(
+    List<TripOccurrenceItem> options,
+    TripOccurrenceItem original,
+  ) {
+    int minutes(TripOccurrenceItem o) {
+      final date = DateTime.tryParse(o.plannedDate) ?? DateTime(2000);
+      final parts = o.departureTime.split(':');
+      final h = int.tryParse(parts.isNotEmpty ? parts[0] : '') ?? 0;
+      final m = int.tryParse(parts.length > 1 ? parts[1] : '') ?? 0;
+      return date.difference(DateTime(2000)).inMinutes + h * 60 + m;
     }
-
-    final startId = int.tryParse(_selectedStartStop!['id']?.toString() ?? '');
-    final endId = int.tryParse(_selectedEndStop!['id']?.toString() ?? '');
-    if (startId == null || endId == null) return;
-
-    setState(() {
-      _isLoadingFare = true;
-    });
-
-    try {
-      final thisAppModel = serviceLocator<ThisApplicationViewModel>();
-      final prep = await thisAppModel.prepareBookingEndpoint(
-        widget.selectedOccurrence.plannedTripId,
-        startStopId: startId,
-        endStopId: endId,
-        seatsCount: 1,
-      );
-      if (mounted) {
-        setState(() {
-          _unitFare = prep.unitPrice ?? prep.price;
-          _isLoadingFare = false;
-        });
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _isLoadingFare = false;
-        });
-      }
-    }
+    final target = minutes(original);
+    return options.reduce(
+      (a, b) => (minutes(a) - target).abs() <= (minutes(b) - target).abs() ? a : b,
+    );
   }
 
   Future<void> _validateRoundTripStops() async {
@@ -727,6 +628,9 @@ class _ShuttleStopSelectionScreenState extends State<ShuttleStopSelectionScreen>
         _resolvedReturnStops = null;
         _roundTripStopError = null;
         _isLoadingRoundTripStops = false;
+        _compatibleReturns = const [];
+        _returnOverride = null;
+        _returnAutoChanged = false;
       });
       return;
     }
@@ -749,16 +653,26 @@ class _ShuttleStopSelectionScreenState extends State<ShuttleStopSelectionScreen>
         dropoffId: endId,
       );
       if (!mounted) return;
-      final selectedReturnId = widget.returnOccurrence!.plannedTripId;
-      final returnStillValid = avail.trips.any(
-        (t) => t.plannedTripId == selectedReturnId,
+      final original = widget.returnOccurrence!;
+      final compatible = avail.trips.toList()
+        ..sort((a, b) => ('${a.plannedDate} ${a.departureTime}')
+            .compareTo('${b.plannedDate} ${b.departureTime}'));
+      final returnStillValid = compatible.any(
+        (t) => t.plannedTripId == original.plannedTripId,
       );
       setState(() {
         _isLoadingRoundTripStops = false;
-        if (!returnStillValid) {
+        _compatibleReturns = compatible;
+        _returnOverride = null;
+        _returnAutoChanged = false;
+        if (compatible.isEmpty) {
           _roundTripStopError =
-              'ميعاد العودة المختار مش متاح للمحطات دي. ارجع واختار ميعاد تاني أو محطات متوافقة.';
+              'مفيش رحلة عودة بتخدم المحطات دي. اختار محطة ركوب أو نزول تانية.';
         } else {
+          if (!returnStillValid) {
+            _returnOverride = _closestReturn(compatible, original);
+            _returnAutoChanged = true;
+          }
           _resolvedReturnStops = avail.stops;
         }
       });
@@ -775,16 +689,11 @@ class _ShuttleStopSelectionScreenState extends State<ShuttleStopSelectionScreen>
 
   Future<void> _proceedToPrepareBooking() async {
     if (_selectedStartStop == null || _selectedEndStop == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('يرجى تحديد محطتي الركوب والنزول للمتابعة'),
-          backgroundColor: Colors.redAccent,
-        ),
-      );
+      InAppBanner.show(title: 'يرجى تحديد محطتي الركوب والنزول للمتابعة', type: InAppBannerType.warning);
       return;
     }
 
-    final selectedReturn = widget.returnOccurrence;
+    final selectedReturn = _effectiveReturn;
     if (selectedReturn != null) {
       final api = _roundTripApi;
       final pickupId = int.tryParse(_selectedStartStop!['id'].toString());
@@ -944,438 +853,508 @@ class _ShuttleStopSelectionScreenState extends State<ShuttleStopSelectionScreen>
           errorMsg = e.message;
         }
       } else {
-        errorMsg = e.toString();
+        errorMsg = Tools.friendlyError(e);
       }
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(errorMsg),
-          backgroundColor: Colors.redAccent,
-        ),
-      );
+      InAppBanner.show(title: errorMsg, type: InAppBannerType.error);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final routeName = widget.tripData['route_name'] ?? widget.tripData['trip_title'] ?? '';
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
+
+    // Selected trip date & departure time
+    String formattedTripDate = widget.selectedOccurrence.plannedDate;
+    try {
+      final parsedDate = DateTime.parse(widget.selectedOccurrence.plannedDate.trim().split(' ').first);
+      formattedTripDate = Tools.getFormattedDateOnly(parsedDate.millisecondsSinceEpoch, Localizations.localeOf(context));
+    } catch (_) {}
+    final formattedDepartureTime = Tools.formatEstimatedTime(widget.selectedOccurrence.departureTime);
 
     return Scaffold(
       backgroundColor: _bg,
-      appBar: AppBar(
-        backgroundColor: _navy,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: Text(
-          routeName,
-          style: TextStyle(color: Colors.white, fontSize: 18.sp, fontWeight: FontWeight.bold),
-        ),
-        centerTitle: true,
-      ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            // Main Selection Area
-            Expanded(
-              child: SingleChildScrollView(
-                padding: EdgeInsets.all(20.w),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Selected Trip Occurrence Summary Banner
-                    Container(
-                      width: double.infinity,
-                      padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 12.h),
-                      margin: EdgeInsets.only(bottom: 16.h),
-                      decoration: BoxDecoration(
-                        color: _gold.withOpacity(0.12),
-                        borderRadius: BorderRadius.circular(14.r),
-                        border: Border.all(color: _gold.withOpacity(0.4)),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(Icons.schedule_rounded, color: _navy, size: 22.r),
-                          SizedBox(width: 10.w),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'الرحلة: ${widget.selectedOccurrence.plannedDate}',
-                                  style: TextStyle(
-                                    fontSize: 13.sp,
-                                    fontWeight: FontWeight.bold,
-                                    color: _navy,
-                                  ),
-                                ),
-                                SizedBox(height: 2.h),
-                                Text(
-                                  'موعد انطلاق الرحلة: ${Tools.formatEstimatedTime(widget.selectedOccurrence.departureTime)}',
-                                  style: TextStyle(
-                                    fontSize: 12.sp,
-                                    fontWeight: FontWeight.w600,
-                                    color: _txtPrimary,
-                                  ),
-                                ),
-                              ],
-                            ),
+      body: Column(
+        children: [
+          BeepGoDepartureHeader(
+            title: isRtl ? 'اختر محطتي الصعود والنزول' : 'Choose boarding & drop-off stops',
+            subtitle: isRtl
+                ? 'حدد محطة الصعود ومحطة النزول من قائمة محطات الرحلة'
+                : 'Pick your boarding and drop-off stops from the trip stops',
+            currentStep: 3,
+            totalSteps: 4,
+            roundTrip: widget.returnOccurrence != null,
+            roundTripSupported: false,
+            onModeChanged: (_) {},
+            showModeSelector: false,
+          ),
+
+          // Main Selection Area
+          Expanded(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(16.w, 4.h, 16.w, 16.h),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Selected Trip Summary Card
+                  Container(
+                    width: double.infinity,
+                    padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 12.h),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16.r),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                      boxShadow: [
+                        BoxShadow(color: _navy.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, 3)),
+                      ],
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 44.r,
+                          height: 44.r,
+                          decoration: BoxDecoration(
+                            color: AppTheme.primary,
+                            borderRadius: BorderRadius.circular(12.r),
                           ),
-                          Container(
-                            padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
-                            decoration: BoxDecoration(
-                              color: _navy,
-                              borderRadius: BorderRadius.circular(8.r),
-                            ),
-                            child: Text(
-                              'محددة',
-                              style: TextStyle(fontSize: 11.sp, color: Colors.white, fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    // Use My Location Action
-                    GestureDetector(
-                      onTap: _applyUseMyLocation,
-                      child: Container(
-                        padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
-                        decoration: BoxDecoration(
-                          color: _navy.withOpacity(0.06),
-                          borderRadius: BorderRadius.circular(14.r),
-                          border: Border.all(color: _navy.withOpacity(0.15)),
+                          child: Icon(Icons.directions_bus_rounded, color: AppTheme.gold, size: 22.sp),
                         ),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.my_location_rounded, color: _navy),
-                            SizedBox(width: 10.w),
-                            Expanded(
-                              child: Text(
-                                translation(context)?.useMyLocation ?? 'استخدم موقعي الحالي',
-                                style: TextStyle(fontSize: 14.sp, fontWeight: FontWeight.bold, color: _navy),
-                              ),
-                            ),
-                            if (_recommendedStartStop != null)
-                              Text(
-                                '${_recommendedStartStop!['name']}',
-                                style: TextStyle(fontSize: 12.sp, color: _neutral),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-
-                    SizedBox(height: 24.h),
-
-                    // Boarding Stop Field (من)
-                    Text(
-                      translation(context)?.chooseBoardingStop ?? 'اختر محطة الركوب (من)',
-                      style: TextStyle(fontSize: 14.sp, fontWeight: FontWeight.bold, color: _txtPrimary),
-                    ),
-                    SizedBox(height: 8.h),
-                    GestureDetector(
-                      onTap: _openBoardingStopSelector,
-                      child: Container(
-                        padding: EdgeInsets.all(16.w),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(16.r),
-                          border: Border.all(color: const Color(0xFFCBD5E1)),
-                          boxShadow: [
-                            BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 8, offset: const Offset(0, 2)),
-                          ],
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.location_on_rounded, color: Colors.green),
-                            SizedBox(width: 12.w),
-                            Expanded(
-                              child: Text(
-                                _selectedStartStop != null
-                                    ? _selectedStartStop!['name']
-                                    : (translation(context)?.chooseBoardingStop ?? 'انقر لاختيار محطة الركوب'),
-                                style: TextStyle(
-                                  fontSize: 15.sp,
-                                  fontWeight: _selectedStartStop != null ? FontWeight.bold : FontWeight.normal,
-                                  color: _selectedStartStop != null ? _txtPrimary : _neutral,
-                                ),
-                              ),
-                            ),
-                            const Icon(Icons.keyboard_arrow_down_rounded, color: _neutral),
-                          ],
-                        ),
-                      ),
-                    ),
-
-                    SizedBox(height: 20.h),
-
-                    // Drop-off Stop Field (إلى)
-                    Text(
-                      translation(context)?.chooseDestinationStop ?? 'اختر محطة النزول (إلى)',
-                      style: TextStyle(fontSize: 14.sp, fontWeight: FontWeight.bold, color: _txtPrimary),
-                    ),
-                    SizedBox(height: 8.h),
-                    GestureDetector(
-                      onTap: () {
-                        if (_selectedStartStop == null) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('يرجى اختيار محطة الركوب (من) أولاً'),
-                              backgroundColor: Colors.orange,
-                            ),
-                          );
-                          return;
-                        }
-                        _openDestinationStopSelector();
-                      },
-                      child: Container(
-                        padding: EdgeInsets.all(16.w),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(16.r),
-                          border: Border.all(color: const Color(0xFFCBD5E1)),
-                          boxShadow: [
-                            BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 8, offset: const Offset(0, 2)),
-                          ],
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.location_on_rounded, color: Colors.redAccent),
-                            SizedBox(width: 12.w),
-                            Expanded(
-                              child: Text(
-                                _selectedEndStop != null
-                                    ? _selectedEndStop!['name']
-                                    : (translation(context)?.chooseDestinationStop ?? 'انقر لاختيار محطة النزول'),
-                                style: TextStyle(
-                                  fontSize: 15.sp,
-                                  fontWeight: _selectedEndStop != null ? FontWeight.bold : FontWeight.normal,
-                                  color: _selectedEndStop != null ? _txtPrimary : _neutral,
-                                ),
-                              ),
-                            ),
-                            const Icon(Icons.keyboard_arrow_down_rounded, color: _neutral),
-                          ],
-                        ),
-                      ),
-                    ),
-
-                    SizedBox(height: 20.h),
-
-                    if (widget.returnOccurrence != null &&
-                        _selectedStartStop != null &&
-                        _selectedEndStop != null) ...[
-                      _buildReturnStopsPreviewCard(),
-                      SizedBox(height: 20.h),
-                    ],
-
-                    // Seats Summary Card (Read-only)
-                    Container(
-                      padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(16.r),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Row(
+                        SizedBox(width: 12.w),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Icon(Icons.event_seat_rounded, color: _navy, size: 22.r),
-                              SizedBox(width: 10.w),
                               Text(
-                                'عدد المقاعد',
+                                isRtl ? 'رحلتك المحددة' : 'Your selected trip',
+                                style: TextStyle(fontSize: 10.5.sp, color: _neutral),
+                              ),
+                              SizedBox(height: 2.h),
+                              Text(
+                                routeName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontSize: 14.sp,
-                                  fontWeight: FontWeight.bold,
+                                  fontSize: 14.5.sp,
+                                  fontWeight: FontWeight.w800,
                                   color: _txtPrimary,
                                 ),
                               ),
+                              SizedBox(height: 4.h),
+                              Row(
+                                children: [
+                                  Icon(Icons.calendar_today_rounded, size: 12.sp, color: _neutral),
+                                  SizedBox(width: 4.w),
+                                  Flexible(
+                                    child: Text(
+                                      '$formattedTripDate - $formattedDepartureTime',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(fontSize: 11.sp, color: _neutral, fontWeight: FontWeight.w600),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ],
                           ),
-                          Container(
-                            padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 6.h),
-                            decoration: BoxDecoration(
-                              color: _navy.withValues(alpha: 0.08),
-                              borderRadius: BorderRadius.circular(12.r),
-                            ),
-                            child: Text(
-                              '$_requestedSeatsCount',
-                              style: TextStyle(
-                                fontSize: 15.sp,
-                                fontWeight: FontWeight.bold,
-                                color: _navy,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    SizedBox(height: 30.h),
-
-                    // Ordered Route Timeline Preview
-                    Text(
-                      'مسار الرحلة الكامل',
-                      style: TextStyle(fontSize: 14.sp, fontWeight: FontWeight.bold, color: _txtPrimary),
-                    ),
-                    SizedBox(height: 12.h),
-                    Container(
-                      padding: EdgeInsets.all(16.w),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(16.r),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
-                      ),
-                      child: Column(
-                        children: _allStops.map((stop) {
-                          final isBoarding = _selectedStartStop != null && _selectedStartStop!['id'] == stop['id'];
-                          final isDropoff = _selectedEndStop != null && _selectedEndStop!['id'] == stop['id'];
-                          final stopOrder = stop['order'] ?? (_allStops.indexOf(stop) + 1);
-
-                          final estTime = stop['estimated_time'];
-
-                          return Padding(
-                            padding: EdgeInsets.symmetric(vertical: 6.h),
-                            child: Row(
-                              children: [
-                                CircleAvatar(
-                                  radius: 12.r,
-                                  backgroundColor: isBoarding
-                                      ? Colors.green
-                                      : isDropoff
-                                          ? Colors.redAccent
-                                          : Colors.grey.shade300,
-                                  child: Text(
-                                    '$stopOrder',
-                                    style: TextStyle(fontSize: 11.sp, color: (isBoarding || isDropoff) ? Colors.white : _txtPrimary),
-                                  ),
-                                ),
-                                SizedBox(width: 12.w),
-                                Expanded(
-                                  child: Text(
-                                    stop['name'] ?? '',
-                                    style: TextStyle(
-                                      fontSize: 14.sp,
-                                      fontWeight: (isBoarding || isDropoff) ? FontWeight.bold : FontWeight.normal,
-                                      color: (isBoarding || isDropoff) ? _navy : _txtPrimary,
-                                    ),
-                                  ),
-                                ),
-                                if (estTime != null && estTime.toString().isNotEmpty)
-                                  Container(
-                                    margin: EdgeInsets.symmetric(horizontal: 6.w),
-                                    padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h),
-                                    decoration: BoxDecoration(
-                                      color: (isBoarding || isDropoff) ? _navy.withOpacity(0.1) : Colors.grey.shade100,
-                                      borderRadius: BorderRadius.circular(6.r),
-                                    ),
-                                    child: Text(
-                                      Tools.formatEstimatedTime(estTime),
-                                      style: TextStyle(
-                                        fontSize: 11.sp,
-                                        fontWeight: FontWeight.bold,
-                                        color: (isBoarding || isDropoff) ? _navy : _neutral,
-                                      ),
-                                    ),
-                                  ),
-                                if (isBoarding)
-                                  Text('(الركوب)', style: TextStyle(fontSize: 12.sp, color: Colors.green, fontWeight: FontWeight.bold)),
-                                if (isDropoff)
-                                  Text('(النزول)', style: TextStyle(fontSize: 12.sp, color: Colors.redAccent, fontWeight: FontWeight.bold)),
-                              ],
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            // Bottom Action Bar with Total Fare & Booking Button
-            Container(
-              padding: EdgeInsets.all(16.w),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                boxShadow: [
-                  BoxShadow(color: Colors.black.withOpacity(0.06), blurRadius: 10, offset: const Offset(0, -4)),
-                ],
-              ),
-              child: Row(
-                children: [
-                  if (_unitFare != null || _isLoadingFare) ...[
-                    Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'الإجمالي التقديري',
-                          style: TextStyle(fontSize: 11.sp, color: _neutral),
                         ),
-                        if (_isLoadingFare)
-                          SizedBox(
-                            width: 16.r,
-                            height: 16.r,
-                            child: const CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        else if (_unitFare != null)
-                          Text(
-                            '${(_unitFare! * _requestedSeatsCount).toStringAsFixed(1)} ج.م',
-                            style: TextStyle(
-                              fontSize: 17.sp,
-                              fontWeight: FontWeight.bold,
-                              color: _navy,
-                            ),
-                          ),
                       ],
                     ),
-                    SizedBox(width: 16.w),
-                  ],
-                  Expanded(
-                    child: SizedBox(
-                      height: 52.h,
-                      child: ElevatedButton(
-                        onPressed: (_selectedStartStop != null &&
-                                _selectedEndStop != null &&
-                                !_isLoadingPrepare &&
-                                !_isLoadingRoundTripStops &&
-                                (widget.returnOccurrence == null ||
-                                    _roundTripStopError == null))
-                            ? _proceedToPrepareBooking
-                            : null,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: _navy,
-                          disabledBackgroundColor: Colors.grey.shade300,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14.r)),
+                  ),
+                  SizedBox(height: 12.h),
+
+                  // Boarding & Drop-off Pickers
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _buildStopPickerBox(
+                          label: isRtl ? 'نقطة الصعود' : 'Boarding Point',
+                          value: _selectedStartStop?['name'],
+                          hint: isRtl ? 'اختر محطة' : 'Select stop',
+                          pinColor: const Color(0xFF16A34A),
+                          fieldColor: const Color(0xFFECFDF5),
+                          fieldBorder: const Color(0xFFBBF7D0),
+                          onTap: _openBoardingStopSelector,
                         ),
-                        child: _isLoadingPrepare
-                            ? const SizedBox(
-                                width: 22,
-                                height: 22,
-                                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
-                              )
-                            : Text(
-                                translation(context)?.continueToBooking ?? 'متابعة الحجز',
-                                style: TextStyle(fontSize: 16.sp, fontWeight: FontWeight.bold, color: Colors.white),
-                              ),
                       ),
+                      SizedBox(width: 10.w),
+                      Expanded(
+                        child: _buildStopPickerBox(
+                          label: isRtl ? 'نقطة النزول' : 'Drop-off Point',
+                          value: _selectedEndStop?['name'],
+                          hint: isRtl ? 'اختر محطة' : 'Select stop',
+                          pinColor: Colors.redAccent,
+                          fieldColor: const Color(0xFFEFF6FF),
+                          fieldBorder: const Color(0xFFDBEAFE),
+                          onTap: () {
+                            if (_selectedStartStop == null) {
+                              InAppBanner.show(title: 'يرجى اختيار محطة الركوب (من) أولاً', type: InAppBannerType.warning);
+                              return;
+                            }
+                            _openDestinationStopSelector();
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: 12.h),
+
+                  if (widget.returnOccurrence != null &&
+                      _selectedStartStop != null &&
+                      _selectedEndStop != null) ...[
+                    _buildReturnStopsPreviewCard(),
+                    SizedBox(height: 12.h),
+                  ],
+
+                  // Trip Stops Timeline
+                  Container(
+                    padding: EdgeInsets.all(14.w),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16.r),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(Icons.map_outlined, color: _navy, size: 18.sp),
+                            SizedBox(width: 6.w),
+                            Expanded(
+                              child: Text(
+                                isRtl ? 'محطات الرحلة' : 'Trip Stops',
+                                style: TextStyle(fontSize: 14.sp, fontWeight: FontWeight.w800, color: _txtPrimary),
+                              ),
+                            ),
+                            GestureDetector(
+                              onTap: _applyUseMyLocation,
+                              child: Container(
+                                padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(20.r),
+                                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.my_location_rounded, color: _navy, size: 12.sp),
+                                    SizedBox(width: 4.w),
+                                    Text(
+                                      isRtl ? 'الأقرب لموقعي' : 'Nearest to me',
+                                      style: TextStyle(fontSize: 10.sp, color: _navy, fontWeight: FontWeight.w700),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        SizedBox(height: 6.h),
+                        Text(
+                          _selectedStartStop == null
+                              ? (isRtl ? 'اضغط على محطة الركوب' : 'Tap your boarding stop')
+                              : _selectedEndStop == null
+                                  ? (isRtl ? 'اضغط على محطة النزول' : 'Tap your drop-off stop')
+                                  : (isRtl ? 'اضغط على أي محطة لتغيير اختيارك' : 'Tap any stop to change your choice'),
+                          style: TextStyle(fontSize: 12.sp, color: AppTheme.normalGrey, fontWeight: FontWeight.w600),
+                        ),
+                        SizedBox(height: 8.h),
+                        ..._allStops.asMap().entries.map((entry) {
+                          final index = entry.key;
+                          final stop = entry.value;
+                          final isBoarding = _selectedStartStop != null && _selectedStartStop!['id'] == stop['id'];
+                          final isDropoff = _selectedEndStop != null && _selectedEndStop!['id'] == stop['id'];
+                          final estTime = stop['estimated_time'];
+                          return GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => _onTimelineStopTap(stop),
+                            child: _buildTimelineStopRow(
+                            name: stop['name'] ?? '',
+                            time: (estTime != null && estTime.toString().isNotEmpty)
+                                ? Tools.formatEstimatedTime(estTime)
+                                : null,
+                            isBoarding: isBoarding,
+                            isDropoff: isDropoff,
+                            isFirst: index == 0,
+                            isLast: index == _allStops.length - 1,
+                            isRtl: isRtl,
+                          ),
+                          );
+                        }),
+                      ],
                     ),
                   ),
                 ],
               ),
             ),
+          ),
+
+          // Bottom Action Bar with Next Button
+          Container(
+            padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 12.h + MediaQuery.of(context).padding.bottom),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              boxShadow: [
+                BoxShadow(color: Colors.black.withOpacity(0.06), blurRadius: 10, offset: const Offset(0, -4)),
+              ],
+            ),
+            child: SizedBox(
+              width: double.infinity,
+              height: 52.h,
+              child: ElevatedButton(
+                onPressed: (_selectedStartStop != null &&
+                        _selectedEndStop != null &&
+                        !_isLoadingPrepare &&
+                        !_isLoadingRoundTripStops &&
+                        (widget.returnOccurrence == null ||
+                            _roundTripStopError == null))
+                    ? _proceedToPrepareBooking
+                    : null,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: _gold,
+                  disabledBackgroundColor: Colors.grey.shade300,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14.r)),
+                ),
+                child: _isLoadingPrepare
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
+                      )
+                    : Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            isRtl ? 'التالي' : 'Next',
+                            style: TextStyle(fontSize: 16.sp, fontWeight: FontWeight.bold, color: Colors.white),
+                          ),
+                          SizedBox(width: 8.w),
+                          Icon(
+                            isRtl ? Icons.arrow_back_rounded : Icons.arrow_forward_rounded,
+                            color: Colors.white,
+                            size: 18.sp,
+                          ),
+                        ],
+                      ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStopPickerBox({
+    required String label,
+    required String? value,
+    required String hint,
+    required Color pinColor,
+    required Color fieldColor,
+    required Color fieldBorder,
+    required VoidCallback onTap,
+  }) {
+    return Container(
+      padding: EdgeInsets.all(10.w),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14.r),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.location_on_rounded, color: pinColor, size: 16.sp),
+              SizedBox(width: 4.w),
+              Flexible(child: Text(
+                label,
+                style: TextStyle(fontSize: 12.sp, fontWeight: FontWeight.w800, color: _txtPrimary),
+              )),
+            ],
+          ),
+          SizedBox(height: 8.h),
+          GestureDetector(
+            onTap: onTap,
+            child: Container(
+              padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 10.h),
+              decoration: BoxDecoration(
+                color: fieldColor,
+                borderRadius: BorderRadius.circular(10.r),
+                border: Border.all(color: fieldBorder),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      value ?? hint,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5.sp,
+                        fontWeight: value != null ? FontWeight.w800 : FontWeight.normal,
+                        color: value != null ? _txtPrimary : _neutral,
+                      ),
+                    ),
+                  ),
+                  Icon(Icons.keyboard_arrow_down_rounded, color: _neutral, size: 18.sp),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Timeline taps: first the boarding stop, then a later stop as drop-off.
+  /// Tapping an earlier stop (or after both are set) starts again from boarding.
+  void _onTimelineStopTap(Map<String, dynamic> stop) {
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
+    final isLastStop = _allStops.isNotEmpty && _allStops.last['id'] == stop['id'];
+    setState(() {
+      final downstream = _validDownstreamStops;
+      final canBeDropoff = _selectedStartStop != null &&
+          _selectedEndStop == null &&
+          downstream.any((s) => s['id'] == stop['id']);
+      if (canBeDropoff) {
+        _selectedEndStop = stop;
+      } else if (!isLastStop) {
+        _selectedStartStop = stop;
+        _selectedEndStop = null;
+      }
+    });
+    if (isLastStop && _selectedEndStop == null && _selectedStartStop == null) {
+      InAppBanner.show(
+        title: isRtl ? 'اختر محطة الركوب أولاً' : 'Choose your boarding stop first',
+        type: InAppBannerType.warning,
+      );
+      return;
+    }
+    _fetchFareQuote();
+  }
+
+  Widget _buildTimelineStopRow({
+    required String name,
+    required String? time,
+    required bool isBoarding,
+    required bool isDropoff,
+    required bool isFirst,
+    required bool isLast,
+    required bool isRtl,
+  }) {
+    const boardingGreen = Color(0xFFF5A114); // boarding marker: gold
+    const dropoffBlue = Color(0xFF082C69);
+    final highlighted = isBoarding || isDropoff;
+
+    return Container(
+      margin: EdgeInsets.symmetric(vertical: 2.h),
+      padding: EdgeInsets.symmetric(horizontal: 10.w),
+      decoration: BoxDecoration(
+        color: isBoarding
+            ? const Color(0xFFFFF6E5)
+            : isDropoff
+                ? const Color(0xFFEEF2FA)
+                : Colors.transparent,
+        borderRadius: BorderRadius.circular(10.r),
+      ),
+      child: IntrinsicHeight(
+        child: Row(
+          children: [
+            // Stop Type Icon
+            SizedBox(
+              width: 22.w,
+              child: isBoarding
+                  ? Icon(Icons.directions_bus_rounded, color: _navy, size: 18.sp)
+                  : isDropoff
+                      ? Icon(Icons.location_on_rounded, color: _navy, size: 18.sp)
+                      : null,
+            ),
+            SizedBox(width: 6.w),
+            // Timeline Line & Dot
+            SizedBox(
+              width: 16.w,
+              child: Column(
+                children: [
+                  Expanded(
+                    child: Container(
+                      width: 1.5,
+                      color: isFirst ? Colors.transparent : const Color(0xFFCBD5E1),
+                    ),
+                  ),
+                  Container(
+                    width: 14.r,
+                    height: 14.r,
+                    decoration: BoxDecoration(
+                      color: isDropoff ? dropoffBlue : Colors.white,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: isBoarding
+                            ? boardingGreen
+                            : isDropoff
+                                ? dropoffBlue.withOpacity(0.35)
+                                : const Color(0xFF94A3B8),
+                        width: isBoarding ? 3.5 : 2,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Container(
+                      width: 1.5,
+                      color: isLast ? Colors.transparent : const Color(0xFFCBD5E1),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(width: 10.w),
+            // Stop Name & Caption
+            Expanded(
+              child: Padding(
+                padding: EdgeInsets.symmetric(vertical: 10.h),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name,
+                      style: TextStyle(
+                        fontSize: 13.5.sp,
+                        fontWeight: highlighted ? FontWeight.w800 : FontWeight.w600,
+                        color: highlighted ? _navy : _txtPrimary,
+                      ),
+                    ),
+                    if (highlighted)
+                      Text(
+                        isBoarding
+                            ? (isRtl ? 'محطة الصعود الخاصة بك' : 'Your boarding stop')
+                            : (isRtl ? 'محطة النزول الخاصة بك' : 'Your drop-off stop'),
+                        style: TextStyle(
+                          fontSize: 10.5.sp,
+                          color: _navy,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            // Estimated Stop Time
+            if (time != null)
+              Text(
+                time,
+                style: TextStyle(
+                  fontSize: 11.sp,
+                  fontWeight: FontWeight.w700,
+                  color: highlighted ? _navy : _neutral,
+                ),
+              ),
           ],
         ),
       ),
     );
   }
-
   Widget _buildReturnStopsPreviewCard() {
     if (_isLoadingRoundTripStops) {
       return Container(
@@ -1494,6 +1473,44 @@ class _ShuttleStopSelectionScreenState extends State<ShuttleStopSelectionScreen>
             'النزول في العودة: $retDropoff',
             style: TextStyle(fontSize: 12.5.sp, fontWeight: FontWeight.w700, color: _txtPrimary),
           ),
+          if (_compatibleReturns.isNotEmpty) ...[
+            SizedBox(height: 12.h),
+            Text(
+              _returnAutoChanged
+                  ? 'ميعاد العودة اللي اخترته مش بيخدم المحطات دي، فاخترنا أقرب ميعاد متاح. تقدر تغيّره:'
+                  : 'موعد العودة',
+              style: TextStyle(
+                fontSize: 12.sp,
+                fontWeight: FontWeight.w700,
+                color: _returnAutoChanged ? const Color(0xFFB45309) : const Color(0xFF14532D),
+              ),
+            ),
+            SizedBox(height: 8.h),
+            Wrap(
+              spacing: 8.w,
+              runSpacing: 8.h,
+              children: _compatibleReturns.map((o) {
+                final selected = o.plannedTripId == _effectiveReturn?.plannedTripId;
+                return ChoiceChip(
+                  label: Text(o.formattedDepartureTime),
+                  selected: selected,
+                  showCheckmark: false,
+                  selectedColor: AppTheme.primary,
+                  backgroundColor: Colors.white,
+                  side: BorderSide(color: selected ? AppTheme.primary : const Color(0xFFBBF7D0)),
+                  labelStyle: TextStyle(
+                    fontSize: 12.5.sp,
+                    fontWeight: FontWeight.w800,
+                    color: selected ? Colors.white : _txtPrimary,
+                  ),
+                  onSelected: (_) => setState(() {
+                    _returnOverride = o.plannedTripId == widget.returnOccurrence?.plannedTripId ? null : o;
+                    _returnAutoChanged = false;
+                  }),
+                );
+              }).toList(),
+            ),
+          ],
         ],
       ),
     );
