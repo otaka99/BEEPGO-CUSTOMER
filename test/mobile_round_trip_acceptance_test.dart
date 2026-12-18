@@ -394,7 +394,8 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('الخطوة 2 من 4'), findsOneWidget);
-        expect(find.text('اشتراك أسبوعي'), findsOneWidget);
+        // the plan is chosen in a later step, so it is not shown here
+        expect(find.text('اشتراك أسبوعي'), findsNothing);
         expect(find.textContaining('500'), findsNothing);
         expect(find.textContaining('ج.م'), findsNothing);
 

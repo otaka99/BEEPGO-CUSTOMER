@@ -271,7 +271,7 @@ class _SubscriptionStartOccurrenceScreenState
     }
     final sortedDayKeys = operatingDays.keys.toList()..sort();
 
-    final planBadge = widget.state.selectedPlan.localizedName(isRtl);
+    // no plan badge here: weekly / monthly is chosen in a later step
 
     return Scaffold(
       backgroundColor: kBeepGoPageBg,
@@ -302,7 +302,6 @@ class _SubscriptionStartOccurrenceScreenState
                     availableDates: availableDates,
                     weekDates: weekDates,
                     selectedDate: _selectedDay,
-                    badgeSubtitle: planBadge,
                     onDateSelected: (newDay) {
                       setState(() {
                         _returnOccurrence = null;

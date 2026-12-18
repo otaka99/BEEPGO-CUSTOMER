@@ -162,7 +162,8 @@ class SubscriptionPaymentSummaryCard extends StatelessWidget {
           const Divider(color: Color(0xFFEFF2F6), height: 1, thickness: 1),
           SizedBox(height: 16.h),
 
-          // 6-Field Information Grid (2 columns x 3 rows matching Shuttle card layout)
+          // Information grid (2 columns x 3 rows matching the Shuttle card layout):
+          // pickup and drop-off, start date and plan type, pickup and arrival times
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -176,13 +177,13 @@ class SubscriptionPaymentSummaryCard extends StatelessWidget {
                 ),
               ),
               SizedBox(width: 12.w),
-              // Field 2: نوع الاشتراك
+              // Field 2: نقطة النزول
               Expanded(
                 child: _buildGridItem(
-                  icon: Icons.alt_route_rounded,
+                  icon: Icons.flag_outlined,
                   iconColor: AppTheme.gold,
-                  label: isRtl ? "نوع الاشتراك" : "Subscription Type",
-                  value: subscriptionTypeText,
+                  label: isRtl ? "نقطة النزول" : "Drop-off Point",
+                  value: endName,
                 ),
               ),
             ],
@@ -202,36 +203,44 @@ class SubscriptionPaymentSummaryCard extends StatelessWidget {
                 ),
               ),
               SizedBox(width: 12.w),
-              // Field 4: موعد المغادرة
+              // Field 4: نوع الاشتراك
               Expanded(
                 child: _buildGridItem(
-                  icon: Icons.access_time_rounded,
+                  icon: Icons.alt_route_rounded,
                   iconColor: AppTheme.gold,
-                  label: isRtl ? "موعد الركوب" : "Pickup time",
-                  value: formattedPickupTime,
+                  label: isRtl ? "نوع الاشتراك" : "Subscription Type",
+                  value: subscriptionTypeText,
                 ),
               ),
             ],
           ),
-          // expected arrival only (the plan type repeated "subscription type", so it was removed)
-          if (formattedDropoffTime != null) ...[
-            SizedBox(height: 14.h),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: _buildGridItem(
-                    icon: Icons.schedule_rounded,
-                    iconColor: AppTheme.primary,
-                    label: isRtl ? "موعد الوصول" : "Arrival time",
-                    value: formattedDropoffTime,
-                  ),
+          SizedBox(height: 14.h),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Field 5: موعد الركوب
+              Expanded(
+                child: _buildGridItem(
+                  icon: Icons.access_time_rounded,
+                  iconColor: AppTheme.primary,
+                  label: isRtl ? "موعد الركوب" : "Pickup time",
+                  value: formattedPickupTime,
                 ),
-                SizedBox(width: 12.w),
-                const Spacer(),
-              ],
-            ),
-          ],
+              ),
+              SizedBox(width: 12.w),
+              // Field 6: موعد الوصول (empty half when the arrival time is unknown)
+              Expanded(
+                child: formattedDropoffTime != null
+                    ? _buildGridItem(
+                        icon: Icons.schedule_rounded,
+                        iconColor: AppTheme.gold,
+                        label: isRtl ? "موعد الوصول" : "Arrival time",
+                        value: formattedDropoffTime,
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ),
         ],
       ),
     );

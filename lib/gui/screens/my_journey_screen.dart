@@ -39,6 +39,11 @@ class _MyJourneyScreenState extends State<MyJourneyScreen> {
   // in progress, otherwise Upcoming)
   bool _autoTab = true;
 
+  // search (route or stop name) and trip type filter: 0 all, 1 single trip, 2 subscription, 3 round trip
+  final TextEditingController _searchController = TextEditingController();
+  String _query = '';
+  int _typeFilter = 0;
+
   void _onOpened() => setState(() => _autoTab = true);
 
   @override
@@ -50,6 +55,7 @@ class _MyJourneyScreenState extends State<MyJourneyScreen> {
   @override
   void dispose() {
     MyJourneyScreen.opened.removeListener(_onOpened);
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -75,6 +81,34 @@ class _MyJourneyScreenState extends State<MyJourneyScreen> {
     }
   }
 
+  bool get _isFiltering => _query.trim().isNotEmpty || _typeFilter != 0;
+
+  List<Reservation> _applySearchAndFilter(List<Reservation> list) {
+    final q = _query.trim().toLowerCase();
+    return list.where((r) {
+      switch (_typeFilter) {
+        case 1:
+          if (r.isSubscription || r.roundTripBookingId != null) return false;
+          break;
+        case 2:
+          if (!r.isSubscription) return false;
+          break;
+        case 3:
+          if (r.roundTripBookingId == null) return false;
+          break;
+      }
+      if (q.isEmpty) return true;
+      final names = [
+        r.firstStop?.name,
+        r.lastStop?.name,
+        r.trip?.route?.name,
+        r.startAddress,
+        r.destinationAddress,
+      ];
+      return names.any((n) => n != null && n.toLowerCase().contains(q));
+    }).toList();
+  }
+
   @override
   Widget build(BuildContext context) {
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -85,7 +119,7 @@ class _MyJourneyScreenState extends State<MyJourneyScreen> {
         builder: (context, m, _) {
           final isRtl = Directionality.of(context) == TextDirection.rtl;
           _syncAutoTab(m);
-          final reservations = _reservationsForTab(m);
+          final reservations = _applySearchAndFilter(_reservationsForTab(m));
           final token = m.apiToken;
 
           return Column(
@@ -105,11 +139,15 @@ class _MyJourneyScreenState extends State<MyJourneyScreen> {
                     children: [
                       _buildSubscriptionsLink(m, isRtl),
                       SizedBox(height: 12.h),
+                      _buildSearchAndFilter(isRtl),
+                      SizedBox(height: 12.h),
                       if (m.reservationsLoadingState.inLoading() && reservations.isEmpty)
                         Padding(
                           padding: EdgeInsets.only(top: 80.h),
                           child: const Center(child: CircularProgressIndicator(color: _navy)),
                         )
+                      else if (reservations.isEmpty && _isFiltering)
+                        _buildNoMatches(isRtl)
                       else if (reservations.isEmpty)
                         _buildEmptyState(isRtl)
                       else
@@ -354,6 +392,122 @@ class _MyJourneyScreenState extends State<MyJourneyScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildSearchAndFilter(bool isRtl) {
+    final filters = isRtl
+        ? const ['الكل', 'رحلة فردية', 'اشتراك', 'ذهاب وعودة']
+        : const ['All', 'Single', 'Subscription', 'Round trip'];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          height: 46.h,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14.r),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          child: TextField(
+            controller: _searchController,
+            onChanged: (v) => setState(() => _query = v),
+            textInputAction: TextInputAction.search,
+            style: TextStyle(fontSize: 13.5.sp, color: _txtPrimary),
+            decoration: InputDecoration(
+              border: InputBorder.none,
+              isDense: true,
+              contentPadding: EdgeInsets.symmetric(vertical: 12.h),
+              hintText: isRtl ? 'ابحث باسم الخط أو المحطة' : 'Search by line or stop',
+              hintStyle: TextStyle(fontSize: 13.sp, color: _neutral),
+              prefixIcon: Icon(Icons.search_rounded, color: _neutral, size: 20.sp),
+              suffixIcon: _query.isEmpty
+                  ? null
+                  : IconButton(
+                      icon: Icon(Icons.close_rounded, color: _neutral, size: 18.sp),
+                      onPressed: () {
+                        _searchController.clear();
+                        setState(() => _query = '');
+                      },
+                    ),
+            ),
+          ),
+        ),
+        SizedBox(height: 10.h),
+        // segmented filter: selected = white pill with navy text on the grey track
+        Container(
+          padding: EdgeInsets.all(4.r),
+          decoration: BoxDecoration(
+            color: const Color(0xFFEEF1F6),
+            borderRadius: BorderRadius.circular(12.r),
+          ),
+          child: Row(
+            children: List.generate(filters.length, (i) {
+              final selected = _typeFilter == i;
+              return Expanded(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => setState(() => _typeFilter = i),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    padding: EdgeInsets.symmetric(vertical: 8.h),
+                    decoration: BoxDecoration(
+                      color: selected ? Colors.white : Colors.transparent,
+                      borderRadius: BorderRadius.circular(9.r),
+                      boxShadow: selected
+                          ? [BoxShadow(color: _navy.withOpacity(0.08), blurRadius: 6, offset: const Offset(0, 2))]
+                          : null,
+                    ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        filters[i],
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: 12.sp,
+                          fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                          color: selected ? _navy : _neutral,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildNoMatches(bool isRtl) {
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: 40.h, horizontal: 16.w),
+      child: Column(
+        children: [
+          Icon(Icons.search_off_rounded, size: 40.sp, color: _neutral),
+          SizedBox(height: 10.h),
+          Text(
+            isRtl ? 'لا توجد رحلات تطابق البحث' : 'No trips match your search',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 14.sp, fontWeight: FontWeight.w800, color: _txtPrimary),
+          ),
+          SizedBox(height: 4.h),
+          TextButton(
+            onPressed: () {
+              _searchController.clear();
+              setState(() {
+                _query = '';
+                _typeFilter = 0;
+              });
+            },
+            child: Text(
+              isRtl ? 'مسح البحث والفلتر' : 'Clear search and filter',
+              style: TextStyle(fontSize: 12.5.sp, fontWeight: FontWeight.w700, color: _navy),
+            ),
+          ),
+        ],
       ),
     );
   }

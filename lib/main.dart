@@ -38,7 +38,7 @@ import 'gui/screens/language_select_screen.dart';
 import 'gui/screens/notifications_screen.dart';
 import 'gui/screens/sign_in_screen.dart';
 
-import 'gui/screens/subscription_entry_choice_screen.dart';
+import 'gui/screens/subscription_discovery_screen.dart';
 import 'gui/screens/my_journey_screen.dart';
 import 'gui/screens/support/ticket_detail_screen.dart';
 import 'gui/screens/support/support_home_screen.dart';
@@ -598,7 +598,8 @@ class MyHomePageState extends State<MyHomePage> {
   String title = Config.systemName;
   final List<Widget> _children = [
     const HomeTab(),
-    const SubscriptionEntryChoiceScreen(isTab: true),
+    // the Subscriptions tab opens the fixed-route subscriptions directly (flexible is not offered yet)
+    const SubscriptionDiscoveryScreen(isTab: true),
     const MyJourneyScreen(),
     const MoreScreen()
   ];

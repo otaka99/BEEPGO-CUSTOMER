@@ -9,6 +9,7 @@ import 'package:beepgo_customer/model/place.dart';
 import 'package:beepgo_customer/model/stop.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'subscription_selection.dart' show getLocalizedValue;
 import 'package:beepgo_customer/services/service_locator.dart';
 import 'package:beepgo_customer/services/trip_fare_service.dart';
 import 'package:beepgo_customer/services/route_segment_matcher.dart';
@@ -438,9 +439,15 @@ class PayForTripScreenState extends State<PayForTripScreen> {
         paymentLabel = translation(context)?.cashPayment ?? "Cash Payment";
     }
 
+    // title is the route name; the two stops are listed under it
+    final routeName = widget.prepareBookingResponse?.routeName ??
+        widget.tripSearchResult?.route?.name ??
+        widget.tripSearchResult?.trip?.route?.name;
     return BookingConfirmationData(
       plannedTripId: plannedTripId,
-      routeTitle: "$startName ${isRtl ? '←' : '→'} $endName",
+      routeTitle: (routeName != null && routeName.trim().isNotEmpty)
+          ? getLocalizedValue(context, routeName.trim())
+          : "$startName ${isRtl ? '←' : '→'} $endName",
       pickupName: startName,
       destinationName: endName,
       dateText: dateText,
@@ -583,28 +590,13 @@ class PayForTripScreenState extends State<PayForTripScreen> {
       formattedPickupTime = isRtl ? "8:00 ص" : "08:00 AM";
     }
 
-    // 4. Dropoff canonical expected time (وقت الوصول المتوقع)
-    String? rawDropoffTime = widget.prepareBookingResponse?.dropoffPlannedTime ??
-        widget.prepareBookingResponse?.endStop?.plannedTime ??
-        widget.tripSearchResult?.plannedEndTime ??
-        widget.tripSearchResult?.endStop?.plannedTime ??
-        matchedDropoffStop?.plannedTime;
-
-    if (rawDropoffTime == null || rawDropoffTime.toString().trim().isEmpty) {
-      // Fallback: check stops list if available
-      final stopsList = widget.prepareBookingResponse?.stops;
-      if (stopsList != null && stopsList.isNotEmpty) {
-        final lastStop = stopsList.last;
-        rawDropoffTime = lastStop.plannedTime;
-      }
-    }
-
-    String formattedDropoffTime = "";
-    if (rawDropoffTime != null && rawDropoffTime.toString().trim().isNotEmpty) {
-      formattedDropoffTime = Tools.formatEstimatedTime(Tools.formatTimeLocalized(rawDropoffTime, localeCode));
-    } else {
-      formattedDropoffTime = isRtl ? "غير محدد" : "Not specified";
-    }
+    // Header: the route name (the two stops are listed in the grid below)
+    final routeTitle = widget.prepareBookingResponse?.routeName ??
+        widget.tripSearchResult?.route?.name ??
+        widget.tripSearchResult?.trip?.route?.name;
+    final headerTitle = (routeTitle != null && routeTitle.trim().isNotEmpty)
+        ? getLocalizedValue(context, routeTitle.trim())
+        : "$startName ${isRtl ? '←' : '→'} $endName";
 
     // 5. Trip type: display-only dummy text "ذهاب فقط"
     final tripTypeText = isRtl ? "ذهاب فقط" : "One Way";
@@ -646,7 +638,7 @@ class PayForTripScreenState extends State<PayForTripScreen> {
               SizedBox(width: 10.w),
               Expanded(
                 child: Text(
-                  "$startName ${isRtl ? '←' : '→'} $endName",
+                  headerTitle,
                   style: TextStyle(
                     fontSize: 16.sp,
                     fontWeight: FontWeight.bold,
@@ -676,13 +668,13 @@ class PayForTripScreenState extends State<PayForTripScreen> {
                   ),
                 ),
                 const VerticalDivider(width: 16, color: Color(0xFFEFF2F6)),
-                // Field 2: نوع الرحلة
+                // Field 2: نقطة النزول
                 Expanded(
                   child: _buildSummaryGridItem(
-                    icon: Icons.swap_horiz_rounded,
+                    icon: Icons.flag_rounded,
                     iconColor: AppTheme.primary,
-                    label: isRtl ? "نوع الرحلة" : "Trip Type",
-                    value: tripTypeText,
+                    label: isRtl ? "نقطة النزول" : "Drop-off Point",
+                    value: endName,
                   ),
                 ),
                 const VerticalDivider(width: 16, color: Color(0xFFEFF2F6)),
@@ -715,13 +707,13 @@ class PayForTripScreenState extends State<PayForTripScreen> {
                   ),
                 ),
                 const VerticalDivider(width: 16, color: Color(0xFFEFF2F6)),
-                // Field 5: وقت الوصول المتوقع
+                // Field 5: نوع الرحلة
                 Expanded(
                   child: _buildSummaryGridItem(
-                    icon: Icons.schedule_rounded,
+                    icon: Icons.swap_horiz_rounded,
                     iconColor: AppTheme.primary,
-                    label: isRtl ? "وقت الوصول المتوقع" : "Expected Arrival",
-                    value: formattedDropoffTime,
+                    label: isRtl ? "نوع الرحلة" : "Trip Type",
+                    value: tripTypeText,
                   ),
                 ),
                 const VerticalDivider(width: 16, color: Color(0xFFEFF2F6)),
@@ -1807,6 +1799,20 @@ class PayForTripScreenState extends State<PayForTripScreen> {
     );
   }
 
+  /// After a timeout: the pending pass if the server did activate it, otherwise null.
+  Future<SubscriptionPass?> _passPaidAfterTimeout() async {
+    final token = thisAppModel.apiToken;
+    final pending = _pendingSubscriptionPass;
+    if (token == null || pending == null || pending.id.isEmpty) return null;
+    try {
+      final passes = await AllApis().getMySubscriptionPasses(token);
+      for (final p in passes) {
+        if (p.id.toString() == pending.id.toString() && p.isPaidAndActive) return p;
+      }
+    } catch (_) {}
+    return null;
+  }
+
   /// Runs the availability check; returns true when payment may continue. When something is
   /// unavailable the customer sees the reason and alternatives; a chosen alternative updates the
   /// review here (start date / departure) and they confirm again.
@@ -2256,6 +2262,37 @@ class PayForTripScreenState extends State<PayForTripScreen> {
                 _isSubmittingSubscriptionPayment = false;
                 thisApplicationViewModel.payForTripLoadingState.setLoadingStatus(ScreenState.FINISH, thisApplicationViewModel);
               });
+              if (e is TimeoutException) {
+                // the server may still have finished: if the pass is now paid, show the confirmation
+                final donePass = await _passPaidAfterTimeout();
+                if (!mounted) return;
+                if (donePass != null) {
+                  thisApplicationViewModel.getMySubscriptionPassesEndpoint();
+                  thisApplicationViewModel.getReservationsEndpoint();
+                  Navigator.pushReplacement(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => RegularSubscriptionSuccessScreen(
+                        pass: donePass,
+                        passId: donePass.id,
+                        selectionState: widget.subscriptionState,
+                        quote: widget.subscriptionQuote,
+                        paymentMethod: useWallet ? "Wallet" : "Card",
+                      ),
+                    ),
+                  );
+                  return;
+                }
+                final isRtl = Localizations.localeOf(context).languageCode == 'ar';
+                showErrorToast(
+                  context,
+                  isRtl
+                      ? "الخادم تأخر في الرد. راجع اشتراكاتك ثم حاول مرة أخرى."
+                      : "The server took too long to reply. Check your subscriptions, then try again.",
+                );
+                return;
+              }
+              if (!mounted) return;
               showErrorToast(context, e.toString().replaceFirst("Exception: ", ""));
             }
           }

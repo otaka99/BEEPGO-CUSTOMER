@@ -124,7 +124,8 @@ class LiveTrackingCard extends StatelessWidget {
       stage = TrackingStage.arrived;
     } else if (!isTripStarted) {
       stage = TrackingStage.waiting;
-    } else if (pickupPassed) {
+    } else if (pickupPassed || isBoarded) {
+      // on board: show the arrival time and the stops left right away
       stage = TrackingStage.toDropoff;
     } else if (atPickup) {
       stage = TrackingStage.atPickup;
@@ -156,7 +157,9 @@ class LiveTrackingCard extends StatelessWidget {
       timeValue = formatTime(dropoffDetail?.arrivedAt ?? dropoffDetail?.actualTimestamp ?? dropoffDetail?.plannedTimeStamp);
     } else if (stage == TrackingStage.toDropoff) {
       timeLabel = isArabic ? 'الوصول المتوقع لوجهتك' : 'Expected at destination';
-      timeValue = Tools.formatEstimatedTime(formatTime(dropoffDetail?.plannedTimeStamp));
+      timeValue = etaMinutes != null
+          ? Tools.formatTimeLocalized(_clock(DateTime.now().add(Duration(minutes: etaMinutes))), lang)
+          : Tools.formatEstimatedTime(formatTime(dropoffDetail?.plannedTimeStamp));
     } else {
       timeLabel = isArabic ? 'موعد الوصول المتوقع' : 'Expected Arrival';
       timeValue = Tools.formatEstimatedTime(formatTime(
@@ -168,19 +171,19 @@ class LiveTrackingCard extends StatelessWidget {
     final Color statusColor;
     switch (stage) {
       case TrackingStage.toPickup:
-        statusText = isArabic ? 'في الطريق إليك' : 'On the way to you';
+        statusText = isArabic ? 'السائق في الطريق إلى محطتك' : 'Driver on the way to your stop';
         statusColor = successGreen;
         break;
       case TrackingStage.atPickup:
-        statusText = isBoarded
-            ? (isArabic ? 'على متن الحافلة' : 'On board')
-            : (isArabic ? 'الحافلة في محطتك' : 'Bus is at your stop');
-        statusColor = successGreen;
+        statusText = isArabic ? 'السائق في محطتك' : 'Driver at your stop';
+        statusColor = brandGold;
         break;
       case TrackingStage.toDropoff:
         statusText = missedPickup
             ? (isArabic ? 'تم تخطي محطتك' : 'Your stop was skipped')
-            : (isArabic ? 'في الطريق إلى وجهتك' : 'Heading to destination');
+            : (isBoarded
+                ? (isArabic ? 'على متن الحافلة' : 'On board')
+                : (isArabic ? 'في الطريق إلى وجهتك' : 'Heading to destination'));
         statusColor = missedPickup ? const Color(0xFFDC2626) : successGreen;
         break;
       case TrackingStage.arrived:
@@ -217,7 +220,7 @@ class LiveTrackingCard extends StatelessWidget {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: EdgeInsets.fromLTRB(16.w, 16.h, 16.w, 24.h + MediaQuery.of(context).padding.bottom),
       children: [
-        _buildHeadline(isArabic, stage, etaMinutes, isBoarded),
+        _buildHeadline(isArabic, stage, etaMinutes, isBoarded, dropoffName: dropoffName),
         SizedBox(height: 12.h),
         if (mapView != null) ...[
           _buildMapCard(isArabic, stage),
@@ -245,6 +248,18 @@ class LiveTrackingCard extends StatelessWidget {
           vehicleType: vehicleType,
         ),
         SizedBox(height: 12.h),
+        // on the way to the destination: the stops left up to the customer's drop-off
+        if (stage == TrackingStage.toDropoff && pickupIdx != -1 && dropoffIdx > pickupIdx) ...[
+          _buildRemainingStops(
+            isArabic: isArabic,
+            lang: lang,
+            details: details,
+            pickupIdx: pickupIdx,
+            dropoffIdx: dropoffIdx,
+            onViewFullRoute: onViewFullRoute,
+          ),
+          SizedBox(height: 12.h),
+        ],
         _buildProgressSection(isArabic: isArabic, stage: stage),
       ],
     );
@@ -265,32 +280,35 @@ class LiveTrackingCard extends StatelessWidget {
 
   // ─── Sub-widgets ──────────────────────────────────────────────────────────
 
-  Widget _buildHeadline(bool isArabic, int stage, int? etaMinutes, bool isBoarded) {
+  static String _clock(DateTime t) =>
+      '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+  Widget _buildHeadline(bool isArabic, int stage, int? etaMinutes, bool isBoarded, {required String dropoffName}) {
     String lead;
     String? highlight;
     String trail = '';
     switch (stage) {
       case TrackingStage.toPickup:
         if (etaMinutes != null) {
-          lead = isArabic ? 'ستصل الحافلة إلى نقطة الركوب خلال ' : 'Bus reaches your pickup in ';
+          lead = isArabic ? 'السائق في الطريق إلى محطتك، يصل خلال ' : 'Your driver is on the way, arriving in ';
           highlight = _minutesValue(etaMinutes, isArabic);
           trail = _minutesUnit(etaMinutes, isArabic);
         } else {
-          lead = isArabic ? 'الحافلة في الطريق إلى نقطة الركوب' : 'The bus is on its way to your pickup';
+          lead = isArabic ? 'السائق في الطريق إلى محطتك' : 'Your driver is on the way to your stop';
         }
         break;
       case TrackingStage.atPickup:
-        lead = isBoarded
-            ? (isArabic ? 'أنت على متن الحافلة، رحلة سعيدة' : 'You are on board, enjoy the ride')
-            : (isArabic ? 'الحافلة في محطتك الآن' : 'The bus is at your stop now');
+        lead = isArabic ? 'السائق في محطتك الآن، توجّه إلى الحافلة' : 'Your driver is at your stop, head to the bus';
         break;
       case TrackingStage.toDropoff:
         if (etaMinutes != null) {
-          lead = isArabic ? 'ستصل إلى وجهتك خلال ' : 'You reach your destination in ';
+          lead = isArabic ? 'ستصل إلى $dropoffName خلال ' : 'You reach $dropoffName in ';
           highlight = _minutesValue(etaMinutes, isArabic);
           trail = _minutesUnit(etaMinutes, isArabic);
         } else {
-          lead = isArabic ? 'في الطريق إلى وجهتك' : 'On the way to your destination';
+          lead = isBoarded
+              ? (isArabic ? 'أنت على متن الحافلة في الطريق إلى $dropoffName' : 'You are on board, heading to $dropoffName')
+              : (isArabic ? 'في الطريق إلى $dropoffName' : 'On the way to $dropoffName');
         }
         break;
       case TrackingStage.arrived:
@@ -692,6 +710,195 @@ class LiveTrackingCard extends StatelessWidget {
                 ],
               ),
             ),
+        ],
+      ),
+    );
+  }
+
+  /// Stops from the customer's pickup to their drop-off: passed ones are ticked, the next
+  /// one is highlighted, the drop-off is marked as theirs.
+  Widget _buildRemainingStops({
+    required bool isArabic,
+    required String lang,
+    required List<TripDetails> details,
+    required int pickupIdx,
+    required int dropoffIdx,
+    VoidCallback? onViewFullRoute,
+  }) {
+    final rows = details.sublist(pickupIdx, dropoffIdx + 1);
+    int nextIdx = rows.indexWhere((d) => !d.hasArrived && !d.isSkipped && !d.hasDeparted);
+    if (nextIdx == 0 && rows.length > 1) nextIdx = 1; // on board: the pickup is behind
+    final left = nextIdx == -1 ? 0 : rows.length - nextIdx;
+
+    String timeOf(TripDetails d) {
+      final raw = d.arrivedAt ?? d.plannedTimeStamp;
+      if (raw == null || raw.trim().isEmpty) return '';
+      return Tools.formatTimeLocalized(raw, lang);
+    }
+
+    return Container(
+      padding: EdgeInsets.all(14.r),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16.r),
+        border: Border.all(color: border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.alt_route_rounded, color: brandNavy, size: 18.sp),
+              SizedBox(width: 6.w),
+              Expanded(
+                child: Text(
+                  isArabic ? 'المحطات حتى وجهتك' : 'Stops to your destination',
+                  style: TextStyle(fontSize: 13.sp, fontWeight: FontWeight.w800, color: brandDarkNavy),
+                ),
+              ),
+              if (left > 0)
+                Container(
+                  padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 2.h),
+                  decoration: BoxDecoration(
+                    color: brandNavy,
+                    borderRadius: BorderRadius.circular(20.r),
+                  ),
+                  child: Text(
+                    isArabic
+                        ? (left == 1 ? 'محطة واحدة متبقية' : '$left محطات متبقية')
+                        : (left == 1 ? '1 stop left' : '$left stops left'),
+                    style: TextStyle(fontSize: 10.5.sp, fontWeight: FontWeight.w800, color: Colors.white),
+                  ),
+                ),
+            ],
+          ),
+          SizedBox(height: 12.h),
+          for (int i = 0; i < rows.length; i++)
+            _remainingStopRow(
+              name: rows[i].stop?.name ?? (isArabic ? 'محطة' : 'Stop'),
+              time: timeOf(rows[i]),
+              passed: i < (nextIdx == -1 ? rows.length : nextIdx),
+              isNext: i == nextIdx,
+              isPickup: i == 0,
+              isDropoff: i == rows.length - 1,
+              skipped: rows[i].isSkipped,
+              isLast: i == rows.length - 1,
+              isArabic: isArabic,
+            ),
+          if (onViewFullRoute != null) ...[
+            SizedBox(height: 4.h),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: TextButton.icon(
+                onPressed: onViewFullRoute,
+                icon: Icon(Icons.map_outlined, size: 16.sp, color: brandNavy),
+                label: Text(
+                  isArabic ? 'عرض المسار كامل' : 'View full route',
+                  style: TextStyle(fontSize: 12.sp, fontWeight: FontWeight.w800, color: brandNavy),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _remainingStopRow({
+    required String name,
+    required String time,
+    required bool passed,
+    required bool isNext,
+    required bool isPickup,
+    required bool isDropoff,
+    required bool skipped,
+    required bool isLast,
+    required bool isArabic,
+  }) {
+    final Color dotColor = isDropoff
+        ? brandGold
+        : (isNext ? brandNavy : (passed ? successGreen : const Color(0xFFCBD5E1)));
+    final String? tag = isDropoff
+        ? (isArabic ? 'محطة نزولك' : 'Your drop-off')
+        : (isPickup ? (isArabic ? 'ركبت من هنا' : 'You boarded here') : (isNext ? (isArabic ? 'التالية' : 'Next') : null));
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: 22.w,
+            child: Column(
+              children: [
+                Container(
+                  width: 14.r,
+                  height: 14.r,
+                  decoration: BoxDecoration(
+                    color: passed && !isDropoff ? successGreen : Colors.white,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: dotColor, width: isNext || isDropoff ? 4 : 2),
+                  ),
+                  child: passed && !isDropoff
+                      ? Icon(Icons.check_rounded, size: 9.r, color: Colors.white)
+                      : null,
+                ),
+                if (!isLast)
+                  Expanded(
+                    child: Container(
+                      width: 2,
+                      margin: EdgeInsets.symmetric(vertical: 2.h),
+                      color: passed ? successGreen.withOpacity(0.5) : const Color(0xFFE2E8F0),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          SizedBox(width: 8.w),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: isLast ? 0 : 12.h),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13.sp,
+                            fontWeight: isNext || isDropoff ? FontWeight.w800 : FontWeight.w600,
+                            color: passed && !isDropoff ? slate : brandDarkNavy,
+                            decoration: skipped ? TextDecoration.lineThrough : null,
+                          ),
+                        ),
+                        if (tag != null)
+                          Text(
+                            tag,
+                            style: TextStyle(
+                              fontSize: 10.5.sp,
+                              fontWeight: FontWeight.w700,
+                              color: isDropoff ? const Color(0xFFD97706) : (isNext ? brandNavy : slate),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (time.isNotEmpty)
+                    Text(
+                      time,
+                      style: TextStyle(
+                        fontSize: 12.sp,
+                        fontWeight: FontWeight.w700,
+                        color: passed && !isDropoff ? slate : brandDarkNavy,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );

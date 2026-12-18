@@ -43,7 +43,13 @@ class WaitlistApi {
                     headers: headers,
                     body: jsonEncode(cleanBody),
                   ))
-            .timeout(Duration(seconds: Constant.timeOut));
+            .timeout(
+              Duration(seconds: Constant.timeOut),
+              onTimeout: () => throw WaitlistApiError(
+                408,
+                'الخادم تأخر في الرد. حاول مرة أخرى.',
+              ),
+            );
     Object? payload;
     try {
       payload = jsonDecode(utf8.decode(response.bodyBytes));

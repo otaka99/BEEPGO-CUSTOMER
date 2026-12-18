@@ -185,6 +185,9 @@ class _BookingConfirmationScreenState extends State<BookingConfirmationScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    // driver and bus are revealed once the driver starts moving (30 minutes before)
+                    _buildDriverInfoNote(isRtl),
+                    SizedBox(height: 14.h),
                     // Share Trip Details
                     SizedBox(
                       height: 50.h,
@@ -523,6 +526,30 @@ class _BookingConfirmationScreenState extends State<BookingConfirmationScreen> {
                 ),
               ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDriverInfoNote(bool isRtl) {
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
+      decoration: BoxDecoration(
+        color: _navy.withOpacity(0.06),
+        borderRadius: BorderRadius.circular(12.r),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.badge_outlined, size: 18.sp, color: _navy),
+          SizedBox(width: 8.w),
+          Expanded(
+            child: Text(
+              isRtl
+                  ? 'ستظهر بيانات السائق والمركبة قبل موعد الرحلة بـ 30 دقيقة'
+                  : 'Driver and vehicle details appear 30 minutes before the trip',
+              style: TextStyle(fontSize: 12.sp, fontWeight: FontWeight.w600, color: _navy, height: 1.4),
+            ),
           ),
         ],
       ),

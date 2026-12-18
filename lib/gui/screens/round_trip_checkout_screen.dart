@@ -272,7 +272,9 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
     final bool paidByWallet = widget.subscription || _payment == 0;
     final data = BookingConfirmationData(
       plannedTripId: widget.outboundId,
-      routeTitle: '${widget.pickupName} ← ${widget.dropoffName}',
+      routeTitle: (widget.routeName != null && widget.routeName!.trim().isNotEmpty)
+          ? widget.routeName!.trim()
+          : '${widget.pickupName} ← ${widget.dropoffName}',
       pickupName: widget.pickupName,
       destinationName: widget.dropoffName,
       dateText: widget.plannedDate,

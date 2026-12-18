@@ -1996,7 +1996,8 @@ class AllApis {
             'starts_at': startDate,
             // the customer ticked "I read the cancellation and compensation policy"
             if (policyAccepted) 'policy_accepted': true,
-            'payment_method': paymentMethod,
+            // the server accepts only lowercase 'wallet' or 'cash'; a card-paid pass sends none
+            if (_passPaymentMethod(paymentMethod) != null) 'payment_method': _passPaymentMethod(paymentMethod),
         };
         if (kDebugMode) {
             debugPrint('[RoutePassPurchase] request body = ${jsonEncode(bodyParams)}');
@@ -2032,6 +2033,12 @@ class AllApis {
             var error = body is Map ? (body["errors"] ?? body["message"]) : "Failed to purchase pass";
             throw Exception(error.toString());
         }
+    }
+
+    static String? _passPaymentMethod(String method) {
+        final m = method.trim().toLowerCase();
+        if (m == 'wallet' || m == 'cash') return m;
+        return null;
     }
 
     Future<SubscriptionPass> paySubscriptionPassWithWallet(String token, String passId) async {
