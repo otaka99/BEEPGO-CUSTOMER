@@ -31,7 +31,7 @@ class _WaitlistCheckoutScreenState extends State<WaitlistCheckoutScreen> {
   Map<String, dynamic>? _pass;
   String? _error;
   bool _paying = false;
-  bool _payByWallet = false; // testing only, see CardPaymentFlow.walletForSubscriptionsTesting
+  bool _payByWallet = true; // wallet preselected (no cash), see CardPaymentFlow.walletForSubscriptionsTesting
   // the cancellation & compensation policy must be accepted before paying
   bool _policyAccepted = false;
   Timer? _ticker;

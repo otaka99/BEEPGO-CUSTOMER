@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:beepgo_customer/utils/saved_location.dart';
 import 'package:beepgo_customer/gui/widgets/trip_type_filter.dart';
 import 'package:beepgo_customer/utils/tools.dart';
+import 'package:beepgo_customer/utils/area_suggestion.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -60,6 +61,8 @@ class _ShuttleDiscoveryScreenState extends State<ShuttleDiscoveryScreen> {
   bool _isLoading = true;
   String _errorMessage = '';
   List<Map<String, dynamic>> _tripsList = [];
+  // last search that already showed the questionnaire prompt (once per query)
+  String? _suggestionPromptedFor;
   TripTypeFilterValue _tripType = TripTypeFilterValue.all;
   Set<int> _roundTripEligibleRouteIds = <int>{};
   // false while the per-route round-trip check is still running (labels/filter wait for it)
@@ -274,11 +277,13 @@ class _ShuttleDiscoveryScreenState extends State<ShuttleDiscoveryScreen> {
         });
         _probeRoundTripRoutes(groupedByRoute.keys.where((k) => k > 0).toList());
         _openRequestedRoute(groupedByRoute);
+        _maybeAskForSuggestion(query);
       } else {
         setState(() {
           _tripsList = [];
           _isLoading = false;
         });
+        _maybeAskForSuggestion(query);
       }
     } catch (e) {
       if (!mounted) return;
@@ -333,6 +338,16 @@ class _ShuttleDiscoveryScreenState extends State<ShuttleDiscoveryScreen> {
       _roundTripEligibleRouteIds = eligibleRoutes;
       _roundTripChecked = true;
     });
+  }
+
+  // nothing found for a typed search: offer the "suggest an area / stop" questionnaire
+  void _maybeAskForSuggestion(String? query) {
+    final q = query?.trim() ?? '';
+    if (q.isEmpty || !mounted || _getSortedTrips().isNotEmpty) return;
+    if (_suggestionPromptedFor == q || q != _searchController.text.trim()) return;
+    _suggestionPromptedFor = q;
+    FocusScope.of(context).unfocus();
+    showAreaSuggestionPrompt(context);
   }
 
   void _onSearchChanged(String val) {

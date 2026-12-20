@@ -14,6 +14,7 @@ import 'package:beepgo_customer/gui/screens/subscription_selection.dart';
 import 'package:beepgo_customer/gui/widgets/discovery_route_preview_card.dart';
 import 'package:beepgo_customer/model/subscription_pass.dart';
 import 'package:beepgo_customer/utils/app_theme.dart';
+import 'package:beepgo_customer/utils/area_suggestion.dart';
 import 'package:beepgo_customer/view_models/this_application_view_model.dart';
 import 'package:beepgo_customer/services/service_locator.dart';
 
@@ -43,6 +44,8 @@ class _SubscriptionDiscoveryScreenState extends State<SubscriptionDiscoveryScree
   String _errorMessage = '';
   List<SubscriptionRoute> _allSubscriptionRoutes = [];
   List<SubscriptionRoute> _filteredSubscriptionRoutes = [];
+  // last search that already showed the questionnaire prompt (once per query)
+  String? _suggestionPromptedFor;
   TripTypeFilterValue _tripType = TripTypeFilterValue.all;
   LatLng? _userLocation;
 
@@ -256,7 +259,18 @@ class _SubscriptionDiscoveryScreenState extends State<SubscriptionDiscoveryScree
       setState(() {
         _applyFilters();
       });
+      _maybeAskForSuggestion();
     });
+  }
+
+  // nothing found for a typed search: offer the "suggest an area / stop" questionnaire
+  void _maybeAskForSuggestion() {
+    final q = _searchController.text.trim();
+    if (q.isEmpty || _isLoading || _errorMessage.isNotEmpty) return;
+    if (_filteredSubscriptionRoutes.isNotEmpty || _suggestionPromptedFor == q) return;
+    _suggestionPromptedFor = q;
+    FocusScope.of(context).unfocus();
+    showAreaSuggestionPrompt(context);
   }
 
   void _clearSearch() {

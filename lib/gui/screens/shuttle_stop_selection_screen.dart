@@ -654,9 +654,18 @@ class _ShuttleStopSelectionScreenState extends State<ShuttleStopSelectionScreen>
       );
       if (!mounted) return;
       final original = widget.returnOccurrence!;
-      final compatible = avail.trips.toList()
+      final sortedReturns = avail.trips.toList()
         ..sort((a, b) => ('${a.plannedDate} ${a.departureTime}')
             .compareTo('${b.plannedDate} ${b.departureTime}'));
+      //one chip per departure time: several vehicles can share a time, keep the chosen one
+      final returnsByTime = <String, TripOccurrenceItem>{};
+      for (final t in sortedReturns) {
+        final key = '${t.plannedDate} ${t.departureTime}';
+        if (!returnsByTime.containsKey(key) || t.plannedTripId == original.plannedTripId) {
+          returnsByTime[key] = t;
+        }
+      }
+      final compatible = returnsByTime.values.toList();
       final returnStillValid = compatible.any(
         (t) => t.plannedTripId == original.plannedTripId,
       );

@@ -94,8 +94,8 @@ class PayForTripScreenState extends State<PayForTripScreen> {
 
   BuildContext? myBuildContext;
   TextEditingController promoCodeTextEditingController = TextEditingController();
-  PayMethod payMethod = PayMethod.CASH;
-  String selectedPaymentOption = "Cash"; // Cash, Wallet, Credit Card, Apple Pay, Fawry
+  PayMethod payMethod = PayMethod.WALLET;
+  String selectedPaymentOption = "Wallet"; // Wallet, Credit Card, Apple Pay, Fawry
   late String _idempotencyKey;
   String _lastBookingSignature = '';
 
@@ -255,12 +255,12 @@ class PayForTripScreenState extends State<PayForTripScreen> {
         payMethod = PayMethod.CARD;
         selectedPaymentOption = "Credit Card";
       } else {
-        payMethod = PayMethod.CASH;
-        selectedPaymentOption = "Cash";
+        payMethod = PayMethod.WALLET;
+        selectedPaymentOption = "Wallet";
       }
     } else if (!thisAppModel.onlinePaymentsEnabled) {
-      payMethod = PayMethod.CASH;
-      selectedPaymentOption = "Cash";
+      payMethod = PayMethod.WALLET;
+      selectedPaymentOption = "Wallet";
     }
 
     thisAppModel.addListener(_onViewModelChanged);
@@ -1143,8 +1143,6 @@ class PayForTripScreenState extends State<PayForTripScreen> {
             ),
           ),
           SizedBox(height: 10.h),
-          _buildPaymentMethodOption("Cash", Icons.money_rounded, translation(context)?.cashPayment ?? "Cash Payment"),
-          SizedBox(height: 8.h),
           _buildPaymentMethodOption("Credit Card", Icons.credit_card_rounded, translation(context)?.creditCard ?? "Credit Card"),
           SizedBox(height: 8.h),
           _buildPaymentMethodOption(
@@ -1163,14 +1161,11 @@ class PayForTripScreenState extends State<PayForTripScreen> {
   Widget _buildPaymentMethodOption(String option, IconData icon, String title, {String? subtitle}) {
     final bool isSubscription = paymentFlowType == PaymentFlowType.subscriptionPass;
     final bool onlineEnabled = thisAppModel.onlinePaymentsEnabled;
-    // online payments off: cash only (wallet and card read "coming soon").
-    // On: subscriptions by card (wallet only while testing); trips cash or wallet, card not yet.
-    final bool isOptionDisabled = !onlineEnabled
-        ? option != "Cash"
-        : (isSubscription
-            ? !(option == "Credit Card" || (kWalletForSubscriptionsTesting && option == "Wallet"))
-            : option == "Credit Card");
-    final isSelected = !onlineEnabled ? option == "Cash" : selectedPaymentOption == option;
+    // no cash: wallet is always offered. Card only for subscriptions once online payments are on
+    final bool isOptionDisabled = option == "Credit Card"
+        ? (!onlineEnabled || !isSubscription)
+        : (isSubscription && !kWalletForSubscriptionsTesting);
+    final isSelected = selectedPaymentOption == option;
 
     return GestureDetector(
       onTap: isOptionDisabled
@@ -1671,16 +1666,12 @@ class PayForTripScreenState extends State<PayForTripScreen> {
             'رحلات الاشتراك لا يمكن إلغاؤها حالياً، وكل رحلة تُحسب من رصيد الاشتراك.',
             'عدم الحضور إلى المحطة في الموعد بعد انتظار المركبة 3 دقائق يُحسب رحلة مستخدمة.',
             'لو ألغت BeepGo رحلة أو أغلقت الخط أو تعذّر التشغيل، تُعاد الرحلة إلى رصيد اشتراكك.',
-            'يمكنك طلب استرداد الرحلات غير المستخدمة: المبلغ المدفوع ناقص (عدد الرحلات المستخدمة × سعر الرحلة المفردة على الخط)، بعد خصم عمولة بوابات الدفع إن وُجدت.',
-            'تراجع خدمة العملاء الطلب ثم الحسابات، ويُرد المبلغ إلى البطاقة التي دفعت بها.',
             'سعر الاشتراك ثابت طوال مدته.',
           ]
         : [
             "Subscription rides can't be cancelled for now; every ride counts toward your pass.",
             'Not showing up at the stop on time, after the vehicle waits 3 minutes, counts as a used ride.',
             'If BeepGo cancels a trip, closes the route or cannot operate, the ride goes back to your pass.',
-            'You can request a refund of unused rides: amount paid minus (rides used × the single-ride fare on the route), less payment gateway fees if any.',
-            'Customer service then finance review the request, and the amount is refunded to the card you paid with.',
             'The subscription price stays fixed for its whole period.',
           ];
     showModalBottomSheet(
@@ -2044,97 +2035,6 @@ class PayForTripScreenState extends State<PayForTripScreen> {
         if (!available || !mounted) return;
       }
 
-      // cash while online payments are off: the pass is created unpaid and activates once the cash is received
-      if (!thisApplicationViewModel.onlinePaymentsEnabled) {
-        showConfirmDialog(
-          context,
-          translation(context)?.confirmSubscription ?? "Confirm Subscription",
-          translation(context)?.confirmBooking ?? "Confirm Booking",
-          translation(context)?.confirmBooking ?? "Confirm Booking",
-        ).then((value) async {
-          if (value == true) {
-            if (_isSubmittingSubscriptionPayment) return;
-            setState(() {
-              _isSubmittingSubscriptionPayment = true;
-              thisApplicationViewModel.payForTripLoadingState
-                  .setLoadingStatus(ScreenState.LOADING, thisApplicationViewModel);
-              thisApplicationViewModel.payForTripLoadingState.setError(null);
-            });
-            try {
-              final pass = await thisApplicationViewModel
-                  .purchaseSubscriptionPassDirect(
-                planId: planId,
-                plannedTripId: plannedTripId,
-                startStopId: startStopId,
-                endStopId: endStopId,
-                startDate: formattedDate,
-                paymentMethod: "cash",
-                tripId: _altSubscriptionTripId?.toString(),
-                policyAccepted: _policyAccepted,
-              );
-              _pendingSubscriptionPass = pass;
-              if (mounted) {
-                setState(() {
-                  _isSubmittingSubscriptionPayment = false;
-                  thisApplicationViewModel.payForTripLoadingState
-                      .setLoadingStatus(ScreenState.FINISH, thisApplicationViewModel);
-                  thisApplicationViewModel.payForTripLoadingState.setError(null);
-                });
-              }
-              thisApplicationViewModel.getMySubscriptionPassesEndpoint();
-              if (mounted) {
-                final passRef = pass.passCode.trim().isNotEmpty
-                    ? pass.passCode.trim()
-                    : pass.id;
-                final pendingMsg =
-                    "${translation(context)?.subscriptionCashPendingTitle ?? 'Subscription request created — pay cash to activate'} ($passRef)";
-                await showDialog(
-                  context: context,
-                  builder: (dialogCtx) => AlertDialog(
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16.r)),
-                    title: Text(
-                      translation(context)?.confirmSubscription ??
-                          "Subscription",
-                    ),
-                    content: Text(pendingMsg),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.of(dialogCtx).pop(),
-                        child: Text(translation(context)?.ok ?? "OK"),
-                      ),
-                    ],
-                  ),
-                );
-              }
-              if (mounted) {
-                Navigator.pushAndRemoveUntil(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => RegularSubscriptionSuccessScreen(pass: pass),
-                  ),
-                  (route) => route.isFirst,
-                );
-              }
-            } catch (e) {
-              if (mounted) {
-                setState(() {
-                  _isSubmittingSubscriptionPayment = false;
-                  thisApplicationViewModel.payForTripLoadingState
-                      .setLoadingStatus(ScreenState.FINISH, thisApplicationViewModel);
-                });
-                final msg = e is OnlinePaymentsDisabledException
-                    ? (translation(context)?.comingSoon ?? "Coming soon")
-                    : e.toString().replaceAll("Exception: ", "");
-                showErrorToast(context, msg);
-              }
-            }
-          }
-        });
-        return;
-      }
-
-
       // subscriptions are paid by card (PayTabs payment page); wallet only while testing
       {
         final bool useWallet = kWalletForSubscriptionsTesting && payMethod == PayMethod.WALLET;
@@ -2473,8 +2373,7 @@ class PayForTripScreenState extends State<PayForTripScreen> {
       debugPrint("  - idempotency_key: $_idempotencyKey");
     }
 
-    final effectivePayMethod =
-        thisApplicationViewModel.onlinePaymentsEnabled ? payMethod : PayMethod.CASH;
+    final effectivePayMethod = payMethod;
 
     if (effectivePayMethod == PayMethod.WALLET) {
       if (user.wallet != null && user.wallet! >= price) {
