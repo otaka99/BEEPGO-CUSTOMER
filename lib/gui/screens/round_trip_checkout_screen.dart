@@ -55,7 +55,8 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
   Map<String, dynamic>? _fare;
   final Map<String, Map<String, dynamic>> _plans = {};
   String? _period, _pendingPassId, _bookingReference, _message;
-  int _payment = 0; // 0 wallet, 1 cash, 2 card — wallet preselected
+  // 0 wallet, 1 cash, 2 card — cash preselected while the server refuses wallet payments
+  late int _payment = _onlinePaymentsEnabled ? 0 : 1;
   bool _saving = false, _retrySamePayment = false, _refreshQuote = false;
   SubscriptionPass? _paidPass;
   // terms section 2 (children), ordinary round trips only
@@ -158,6 +159,29 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
         _bookingReference = booking['booking_reference'] as String;
       } else {
         final period = _period!;
+        if (_payment == 1) {
+          // cash: the pass is created on the server and shown as subscribed right away
+          if (!await _subscriptionAvailable(period)) return;
+          final purchase = await _requestPlan(
+            'purchase',
+            period,
+            paymentMethod: 'cash',
+          );
+          final passJson = purchase['pass'] as Map<String, dynamic>;
+          _pendingPassId = passJson['id'].toString();
+          var parsedPass = AllApis.enrichPassFromCatalog(
+            SubscriptionPass.fromJson(passJson),
+          );
+          if (parsedPass.routeName.trim().isEmpty &&
+              widget.routeName != null &&
+              widget.routeName!.trim().isNotEmpty) {
+            parsedPass =
+                parsedPass.copyWith(routeName: widget.routeName!.trim());
+          }
+          _cashPendingPass = parsedPass;
+          _message = 'تم الاشتراك بنجاح';
+          return;
+        }
         if (_pendingPassId == null) {
           // Waitlist spec P-01..P-06: every outbound and return trip of the period must be available
           if (!await _subscriptionAvailable(period)) return;
@@ -650,6 +674,14 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
             enabled: true,
             locked: locked,
           ),
+          SizedBox(height: 8.h),
+          _paymentOption(
+            value: 1,
+            icon: Icons.money_rounded,
+            title: 'نقدًا',
+            enabled: true,
+            locked: locked,
+          ),
           SizedBox(height: 16.h),
         ],
         // Payment methods — same options and look as the one-way checkout
@@ -968,7 +1000,7 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
   }
 
   Widget _messageBanner() {
-    final bool ok = _paidPass != null;
+    final bool ok = _paidPass != null || _cashPendingPass != null;
     final Color color = ok ? AppTheme.success : AppTheme.error;
     return Container(
       padding: EdgeInsets.all(12.r),
@@ -1064,7 +1096,7 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
         : _paidPass != null
         ? 'احجز الرحلتين بالاشتراك'
         : widget.subscription
-        ? (_payment == 0 ? 'ادفع بالمحفظة' : 'ادفع بالبطاقة')
+        ? (_payment == 0 ? 'ادفع بالمحفظة' : _payment == 1 ? 'اشترك وادفع نقدًا' : 'ادفع بالبطاقة')
         : 'تأكيد الحجز';
     return SizedBox(
       height: 52.h,

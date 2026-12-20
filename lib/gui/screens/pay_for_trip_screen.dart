@@ -254,9 +254,13 @@ class PayForTripScreenState extends State<PayForTripScreen> {
       // subscriptions are paid by card (PayTabs) once online payments are on
       payMethod = PayMethod.CARD;
       selectedPaymentOption = "Credit Card";
-    } else {
+    } else if (thisAppModel.onlinePaymentsEnabled) {
       payMethod = PayMethod.WALLET;
       selectedPaymentOption = "Wallet";
+    } else {
+      // the server refuses wallet payments while online payments are off
+      payMethod = PayMethod.CASH;
+      selectedPaymentOption = "Cash";
     }
 
     thisAppModel.addListener(_onViewModelChanged);
@@ -1121,6 +1125,8 @@ class PayForTripScreenState extends State<PayForTripScreen> {
                   : null,
             ),
           ],
+          SizedBox(height: 8.h),
+          _buildPaymentMethodOption("Cash", Icons.money_rounded, isRtl ? "الدفع نقدًا" : "Cash"),
         ],
       );
     }
@@ -1163,7 +1169,7 @@ class PayForTripScreenState extends State<PayForTripScreen> {
     // and wallet testing is off; until then it shows "soon"
     final bool isOptionDisabled = option == "Credit Card"
         ? (!onlineEnabled || !isSubscription || kWalletForSubscriptionsTesting)
-        : (isSubscription && !kWalletForSubscriptionsTesting);
+        : (option == "Wallet" && isSubscription && !kWalletForSubscriptionsTesting);
     final isSelected = selectedPaymentOption == option;
 
     return GestureDetector(
@@ -2032,6 +2038,76 @@ class PayForTripScreenState extends State<PayForTripScreen> {
           startDate: formattedDate,
         );
         if (!available || !mounted) return;
+      }
+
+      // cash: the pass is created on the server and the customer goes straight to the success screen
+      if (payMethod == PayMethod.CASH) {
+        showConfirmDialog(
+          context,
+          translation(context)?.confirmSubscription ?? "Confirm Subscription",
+          translation(context)?.confirmBooking ?? "Confirm Booking",
+          translation(context)?.confirmBooking ?? "Confirm Booking",
+        ).then((value) async {
+          if (value == true) {
+            if (_isSubmittingSubscriptionPayment) return;
+            setState(() {
+              _isSubmittingSubscriptionPayment = true;
+              thisApplicationViewModel.payForTripLoadingState
+                  .setLoadingStatus(ScreenState.LOADING, thisApplicationViewModel);
+              thisApplicationViewModel.payForTripLoadingState.setError(null);
+            });
+            try {
+              final pass = await thisApplicationViewModel
+                  .purchaseSubscriptionPassDirect(
+                planId: planId,
+                plannedTripId: plannedTripId,
+                startStopId: startStopId,
+                endStopId: endStopId,
+                startDate: formattedDate,
+                paymentMethod: "cash",
+                tripId: _altSubscriptionTripId?.toString(),
+                policyAccepted: _policyAccepted,
+              );
+              _pendingSubscriptionPass = pass;
+              if (mounted) {
+                setState(() {
+                  _isSubmittingSubscriptionPayment = false;
+                  thisApplicationViewModel.payForTripLoadingState
+                      .setLoadingStatus(ScreenState.FINISH, thisApplicationViewModel);
+                  thisApplicationViewModel.payForTripLoadingState.setError(null);
+                });
+              }
+              thisApplicationViewModel.getMySubscriptionPassesEndpoint();
+              if (mounted) {
+                Navigator.pushAndRemoveUntil(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => RegularSubscriptionSuccessScreen(
+                      pass: pass,
+                      selectionState: widget.subscriptionState,
+                      quote: widget.subscriptionQuote,
+                      paymentMethod: "Cash",
+                    ),
+                  ),
+                  (route) => route.isFirst,
+                );
+              }
+            } catch (e) {
+              if (mounted) {
+                setState(() {
+                  _isSubmittingSubscriptionPayment = false;
+                  thisApplicationViewModel.payForTripLoadingState
+                      .setLoadingStatus(ScreenState.FINISH, thisApplicationViewModel);
+                });
+                final msg = e is OnlinePaymentsDisabledException
+                    ? (translation(context)?.comingSoon ?? "Coming soon")
+                    : e.toString().replaceAll("Exception: ", "");
+                showErrorToast(context, msg);
+              }
+            }
+          }
+        });
+        return;
       }
 
       // subscriptions are paid by card (PayTabs payment page); wallet only while testing
