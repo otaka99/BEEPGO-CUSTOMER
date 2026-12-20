@@ -237,11 +237,9 @@ class _WaitlistCheckoutScreenState extends State<WaitlistCheckoutScreen> {
           _paymentOption(Icons.credit_card_rounded, 'بطاقة ائتمان',
               'الاشتراكات تُدفع بالبطاقة فقط عبر صفحة دفع آمنة.', selected: true)
         else ...[
-          GestureDetector(
-            onTap: _paying ? null : () => setState(() => _payByWallet = false),
-            child: _paymentOption(Icons.credit_card_rounded, 'بطاقة ائتمان', 'صفحة دفع آمنة.',
-                selected: !_payByWallet),
-          ),
+          // card stays "soon" while wallet testing is on
+          _paymentOption(Icons.credit_card_rounded, 'بطاقة ائتمان', 'صفحة دفع آمنة.',
+              comingSoon: true),
           SizedBox(height: 8.h),
           GestureDetector(
             onTap: _paying ? null : () => setState(() => _payByWallet = true),

@@ -249,16 +249,12 @@ class PayForTripScreenState extends State<PayForTripScreen> {
       debugPrint("[SHUTTLE_CHECKOUT] planned_trip_id=$checkoutPtId, start_stop_id=$checkoutStartId, start_stop_name=$checkoutStartName, end_stop_id=$checkoutEndId, end_stop_name=$checkoutEndName, seats_count=${widget.seatsCount}");
     }
 
-    if (paymentFlowType == PaymentFlowType.subscriptionPass) {
-      if (thisAppModel.onlinePaymentsEnabled) {
-        // subscriptions are paid by card (PayTabs) once online payments are on
-        payMethod = PayMethod.CARD;
-        selectedPaymentOption = "Credit Card";
-      } else {
-        payMethod = PayMethod.WALLET;
-        selectedPaymentOption = "Wallet";
-      }
-    } else if (!thisAppModel.onlinePaymentsEnabled) {
+    if (paymentFlowType == PaymentFlowType.subscriptionPass && thisAppModel.onlinePaymentsEnabled &&
+        !kWalletForSubscriptionsTesting) {
+      // subscriptions are paid by card (PayTabs) once online payments are on
+      payMethod = PayMethod.CARD;
+      selectedPaymentOption = "Credit Card";
+    } else {
       payMethod = PayMethod.WALLET;
       selectedPaymentOption = "Wallet";
     }
@@ -1153,6 +1149,8 @@ class PayForTripScreenState extends State<PayForTripScreen> {
                 ? (isRtl ? "الرصيد المتاح: $balanceText" : "Available balance: $balanceText")
                 : null,
           ),
+          SizedBox(height: 8.h),
+          _buildPaymentMethodOption("Cash", Icons.money_rounded, isRtl ? "الدفع نقدًا" : "Cash"),
         ],
       ],
     );
@@ -1161,9 +1159,10 @@ class PayForTripScreenState extends State<PayForTripScreen> {
   Widget _buildPaymentMethodOption(String option, IconData icon, String title, {String? subtitle}) {
     final bool isSubscription = paymentFlowType == PaymentFlowType.subscriptionPass;
     final bool onlineEnabled = thisAppModel.onlinePaymentsEnabled;
-    // no cash: wallet is always offered. Card only for subscriptions once online payments are on
+    // wallet always offered, cash for trips only. Card only for subscriptions once online payments are on
+    // and wallet testing is off; until then it shows "soon"
     final bool isOptionDisabled = option == "Credit Card"
-        ? (!onlineEnabled || !isSubscription)
+        ? (!onlineEnabled || !isSubscription || kWalletForSubscriptionsTesting)
         : (isSubscription && !kWalletForSubscriptionsTesting);
     final isSelected = selectedPaymentOption == option;
 

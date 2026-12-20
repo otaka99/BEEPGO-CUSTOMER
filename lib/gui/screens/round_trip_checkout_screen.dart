@@ -55,7 +55,7 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
   Map<String, dynamic>? _fare;
   final Map<String, Map<String, dynamic>> _plans = {};
   String? _period, _pendingPassId, _bookingReference, _message;
-  int _payment = 0; // 0 wallet, 2 card — no cash, wallet preselected
+  int _payment = 0; // 0 wallet, 1 cash, 2 card — wallet preselected
   bool _saving = false, _retrySamePayment = false, _refreshQuote = false;
   SubscriptionPass? _paidPass;
   // terms section 2 (children), ordinary round trips only
@@ -629,7 +629,7 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
           SizedBox(height: 16.h),
         ],
 
-        // Subscriptions: wallet, or card (PayTabs payment page) once online payments are on
+        // Subscriptions: wallet; card stays "soon" while wallet testing is on
         if (widget.subscription && _paidPass == null && _bookingReference == null) ...[
           _sectionTitle('طريقة الدفع'),
           SizedBox(height: 10.h),
@@ -638,7 +638,7 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
             icon: Icons.credit_card_rounded,
             title: 'بطاقة ائتمان',
             subtitle: 'صفحة دفع آمنة.',
-            enabled: _onlinePaymentsEnabled,
+            enabled: _onlinePaymentsEnabled && !CardPaymentFlow.walletForSubscriptionsTesting,
             locked: locked,
           ),
           SizedBox(height: 8.h),
@@ -656,6 +656,14 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
         if (!widget.subscription && _paidPass == null && _bookingReference == null) ...[
           _sectionTitle('طريقة الدفع'),
           SizedBox(height: 10.h),
+          _paymentOption(
+            value: 1,
+            icon: Icons.money_rounded,
+            title: 'الدفع نقدًا',
+            enabled: true,
+            locked: locked,
+          ),
+          SizedBox(height: 8.h),
           _paymentOption(
             icon: Icons.credit_card_rounded,
             title: 'بطاقة ائتمان',
