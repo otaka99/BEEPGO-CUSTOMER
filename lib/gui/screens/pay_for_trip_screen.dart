@@ -1169,7 +1169,8 @@ class PayForTripScreenState extends State<PayForTripScreen> {
     // and wallet testing is off; until then it shows "soon"
     final bool isOptionDisabled = option == "Credit Card"
         ? (!onlineEnabled || !isSubscription || kWalletForSubscriptionsTesting)
-        : (option == "Wallet" && isSubscription && !kWalletForSubscriptionsTesting);
+        : (option == "Wallet" &&
+            ((isSubscription && !kWalletForSubscriptionsTesting) || !thisAppModel.walletPaymentsEnabled));
     final isSelected = selectedPaymentOption == option;
 
     return GestureDetector(
@@ -2069,6 +2070,27 @@ class PayForTripScreenState extends State<PayForTripScreen> {
                 policyAccepted: _policyAccepted,
               );
               _pendingSubscriptionPass = pass;
+              // the server activates cash passes at once (cash collected later): book the chosen first trip now
+              if (pass.isPaidAndActive &&
+                  pass.id.isNotEmpty &&
+                  widget.subscriptionState?.selectedOccurrence != null &&
+                  _altSubscriptionTripId == null) {
+                final firstStartStopId = widget.subscriptionState?.startStopId ?? '';
+                final firstEndStopId = widget.subscriptionState?.endStopId ?? '';
+                if (firstStartStopId.isNotEmpty && firstEndStopId.isNotEmpty) {
+                  try {
+                    await thisApplicationViewModel.bookTripWithPassDirect(
+                      passId: pass.id,
+                      plannedTripId: widget.subscriptionState!.selectedOccurrence!.plannedTripId.toString(),
+                      startStopId: firstStartStopId,
+                      endStopId: firstEndStopId,
+                    );
+                  } catch (e) {
+                    debugPrint("Auto booking cash subscription first trip notice: $e");
+                  }
+                }
+              }
+              thisApplicationViewModel.getReservationsEndpoint();
               if (mounted) {
                 setState(() {
                   _isSubmittingSubscriptionPayment = false;
@@ -2100,7 +2122,7 @@ class PayForTripScreenState extends State<PayForTripScreen> {
                       .setLoadingStatus(ScreenState.FINISH, thisApplicationViewModel);
                 });
                 final msg = e is OnlinePaymentsDisabledException
-                    ? (translation(context)?.comingSoon ?? "Coming soon")
+                    ? e.message
                     : e.toString().replaceAll("Exception: ", "");
                 showErrorToast(context, msg);
               }

@@ -67,6 +67,9 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
   bool get _onlinePaymentsEnabled =>
       serviceLocator.isRegistered<ThisApplicationViewModel>() &&
       serviceLocator<ThisApplicationViewModel>().onlinePaymentsEnabled;
+  bool get _walletPaymentsEnabled =>
+      !serviceLocator.isRegistered<ThisApplicationViewModel>() ||
+      serviceLocator<ThisApplicationViewModel>().walletPaymentsEnabled;
 
   Future<void> _load() async {
     _plans.clear();
@@ -178,6 +181,21 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
             parsedPass =
                 parsedPass.copyWith(routeName: widget.routeName!.trim());
           }
+          if (parsedPass.isPaidAndActive) {
+            // the server activates cash passes at once; the cash is collected later
+            _paidPass = parsedPass;
+            if (serviceLocator.isRegistered<ThisApplicationViewModel>()) {
+              serviceLocator<ThisApplicationViewModel>().getMySubscriptionPassesEndpoint();
+            }
+            final booking = await widget.api.bookPass(
+              _paidPass!.id,
+              widget.outboundId,
+              widget.returnId,
+            );
+            _bookingReference = booking['booking_reference'] as String;
+            _message = 'تم الاشتراك وحجز رحلتك. الدفع كاش لاحقاً.';
+            return;
+          }
           _cashPendingPass = parsedPass;
           _message = 'تم الاشتراك بنجاح';
           return;
@@ -243,7 +261,7 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
             'OTP verification required';
       } else if (error.status == 403 &&
           error.code == 'online_payments_disabled') {
-        _message = translation(context)?.comingSoon ?? 'Coming soon';
+        _message = error.message;
       } else {
         _message = error.message == 'Insufficient wallet balance.'
             ? 'رصيد المحفظة مش كافي.'
@@ -671,7 +689,7 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
             icon: Icons.account_balance_wallet_rounded,
             title: 'محفظة BeepGo',
             subtitle: _walletSubtitle(),
-            enabled: true,
+            enabled: _walletPaymentsEnabled,
             locked: locked,
           ),
           SizedBox(height: 8.h),
@@ -708,7 +726,7 @@ class _RoundTripCheckoutScreenState extends State<RoundTripCheckoutScreen> {
             icon: Icons.account_balance_wallet_rounded,
             title: 'محفظة BeepGo',
             subtitle: _walletSubtitle(),
-            enabled: true,
+            enabled: _walletPaymentsEnabled,
             locked: locked,
           ),
           SizedBox(height: 16.h),

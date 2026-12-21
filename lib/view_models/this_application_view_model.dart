@@ -1663,6 +1663,8 @@ class ThisApplicationViewModel extends ChangeNotifier {
   Setting? settings;
   bool get onlinePaymentsEnabled =>
       settings?.onlinePaymentsEnabled ?? Config.onlinePaymentsEnabled;
+  // wallet has its own server switch (on unless turned off); card stays behind onlinePaymentsEnabled
+  bool get walletPaymentsEnabled => settings?.walletPaymentsEnabled ?? true;
   ///////////////////////////////Favorite places //////////////////////////////
   List<Place>? favoritePlaces = [];
   List<LoadingState> deleteFavoritePlacesLoadingStates = [];

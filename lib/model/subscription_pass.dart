@@ -960,11 +960,18 @@ class SubscriptionPass {
   bool get isWeekly => (periodType ?? '').toLowerCase() == 'weekly';
   bool get isMonthly => (periodType ?? '').toLowerCase() == 'monthly';
 
+  /// Active cash pass: usable now, the cash is collected later (on board or by customer service).
+  bool get isActiveCashDue =>
+      status.toLowerCase() == 'active' &&
+      (paymentStatus ?? '').toLowerCase() == 'pending' &&
+      (paymentMethod ?? '').toLowerCase() == 'cash';
+
   bool get isPaidAndActive =>
       status.toLowerCase() == 'active' &&
-      (paymentStatus ?? '').toLowerCase() == 'paid';
+      ((paymentStatus ?? '').toLowerCase() == 'paid' || isActiveCashDue);
 
   bool get isPendingPayment {
+    if (isActiveCashDue) return false;
     final s = status.toLowerCase();
     final ps = (paymentStatus ?? '').toLowerCase();
     return ps == 'pending' || ps == 'unpaid' || s == 'pending' || s == 'unpaid';
@@ -983,6 +990,7 @@ class SubscriptionPass {
       final brand = (cardScheme != null && cardScheme!.trim().isNotEmpty) ? cardScheme!.trim() : (isAr ? 'بطاقة' : 'Card');
       return cardLast4 != null && cardLast4!.isNotEmpty ? '$brand •••• $cardLast4' : brand;
     }
+    if ((paymentMethod ?? '').toLowerCase() == 'cash') return isAr ? 'كاش' : 'Cash';
     return isAr ? 'محفظة BeepGo' : 'BeepGo Wallet';
   }
 

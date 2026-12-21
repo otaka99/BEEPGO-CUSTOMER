@@ -222,10 +222,13 @@ class AllApis {
                             l10n?.emailVerification ?? 'OTP verification required',
                         );
                     }
-                    if (code == 'online_payments_disabled') {
+                    if (code == 'online_payments_disabled' || code == 'wallet_payments_disabled') {
                         final l10n = await _loadL10n();
+                        final isAr = (l10n?.localeName ?? 'ar').startsWith('ar');
                         throw OnlinePaymentsDisabledException(
-                            l10n?.comingSoon ?? 'Coming soon',
+                            isAr
+                                ? 'الدفع بالمحفظة غير متاح حالياً. اختر الدفع كاش.'
+                                : 'Wallet payments are not available right now. Please choose cash.',
                         );
                     }
                     if (code == 'account_pending_deletion') {
