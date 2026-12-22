@@ -12,6 +12,7 @@ import 'package:beepgo_customer/gui/screens/pay_for_trip_screen.dart';
 import 'package:beepgo_customer/gui/screens/set_location_on_map_screen.dart';
 import 'package:beepgo_customer/gui/widgets/beepgo_departure_screen_widgets.dart';
 import 'package:beepgo_customer/model/place.dart';
+import 'package:beepgo_customer/model/seat_allowance.dart';
 import 'package:beepgo_customer/model/stop.dart';
 import 'package:beepgo_customer/model/trip.dart';
 import 'package:beepgo_customer/model/trip_details.dart';
@@ -37,6 +38,7 @@ class ShuttleStopSelectionScreen extends StatefulWidget {
   final TripOccurrenceItem? returnOccurrence;
   final int requestedSeats;
   final RoundTripApi? roundTripApiOverride;
+  final SeatAllowance? seatAllowance;
 
   const ShuttleStopSelectionScreen({
     Key? key,
@@ -46,6 +48,7 @@ class ShuttleStopSelectionScreen extends StatefulWidget {
     this.returnOccurrence,
     this.requestedSeats = 1,
     this.roundTripApiOverride,
+    this.seatAllowance,
   }) : super(key: key);
 
   @override
@@ -60,6 +63,8 @@ class _ShuttleStopSelectionScreenState extends State<ShuttleStopSelectionScreen>
   Map<String, dynamic>? _recommendedStartStop;
 
   int _requestedSeatsCount = 1;
+  // already booked on this trip: more seats only from the same stops
+  bool _stopsLocked = false;
   bool _isLoadingPrepare = false;
   Map<String, dynamic>? _resolvedReturnStops;
   bool _isLoadingRoundTripStops = false;
@@ -127,6 +132,8 @@ class _ShuttleStopSelectionScreenState extends State<ShuttleStopSelectionScreen>
       _allStops.add(s);
     }
 
+    _applyBookedStops();
+
     _currentGpsLocation = widget.userLocation;
 
     if (_currentGpsLocation == null) {
@@ -134,6 +141,53 @@ class _ShuttleStopSelectionScreenState extends State<ShuttleStopSelectionScreen>
     } else {
       _calculateNearestBoardingStop(_currentGpsLocation!);
     }
+  }
+
+  void _applyBookedStops() {
+    final allowance = widget.seatAllowance;
+    if (allowance == null || allowance.startStopId == null || allowance.endStopId == null) return;
+    int indexOf(int? stopId) =>
+        _allStops.indexWhere((s) => int.tryParse(s['id']?.toString() ?? '') == stopId);
+    final start = indexOf(allowance.startStopId);
+    final end = indexOf(allowance.endStopId);
+    if (start < 0 || end <= start) return;
+    _selectedStartStop = _allStops[start];
+    _selectedEndStop = _allStops[end];
+    _stopsLocked = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _fetchFareQuote();
+    });
+  }
+
+  /// True when the stops can't be changed, after telling the customer why.
+  bool _blockedByBookedStops() {
+    if (!_stopsLocked) return false;
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
+    InAppBanner.show(title: SeatAllowance.sameStopsNote(isRtl), type: InAppBannerType.warning);
+    return true;
+  }
+
+  Widget _buildSameStopsNote(bool isRtl) {
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
+      decoration: BoxDecoration(
+        color: const Color(0xFFEEF2FA),
+        borderRadius: BorderRadius.circular(12.r),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.lock_outline_rounded, color: _navy, size: 18.sp),
+          SizedBox(width: 8.w),
+          Expanded(
+            child: Text(
+              SeatAllowance.sameStopsNote(isRtl),
+              style: TextStyle(fontSize: 12.5.sp, color: _navy, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _fetchGpsLocation() async {
@@ -195,6 +249,7 @@ class _ShuttleStopSelectionScreenState extends State<ShuttleStopSelectionScreen>
   }
 
   void _applyUseMyLocation() {
+    if (_blockedByBookedStops()) return;
     if (_currentGpsLocation == null) {
       _fetchGpsLocation();
       return;
@@ -219,6 +274,7 @@ class _ShuttleStopSelectionScreenState extends State<ShuttleStopSelectionScreen>
   }
 
   void _openBoardingStopSelector() {
+    if (_blockedByBookedStops()) return;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -395,6 +451,7 @@ class _ShuttleStopSelectionScreenState extends State<ShuttleStopSelectionScreen>
   }
 
   void _openDestinationStopSelector() {
+    if (_blockedByBookedStops()) return;
     if (_selectedStartStop == null) {
       InAppBanner.show(title: 'يرجى اختيار محطة الركوب (من) أولاً', type: InAppBannerType.warning);
       return;
@@ -972,6 +1029,11 @@ class _ShuttleStopSelectionScreenState extends State<ShuttleStopSelectionScreen>
                   ),
                   SizedBox(height: 12.h),
 
+                  if (_stopsLocked) ...[
+                    _buildSameStopsNote(isRtl),
+                    SizedBox(height: 12.h),
+                  ],
+
                   // Boarding & Drop-off Pickers
                   Row(
                     children: [
@@ -1061,7 +1123,7 @@ class _ShuttleStopSelectionScreenState extends State<ShuttleStopSelectionScreen>
                           ],
                         ),
                         SizedBox(height: 6.h),
-                        Text(
+                        if (!_stopsLocked) Text(
                           _selectedStartStop == null
                               ? (isRtl ? 'اضغط على محطة الركوب' : 'Tap your boarding stop')
                               : _selectedEndStop == null
@@ -1222,6 +1284,7 @@ class _ShuttleStopSelectionScreenState extends State<ShuttleStopSelectionScreen>
   /// Timeline taps: first the boarding stop, then a later stop as drop-off.
   /// Tapping an earlier stop (or after both are set) starts again from boarding.
   void _onTimelineStopTap(Map<String, dynamic> stop) {
+    if (_blockedByBookedStops()) return;
     final isRtl = Directionality.of(context) == TextDirection.rtl;
     final isLastStop = _allStops.isNotEmpty && _allStops.last['id'] == stop['id'];
     setState(() {

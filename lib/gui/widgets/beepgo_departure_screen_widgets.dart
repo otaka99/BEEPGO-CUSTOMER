@@ -627,6 +627,8 @@ class BeepGoRouteDateSelectorCard extends StatelessWidget {
   final int maxSeats;
   final bool seatsEnabled;
   final ValueChanged<int>? onSeatsChanged;
+  /// Small line under the passengers label (seat limit of the trip).
+  final String? seatsHint;
   final String? badgeSubtitle;
   /// When given (yyyy-MM-dd, consecutive), the picker shows exactly these days
   /// as one centred week; days missing from [availableDates] are disabled.
@@ -645,6 +647,7 @@ class BeepGoRouteDateSelectorCard extends StatelessWidget {
     this.maxSeats = 14,
     this.seatsEnabled = true,
     this.onSeatsChanged,
+    this.seatsHint,
     this.badgeSubtitle,
     this.weekDates,
   });
@@ -784,9 +787,19 @@ class BeepGoRouteDateSelectorCard extends StatelessWidget {
                 Icon(Icons.people_alt_rounded, size: 16.sp, color: AppTheme.normalGrey),
                 SizedBox(width: 6.w),
                 Expanded(
-                  child: Text(
-                    isRtl ? 'عدد الركاب' : 'Passengers',
-                    style: TextStyle(fontSize: 12.5.sp, fontWeight: FontWeight.w700, color: AppTheme.darkGrey),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        isRtl ? 'عدد الركاب' : 'Passengers',
+                        style: TextStyle(fontSize: 12.5.sp, fontWeight: FontWeight.w700, color: AppTheme.darkGrey),
+                      ),
+                      if (seatsHint != null)
+                        Text(
+                          seatsHint!,
+                          style: TextStyle(fontSize: 11.sp, fontWeight: FontWeight.w600, color: AppTheme.normalGrey),
+                        ),
+                    ],
                   ),
                 ),
                 _CompactSeatsStepper(

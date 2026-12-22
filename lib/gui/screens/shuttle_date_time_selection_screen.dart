@@ -7,6 +7,7 @@ import 'package:beepgo_customer/gui/screens/shuttle_stop_selection_screen.dart';
 import 'package:beepgo_customer/gui/widgets/beepgo_departure_screen_widgets.dart';
 import 'package:beepgo_customer/gui/widgets/round_trip_departures.dart';
 import 'package:beepgo_customer/gui/widgets/route_day_time_selector.dart';
+import 'package:beepgo_customer/model/seat_allowance.dart';
 import 'package:beepgo_customer/model/trip_occurrence_adapters.dart';
 import 'package:beepgo_customer/model/trip_occurrence_item.dart';
 import 'package:beepgo_customer/services/service_locator.dart';
@@ -61,6 +62,76 @@ class _ShuttleDateTimeSelectionScreenState
   TripOccurrenceItem? _selectedOccurrence;
   ShuttleTimeFilter _selectedPeriod = ShuttleTimeFilter.all;
   int _requestedSeats = 1;
+
+  // seats this customer can still book on the chosen trips (server rule: per trip, same stops)
+  final Map<int, SeatAllowance> _seatAllowances = {};
+  final Set<int> _loadingAllowances = {};
+
+  SeatAllowance? get _outboundAllowance =>
+      _seatAllowances[_selectedOccurrence?.plannedTripId];
+
+  SeatAllowance? get _returnAllowance =>
+      _roundTrip ? _seatAllowances[_returnOccurrence?.plannedTripId] : null;
+
+  /// Seats the customer may still take, whatever is free on the vehicle.
+  int get _customerSeatLimit {
+    final outbound = _outboundAllowance;
+    final back = _returnAllowance;
+    if (outbound == null && back == null) return SeatAllowance.defaultMaxSeats;
+    if (outbound == null) return back!.remainingSeats;
+    if (back == null) return outbound.remainingSeats;
+    return min(outbound.remainingSeats, back.remainingSeats);
+  }
+
+  int get _maxSeats => max(
+    1,
+    min(
+      _customerSeatLimit,
+      _selectedOccurrence?.availableSeats ?? SeatAllowance.defaultMaxSeats,
+    ),
+  );
+
+  Future<void> _loadSeatAllowance(int? plannedTripId) async {
+    final api = _roundTripApi;
+    if (api == null || plannedTripId == null || plannedTripId <= 0) return;
+    setState(() => _loadingAllowances.add(plannedTripId));
+    SeatAllowance? allowance;
+    try {
+      allowance = await api
+          .seatAllowance(plannedTripId)
+          .timeout(const Duration(seconds: 6));
+    } catch (_) {
+      // the server checks the same rule again before payment
+    }
+    if (!mounted) return;
+    setState(() {
+      _loadingAllowances.remove(plannedTripId);
+      if (allowance != null) _seatAllowances[plannedTripId] = allowance;
+      _requestedSeats = min(_requestedSeats, _maxSeats);
+    });
+  }
+
+  String _seatsHint(bool isRtl) {
+    final outbound = _outboundAllowance;
+    final hasBooking =
+        (outbound?.hasBooking ?? false) ||
+        (_returnAllowance?.hasBooking ?? false);
+    if (hasBooking) {
+      final left = _customerSeatLimit;
+      if (left <= 0) {
+        return isRtl
+            ? 'وصلت للحد الأقصى على هذه الرحلة'
+            : 'You reached the limit on this trip';
+      }
+      return isRtl
+          ? 'المتبقي لك على هذه الرحلة: $left'
+          : 'Left for you on this trip: $left';
+    }
+    final limit = outbound?.maxSeats ?? SeatAllowance.defaultMaxSeats;
+    return isRtl
+        ? 'الحد الأقصى لكل رحلة: $limit'
+        : 'Maximum per trip: $limit';
+  }
 
   Set<int> _roundTripParents = const {};
   bool _loadingRoundTripSupport = false;
@@ -251,16 +322,19 @@ class _ShuttleDateTimeSelectionScreenState
         _returnOccurrence = null;
       }
       _selectedOccurrence = occ;
-      final maxSeats = occ.availableSeats ?? 14;
-      if (_requestedSeats > maxSeats) {
-        _requestedSeats = max(1, maxSeats);
-      }
+      _requestedSeats = min(_requestedSeats, _maxSeats);
     });
+    _loadSeatAllowance(occ.plannedTripId);
+  }
+
+  void _selectReturn(TripOccurrenceItem? value) {
+    final changed = value?.plannedTripId != _returnOccurrence?.plannedTripId;
+    setState(() => _returnOccurrence = value);
+    if (changed) _loadSeatAllowance(value?.plannedTripId);
   }
 
   void _updateSeatsCount(int nextSeats) {
-    final maxCap = _selectedOccurrence?.availableSeats ?? 14;
-    final clamped = nextSeats.clamp(1, max(1, maxCap)).toInt();
+    final clamped = nextSeats.clamp(1, _maxSeats).toInt();
     if (clamped == _requestedSeats) return;
     setState(() {
       _requestedSeats = clamped;
@@ -284,11 +358,11 @@ class _ShuttleDateTimeSelectionScreenState
     }
   }
 
-  void _proceedToStopSelection() {
+  Future<void> _proceedToStopSelection() async {
     if (_selectedOccurrence == null) return;
     if (_roundTrip && _returnOccurrence == null) return;
 
-    Navigator.push(
+    await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => ShuttleStopSelectionScreen(
@@ -297,9 +371,14 @@ class _ShuttleDateTimeSelectionScreenState
           userLocation: widget.userLocation,
           requestedSeats: _requestedSeats,
           returnOccurrence: _roundTrip ? _returnOccurrence : null,
+          seatAllowance: _outboundAllowance,
         ),
       ),
     );
+    // back here after a booking: the seats left may have changed
+    if (!mounted) return;
+    _loadSeatAllowance(_selectedOccurrence?.plannedTripId);
+    if (_roundTrip) _loadSeatAllowance(_returnOccurrence?.plannedTripId);
   }
 
   @override
@@ -326,10 +405,13 @@ class _ShuttleDateTimeSelectionScreenState
             _adaptedOccurrences.any(_supportsRoundTrip));
     final canContinue =
         _selectedOccurrence != null &&
-        (!_roundTrip || _returnOccurrence != null);
+        (!_roundTrip || _returnOccurrence != null) &&
+        _customerSeatLimit > 0 &&
+        !_loadingAllowances.contains(_selectedOccurrence!.plannedTripId) &&
+        !(_roundTrip &&
+            _loadingAllowances.contains(_returnOccurrence!.plannedTripId));
 
     final dayOccurrences = _filteredOutboundForSelectedDay();
-    final maxSeats = _selectedOccurrence?.availableSeats ?? 14;
 
     final headerTitle = _roundTrip
         ? (isRtl
@@ -373,9 +455,10 @@ class _ShuttleDateTimeSelectionScreenState
                     selectedDate: _selectedDate,
                     onDateSelected: _selectDate,
                     seatsCount: _requestedSeats,
-                    maxSeats: max(1, maxSeats),
+                    maxSeats: _maxSeats,
                     seatsEnabled: true,
                     onSeatsChanged: _updateSeatsCount,
+                    seatsHint: _seatsHint(isRtl),
                   ),
                   SizedBox(height: 14.h),
                   BeepGoDirectionDeparturesSection(
@@ -407,8 +490,7 @@ class _ShuttleDateTimeSelectionScreenState
                       outboundId: _selectedOccurrence?.plannedTripId ?? 0,
                       seats: _requestedSeats,
                       selection: _returnOccurrence,
-                      onSelected: (value) =>
-                          setState(() => _returnOccurrence = value),
+                      onSelected: _selectReturn,
                     ),
                   ],
                 ],

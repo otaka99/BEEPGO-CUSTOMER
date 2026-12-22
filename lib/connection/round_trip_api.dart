@@ -4,6 +4,7 @@ import 'package:beepgo_customer/connection/all_apis.dart';
 import 'package:beepgo_customer/gui/screens/pin_code_verification_screen.dart';
 import 'package:beepgo_customer/main.dart';
 import 'package:beepgo_customer/model/constant.dart';
+import 'package:beepgo_customer/model/seat_allowance.dart';
 import 'package:beepgo_customer/model/trip_occurrence_item.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -85,6 +86,12 @@ class RoundTripApi {
     }
     return unwrap ? payload['data'] as Map<String, dynamic> : payload;
   }
+
+  /// Seats left for this customer on one planned trip, and the stops they must keep.
+  Future<SeatAllowance> seatAllowance(int plannedTripId) async =>
+      SeatAllowance.fromJson(
+        await _request('planned-trips/$plannedTripId/seat-allowance'),
+      );
 
   Future<Set<int>> eligibleShuttleParents(int routeId) async {
     final data = await _request(
