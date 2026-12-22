@@ -40,6 +40,7 @@ import 'gui/screens/sign_in_screen.dart';
 
 import 'gui/screens/subscription_discovery_screen.dart';
 import 'gui/screens/my_journey_screen.dart';
+import 'gui/screens/track_bus_screen.dart';
 import 'gui/screens/support/ticket_detail_screen.dart';
 import 'gui/screens/support/support_home_screen.dart';
 import 'gui/screens/refund_request_details_screen.dart';
@@ -671,7 +672,8 @@ class MyHomePageState extends State<MyHomePage> {
         thisAppModel.refreshReservationDetailsQuietly(trackedId);
       }
       final type = message.data["type"]?.toString();
-      if (type == "trip_cancelled" || type == "trip_rescheduled") {
+      const tripUpdates = ["trip_cancelled", "trip_rescheduled", "bus_nearby", "bus_arrived", "passenger_boarded"];
+      if (tripUpdates.contains(type)) {
         thisAppModel.getReservationsEndpoint();
       }
     });
@@ -761,6 +763,19 @@ class MyHomePageState extends State<MyHomePage> {
             MaterialPageRoute(builder: (context) => const RegularSubscriptionMySubscriptionsScreen()),
           );
           return;
+        }
+
+        // "the driver is near / arrived" opens the tracking of the booking at that stop
+        if (type == "bus_nearby" || type == "bus_arrived") {
+          final reservationId = int.tryParse(message.data["reservation_id"]?.toString() ?? "");
+          if (reservationId != null) {
+            thisAppModel.getReservationsEndpoint();
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (context) => TrackBusScreen(reservationId: reservationId)),
+            );
+            return;
+          }
         }
 
         if (type == "trip_cancelled" || type == "trip_rescheduled") {

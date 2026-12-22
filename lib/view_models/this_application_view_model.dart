@@ -1275,7 +1275,14 @@ class ThisApplicationViewModel extends ChangeNotifier {
 
   /// Resolves the logged-in customer's next relevant reservation for Home
   Reservation? getNearestUpcomingReservation() {
-    if (activeReservations.isEmpty) return null;
+    final reservations = getHomeReservations();
+    return reservations.isEmpty ? null : reservations.first;
+  }
+
+  /// Every running booking (separate bookings can have different stops, each is tracked on its own),
+  /// or only the next trip when none is running.
+  List<Reservation> getHomeReservations() {
+    if (activeReservations.isEmpty) return [];
 
     final candidates = activeReservations.where((r) {
       final status = r.rideStatus ?? 0;
@@ -1284,7 +1291,7 @@ class ThisApplicationViewModel extends ChangeNotifier {
       return true;
     }).toList();
 
-    if (candidates.isEmpty) return null;
+    if (candidates.isEmpty) return [];
 
     DateTime? parseReservationStart(Reservation r) {
       final dateStr = r.trip?.plannedDate ?? r.reservationDate;
@@ -1307,11 +1314,9 @@ class ThisApplicationViewModel extends ChangeNotifier {
       return dtA.compareTo(dtB);
     });
 
-    for (final r in candidates) {
-      if (r.rideStatus == 1 || (r.trip?.startedAt != null && r.trip?.endedAt == null)) {
-        return r;
-      }
-    }
+    final running = candidates.where((r) =>
+        r.rideStatus == 1 || r.trip?.startedAt != null || r.trip?.movementStartedAt != null).toList();
+    if (running.isNotEmpty) return running;
 
     // Not running and not boarded: skip trips whose departure is already well past (trial: "your
     // next trip" showed yesterday's trip, which was never closed on the server).
@@ -1319,10 +1324,10 @@ class ThisApplicationViewModel extends ChangeNotifier {
     for (final r in candidates) {
       final start = parseReservationStart(r);
       if (start == null || !start.isBefore(cutoff)) {
-        return r;
+        return [r];
       }
     }
-    return null;
+    return [];
   }
 
   /////////////////////Cancellation policy (terms section 6)///////////////////////////

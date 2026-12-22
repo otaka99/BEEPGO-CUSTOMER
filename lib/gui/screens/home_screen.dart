@@ -175,19 +175,25 @@ class HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
 
   Widget _buildUpcomingSection(ThisApplicationViewModel m) {
     if (m.isLoggedIn != true) return const SizedBox.shrink();
-    final nextReservation = m.getNearestUpcomingReservation();
+    final reservations = m.getHomeReservations();
     // trips still loading: a placeholder, not a brief "no upcoming trips"
-    if (nextReservation == null && m.reservationsLoadingState.inLoading()) return _buildUpcomingPlaceholder();
-    if (nextReservation == null) return _buildNoUpcomingTripCard();
+    if (reservations.isEmpty && m.reservationsLoadingState.inLoading()) return _buildUpcomingPlaceholder();
+    if (reservations.isEmpty) return _buildNoUpcomingTripCard();
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(16.w, 16.h, 16.w, 6.h),
-      child: _UpcomingTripCard(
-        reservation: nextReservation,
-        onReturnedFromTracking: () => _refreshData(m),
-        // opens this trip's ticket directly
-        onViewDetails: () => showReservationDetailsModal(context, nextReservation),
-      ),
+    return Column(
+      children: [
+        for (final reservation in reservations)
+          Padding(
+            key: ValueKey(reservation.id),
+            padding: EdgeInsets.fromLTRB(16.w, reservation == reservations.first ? 16.h : 6.h, 16.w, 6.h),
+            child: _UpcomingTripCard(
+              reservation: reservation,
+              onReturnedFromTracking: () => _refreshData(m),
+              // opens this trip's ticket directly
+              onViewDetails: () => showReservationDetailsModal(context, reservation),
+            ),
+          ),
+      ],
     );
   }
 
@@ -922,6 +928,8 @@ class _UpcomingTripCardState extends State<_UpcomingTripCard> {
           _isTripStarted = true;
           _isFetchingAuthoritative = false;
         });
+        // the customer's other bookings on this trip have started too
+        appModel.getReservationsEndpoint();
       } else {
         // Not started yet: keep driver/bus hidden
         _isFetchingAuthoritative = false;
@@ -1758,7 +1766,7 @@ class _SecondaryPromoSliderState extends State<SecondaryPromoSlider> {
                       if (viewModel.isLoggedIn != true) {
                         showLoginDialog(context, const TrackBusScreen());
                       } else {
-                        final activeRes = viewModel.activeReservations.isNotEmpty ? viewModel.activeReservations.first : null;
+                        final activeRes = viewModel.getNearestUpcomingReservation();
                         Navigator.push(
                           context,
                           MaterialPageRoute(

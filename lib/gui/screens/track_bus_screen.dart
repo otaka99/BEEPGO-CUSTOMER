@@ -336,11 +336,14 @@ class TrackBusScreenState extends State<TrackBusScreen> {
 
   @override
   void dispose() {
-    thisApplicationViewModel.trackedReservationId = null;
     _stopFallbackTimer();
     _leaveTrackingChannel();
-    thisApplicationViewModel.reservationDetailsLoadingState = LoadingState();
-    thisApplicationViewModel.reservationDetails = null;
+    // another booking's tracking screen may already be using the shared details
+    if (thisApplicationViewModel.trackedReservationId == widget.reservationId) {
+      thisApplicationViewModel.trackedReservationId = null;
+      thisApplicationViewModel.reservationDetailsLoadingState = LoadingState();
+      thisApplicationViewModel.reservationDetails = null;
+    }
     super.dispose();
   }
 
@@ -350,6 +353,11 @@ class TrackBusScreenState extends State<TrackBusScreen> {
     final reservationId = widget.reservationId;
     if (reservationId == null || reservationId == 0) return;
 
+    if (thisApplicationViewModel.trackedReservationId != null) {
+      // opened over another booking's tracking: start clean
+      thisApplicationViewModel.reservationDetails = null;
+      thisApplicationViewModel.reservationDetailsLoadingState = LoadingState();
+    }
     thisApplicationViewModel.trackedReservationId = reservationId;
     _checkLocationPermission();
     busMarker = const Marker(
@@ -391,6 +399,19 @@ class TrackBusScreenState extends State<TrackBusScreen> {
     final reservationId = widget.reservationId;
     if (reservationId == null || reservationId == 0) {
       return _buildNoActiveBookingScreen();
+    }
+
+    // Another booking's tracking was opened over this one: take the tracking back once this screen is on top again.
+    if (thisAppModel.trackedReservationId != reservationId) {
+      _leaveTrackingChannel();
+      _stopFallbackTimer();
+      if (ModalRoute.of(context)?.isCurrent ?? true) {
+        thisAppModel.trackedReservationId = reservationId;
+        thisAppModel.reservationDetails = null;
+        thisAppModel.reservationDetailsLoadingState = LoadingState();
+        _requestDetails(reservationId);
+      }
+      return loadingScreen(context);
     }
 
     final token = thisAppModel.apiToken;

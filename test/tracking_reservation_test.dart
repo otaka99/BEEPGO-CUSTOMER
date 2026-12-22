@@ -170,6 +170,63 @@ void main() {
     }, variant: desktop);
   }
 
+  testWidgets('separate bookings: tracking a second one and going back keeps both live', (tester) async {
+    await open(tester, 42);
+    viewModel.complete(reservation: _reservation(42));
+    await tester.pump();
+
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    navigator.push(MaterialPageRoute(
+      builder: (_) => ChangeNotifierProvider<ThisApplicationViewModel>.value(
+        value: viewModel,
+        child: const _TrackingScreen(reservationId: 43),
+      ),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(viewModel.trackedReservationId, 43);
+    viewModel.complete(reservation: _reservation(43));
+    await tester.pump();
+    expect(viewModel.joinedChannels.last, 'trip-tracking.7.43');
+
+    navigator.pop();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(viewModel.trackedReservationId, 42);
+    expect(viewModel.requestedIds, [42, 43, 42]);
+    viewModel.complete(reservation: _reservation(42));
+    await tester.pump();
+    expect(viewModel.joinedChannels.last, 'trip-tracking.7.42');
+    expect(tester.widget<LiveTrackingCard>(find.byType(LiveTrackingCard)).reservation.id, 42);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(viewModel.trackedReservationId, isNull);
+  }, variant: desktop);
+
+  test('home shows every running booking, otherwise only the next trip', () {
+    Reservation booking(int id, {String? startedAt, int rideStatus = 0, int inHours = 1}) {
+      final start = DateTime.now().add(Duration(hours: inHours)).toString();
+      return Reservation(
+        id: id,
+        rideStatus: rideStatus,
+        plannedStartTime: start.substring(11, 19),
+        trip: Trip(id: 7, plannedDate: start.substring(0, 10), startedAt: startedAt),
+      );
+    }
+
+    viewModel.activeReservations = [booking(2, inHours: 2), booking(1)];
+    expect(viewModel.getHomeReservations().map((r) => r.id), [1]);
+
+    viewModel.activeReservations = [
+      booking(1, startedAt: '2026-12-22 09:00:00'),
+      booking(2, startedAt: '2026-12-22 09:00:00', rideStatus: 1, inHours: 2),
+      booking(3, startedAt: '2026-12-22 09:00:00', rideStatus: 3),
+      booking(4, inHours: 3),
+    ];
+    expect(viewModel.getHomeReservations().map((r) => r.id), [1, 2]);
+    expect(viewModel.getNearestUpcomingReservation()?.id, 1);
+  });
+
   testWidgets('rejects a response for a different reservation', (tester) async {
     await open(tester, -1000007);
     viewModel.complete(reservation: _reservation(42));
