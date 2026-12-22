@@ -27,7 +27,7 @@ class TermsConditionsScreenState extends State<TermsConditionsScreen> {
     _activeTab = widget.initialTab;
   }
 
-  // --- BeepGo Terms & Conditions v1.2 (generated from the final T&C source; Arabic version prevails) ---
+  // --- BeepGo Terms & Conditions v1.3 (generated from the final T&C source; Arabic version prevails) ---
   // privacy tab shows section 10 (personal data) of the same document
   static const String supportEmail = 'customerservice@beepgo.org';
   // customer service WhatsApp / phone: fill in when announced; the line is hidden while empty
@@ -45,7 +45,7 @@ class TermsConditionsScreenState extends State<TermsConditionsScreen> {
       ' • Address: $_addressEn.</li>';
 
   static String get _termsHtmlAr => """
-<p><b>BeepGo — شروط وأحكام استخدام المنصة</b><br/>النسخة العربية المعتمدة | الإصدار 1.2 | تاريخ السريان: 1 يناير 2027</p>
+<p><b>BeepGo — شروط وأحكام استخدام المنصة</b><br/>النسخة العربية المعتمدة | الإصدار 1.3 | تاريخ السريان: 1 يناير 2027</p>
 <h3>1. مقدمة وتعريفات</h3>
 <p>تحكم هذه الشروط والأحكام استخدامك لمنصة BeepGo (تطبيق العميل وتطبيق السائق والموقع www.beepgo.net)، وهي منصة رقمية لتنظيم نقل الركاب عبر خطوط ثابتة. وباستخدامك المنصة أو بإتمام الحجز، فأنت تقر بأنك قرأت هذه الشروط ووافقت عليها.</p>
 <ul>
@@ -119,6 +119,7 @@ class TermsConditionsScreenState extends State<TermsConditionsScreen> {
 </ul>
 <h4>ثالثًا: شروط عامة</h4>
 <ul>
+<li><b>الرحلات المكتملة:</b> لا يُسترد ثمن الرحلة المكتملة في أي حال، سواء كانت رحلة ذهاب أو ذهاب وعودة أو ضمن اشتراك. ولا تُعدّ الرحلة التي تمت بشكل منقوص أو بخلل من جانب BeepGo رحلة مكتملة، ويسري عليها ما سبق.</li>
 <li>يُرد المبلغ المستحق إلى وسيلة الدفع التي دُفع بها الحجز أو الاشتراك. فإذا كانت المحفظة، يُضاف الاسترداد الناتج عن إلغاء الراكب إليها فورًا دون أي خصم. وإذا كانت بطاقة دفع، يُرد المبلغ إليها خلال 7 أيام عمل من اعتماد الطلب بعد خصم عمولة بوابات الدفع الإلكتروني إن وُجدت، وقد يستغرق ظهوره في كشف الحساب البنكي مدة إضافية تتبع البنك.</li>
 <li>تستقبل خدمة العملاء طلبات الإلغاء والاسترداد عبر التطبيق أو $supportEmail وتسجّلها وتحيلها إلى المراجعة المالية (الحسابات)، وتُبلغك بالنتيجة خلال يوم عمل واحد.</li>
 <li>لا تُخلّ هذه الأحكام بأي حق مقرر لك بموجب القانون.</li>
@@ -186,7 +187,7 @@ $_contactAr
 """;
 
   static String get _termsHtmlEn => """
-<p><b>BeepGo — Platform Terms &amp; Conditions</b><br/>Version 1.2 | Effective date: 1 January 2027. This is a translation; the Arabic version is the approved version and prevails in case of any conflict.</p>
+<p><b>BeepGo — Platform Terms &amp; Conditions</b><br/>Version 1.3 | Effective date: 1 January 2027. This is a translation; the Arabic version is the approved version and prevails in case of any conflict.</p>
 <h3>1. Introduction and Definitions</h3>
 <p>These Terms and Conditions govern your use of the BeepGo platform (the customer app, the driver app and the website www.beepgo.net), a digital platform for organising passenger transport on fixed routes. By using the platform or completing a booking, you confirm that you have read and agreed to these terms.</p>
 <ul>
@@ -260,6 +261,7 @@ $_contactAr
 </ul>
 <h4>Third: General conditions</h4>
 <ul>
+<li><b>Completed trips:</b> a completed trip is never refundable, whether it was a one-way trip, a round trip or part of a subscription. A trip that was incomplete or faulty on BeepGo's side does not count as completed, and the terms above apply to it.</li>
 <li>Amounts due are returned to the payment method used for the booking or subscription. If that was the wallet, a refund from a passenger cancellation is added to it immediately with no deduction. If it was a payment card, the amount is returned to it within 7 working days of approval, after deducting electronic payment gateway fees, if any; your bank may take additional time to show it on your statement.</li>
 <li>Customer service receives cancellation and refund requests through the app or $supportEmail, records them and forwards them to financial review (accounts), and informs you of the result within one working day.</li>
 <li>These provisions do not affect any right you have under the law.</li>
@@ -327,11 +329,11 @@ $_contactEn
 """;
 
   static String get _privacyHtmlAr => """
-<p>تمثل هذه الصفحة البند 10 من شروط وأحكام استخدام منصة BeepGo (الإصدار 1.2).</p>
+<p>تمثل هذه الصفحة البند 10 من شروط وأحكام استخدام منصة BeepGo (الإصدار 1.3).</p>
 """ + _privacySectionAr;
 
   static String get _privacyHtmlEn => """
-<p>This page is section 10 of the BeepGo Platform Terms &amp; Conditions (version 1.2). The Arabic version prevails in case of any conflict.</p>
+<p>This page is section 10 of the BeepGo Platform Terms &amp; Conditions (version 1.3). The Arabic version prevails in case of any conflict.</p>
 """ + _privacySectionEn;
 
   Widget displayHtml(bool isRtl) {
