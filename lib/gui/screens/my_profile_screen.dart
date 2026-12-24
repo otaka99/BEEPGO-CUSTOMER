@@ -18,7 +18,6 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import '../../utils/config.dart';
 import '../languages/language_constants.dart';
-import '../widgets/delete_account_dialog.dart';
 
 class MyProfileScreen extends StatefulWidget {
   const MyProfileScreen({Key? key}) : super(key: key);
@@ -305,65 +304,6 @@ class MyProfileScreenState extends State<MyProfileScreen> {
             ),
             SizedBox(height: 16.h),
 
-            // Delete Account Warning Card
-            Container(
-              padding: EdgeInsets.all(16.r),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFEE2E2),
-                borderRadius: BorderRadius.circular(16.r),
-                border: Border.all(color: Colors.red.withOpacity(0.2)),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: EdgeInsets.all(10.r),
-                    decoration: BoxDecoration(
-                      color: Colors.red.withOpacity(0.1),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(Icons.delete_forever_rounded, color: Colors.red, size: 24.sp),
-                  ),
-                  SizedBox(width: 14.w),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          translation(context)?.deleteAccount ?? "Delete Account",
-                          style: TextStyle(
-                            fontSize: 15.sp,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.red.shade900,
-                          ),
-                        ),
-                        SizedBox(height: 2.h),
-                        Text(
-                          translation(context)?.deleteAccountWarning ?? "Your data will be permanently removed.",
-                          style: TextStyle(
-                            fontSize: 12.sp,
-                            color: Colors.red.shade700,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () {
-                      _showDeleteDialog(thisAppModel);
-                    },
-                    style: TextButton.styleFrom(
-                      foregroundColor: Colors.red,
-                      backgroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10.r),
-                      ),
-                      padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 8.h),
-                    ),
-                    child: Text(translation(context)?.delete ?? "Delete", style: const TextStyle(fontWeight: FontWeight.bold)),
-                  ),
-                ],
-              ),
-            ),
             SizedBox(height: 24.h),
 
             FormError(errors: errors),
@@ -396,7 +336,7 @@ class MyProfileScreenState extends State<MyProfileScreen> {
                     },
                     style: OutlinedButton.styleFrom(
                       minimumSize: Size(0, 50.h),
-                      side: const BorderSide(color: AppTheme.primary, width: 1.5),
+                      side: BorderSide(color: AppTheme.gold, width: 1.5),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16.r),
                       ),
@@ -424,7 +364,8 @@ class MyProfileScreenState extends State<MyProfileScreen> {
                       }
                     },
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.primary,
+                      backgroundColor: AppTheme.gold,
+          foregroundColor: Colors.white,
                       minimumSize: Size(0, 50.h),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16.r),
@@ -437,7 +378,7 @@ class MyProfileScreenState extends State<MyProfileScreen> {
                             height: 20.r,
                             child: const CircularProgressIndicator(
                               strokeWidth: 2,
-                              valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                              valueColor: AlwaysStoppedAnimation<Color>(AppTheme.primary),
                             ),
                           )
                         : Text(
@@ -563,14 +504,6 @@ class MyProfileScreenState extends State<MyProfileScreen> {
         borderRadius: BorderRadius.circular(12.r),
         borderSide: const BorderSide(color: AppTheme.lightGrey),
       ),
-    );
-  }
-
-  void _showDeleteDialog(ThisApplicationViewModel thisApplicationViewModel) {
-    showDeleteAccountConfirmDialog(
-      context,
-      thisApplicationViewModel,
-      popToFirstOnSuccess: true,
     );
   }
 

@@ -4,6 +4,7 @@ import 'package:beepgo_customer/connection/all_apis.dart';
 import 'package:beepgo_customer/gui/screens/pin_code_verification_screen.dart';
 import 'package:beepgo_customer/main.dart';
 import 'package:beepgo_customer/model/constant.dart';
+import 'package:beepgo_customer/model/seat_allowance.dart';
 import 'package:beepgo_customer/model/trip_occurrence_item.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -85,6 +86,12 @@ class RoundTripApi {
     }
     return unwrap ? payload['data'] as Map<String, dynamic> : payload;
   }
+
+  /// Seats left for this customer on one planned trip, and the stops they must keep.
+  Future<SeatAllowance> seatAllowance(int plannedTripId) async =>
+      SeatAllowance.fromJson(
+        await _request('planned-trips/$plannedTripId/seat-allowance'),
+      );
 
   Future<Set<int>> eligibleShuttleParents(int routeId) async {
     final data = await _request(
@@ -191,13 +198,16 @@ class RoundTripApi {
   Future<Map<String, dynamic>> book(
     String quote,
     int paymentMethod,
-    String key,
-  ) => _request(
+    String key, {
+    // terms section 2 (children): child_seats_count, infants_count, minors_accompanied_confirmed
+    Map<String, dynamic>? passengers,
+  }) => _request(
     'round-trips/book',
     body: {
       'quote_token': quote,
       'payment_method': paymentMethod,
       'idempotency_key': key,
+      ...?passengers,
     },
   );
 
@@ -209,6 +219,7 @@ class RoundTripApi {
     required int dropoffId,
     required String date,
     String? paymentMethod,
+    int? returnId,
   }) => _request(
     'route-subscription-passes/$action',
     body: {
@@ -219,6 +230,8 @@ class RoundTripApi {
       'dropoff_stop_id': dropoffId,
       'starts_at': date,
       if (paymentMethod != null) 'payment_method': paymentMethod,
+      // the chosen return departure: its seat is guaranteed for the period too
+      'return_planned_trip_id': ?returnId,
     },
   );
 

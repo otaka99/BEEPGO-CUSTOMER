@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:beepgo_customer/main.dart';
+import 'package:beepgo_customer/gui/widgets/in_app_banner.dart';
 import 'package:beepgo_customer/model/loading_state.dart';
 import 'package:beepgo_customer/services/service_locator.dart';
 import 'package:beepgo_customer/utils/app_theme.dart';
@@ -74,7 +76,8 @@ Widget showFailedView(BuildContext context, String? text, String? img, {bool sho
                 style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 14.sp),
               ),
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.primary,
+                backgroundColor: AppTheme.gold,
+          foregroundColor: Colors.white,
                 padding: EdgeInsets.symmetric(horizontal: 24.w, vertical: 12.h),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12.r),
@@ -92,13 +95,16 @@ Widget showFailedView(BuildContext context, String? text, String? img, {bool sho
 onFailRequest(BuildContext context, FailState? reason, {LoadingState? loadSate}) {
   if(reason == null)
     {
-      return showFailedView(context, Constant.noItem, "img_no_item");
+      return showFailedView(context, MainApp.isRtl(context) ? 'لا توجد عناصر' : Constant.noItem, "img_no_item");
     }
   if (reason == FailState.GENERAL) {
     if(loadSate != null) {
       return showFailedView(context, loadSate.error, "img_failed");
     } else {
-      return showFailedView(context, Constant.failedText, "img_failed");
+      return showFailedView(
+          context,
+          MainApp.isRtl(context) ? 'تعذّر تحميل البيانات. حاول مرة أخرى بعد قليل.' : Constant.failedText,
+          "img_failed");
     }
   }
   else if (reason == FailState.UNAUTHENTICATED){
@@ -251,7 +257,8 @@ Widget signInOut(BuildContext context, Widget? widget) {
                 );
               },
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.primary,
+                backgroundColor: AppTheme.gold,
+          foregroundColor: Colors.white,
                 minimumSize: Size(double.infinity, 50.h),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16.r),
@@ -278,11 +285,12 @@ Widget signInOut(BuildContext context, Widget? widget) {
                 );
               },
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.primary.withOpacity(0.08),
+                backgroundColor: Colors.white,
                 foregroundColor: AppTheme.primary,
                 minimumSize: Size(double.infinity, 50.h),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16.r),
+                  side: const BorderSide(color: AppTheme.gold, width: 1.4),
                 ),
                 elevation: 0,
               ),
@@ -357,85 +365,132 @@ Widget signInOut(BuildContext context, Widget? widget) {
   );
 }
 
+/// Bottom-sheet replacement for confirm-style AlertDialogs.
+/// Resolves to true when the primary action is chosen.
+Future<bool?> showBeepGoActionSheet(
+  BuildContext context, {
+  required IconData icon,
+  required String title,
+  String? message,
+  required String confirmText,
+  required String cancelText,
+  bool destructive = false,
+}) {
+  final Color accent = destructive ? const Color(0xFFDC2626) : AppTheme.primary;
+  return showModalBottomSheet<bool>(
+    context: context,
+    backgroundColor: Colors.transparent,
+    isScrollControlled: true,
+    builder: (sheetContext) {
+      return Container(
+        padding: EdgeInsets.fromLTRB(20.w, 10.h, 20.w, 20.h + MediaQuery.of(sheetContext).padding.bottom),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(26.r)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 40.w,
+              height: 4.h,
+              decoration: BoxDecoration(
+                color: const Color(0xFFE2E8F0),
+                borderRadius: BorderRadius.circular(4.r),
+              ),
+            ),
+            SizedBox(height: 20.h),
+            Container(
+              width: 64.r,
+              height: 64.r,
+              decoration: BoxDecoration(
+                color: accent.withOpacity(0.08),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, color: accent, size: 30.sp),
+            ),
+            SizedBox(height: 14.h),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 17.sp, fontWeight: FontWeight.w800, color: const Color(0xFF0F172A)),
+            ),
+            if (message != null) ...[
+              SizedBox(height: 6.h),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 13.sp, height: 1.5, color: const Color(0xFF64748B)),
+              ),
+            ],
+            SizedBox(height: 22.h),
+            SizedBox(
+              width: double.infinity,
+              height: 50.h,
+              child: ElevatedButton(
+                onPressed: () => Navigator.pop(sheetContext, true),
+                // confirm = gold with navy text; destructive actions stay red
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: destructive ? accent : AppTheme.gold,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14.r)),
+                ),
+                child: Text(confirmText, style: TextStyle(fontSize: 15.sp, fontWeight: FontWeight.w800)),
+              ),
+            ),
+            SizedBox(height: 8.h),
+            SizedBox(
+              width: double.infinity,
+              height: 46.h,
+              child: TextButton(
+                onPressed: () => Navigator.pop(sheetContext, false),
+                style: TextButton.styleFrom(
+                  foregroundColor: const Color(0xFF64748B),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14.r)),
+                ),
+                child: Text(cancelText, style: TextStyle(fontSize: 14.sp, fontWeight: FontWeight.w700)),
+              ),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+}
+
 void showLoginDialog(BuildContext context, StatefulWidget nextScreen,
     {int? popCount}) {
 
   BuildContext backContext = context;
 
-  showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: Text(translation(backContext)?.login ?? "Login"),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Image.asset("assets/images/lock.png",
-                  height: 200.h,
-                  width: 200.w,
-                  alignment: Alignment.center),
-              const SizedBox(height: 30),
-              Text(translation(backContext)?.youNeedToLoginToContinue ?? "You need to login to continue.",
-                  style: AppTheme.textDarkBlueMedium),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(context);
-              },
-              child: Text(translation(backContext)?.cancel ?? "Cancel"),
-            ),
-            TextButton(
-              onPressed: () {
-                Navigator.pop(context);
-                if (popCount != null) {
-                  for (int i = 0; i < popCount; i++) {
-                    Navigator.pop(backContext);
-                  }
-                }
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => SignInScreen(nextScreen),
-                  ),
-                );
-              },
-              child: Text(translation(backContext)?.login ?? "Login"),
-            ),
-          ],
-        );
-      });
+  showBeepGoActionSheet(
+    context,
+    icon: Icons.lock_outline_rounded,
+    title: translation(backContext)?.login ?? "Login",
+    message: translation(backContext)?.youNeedToLoginToContinue ?? "You need to login to continue.",
+    confirmText: translation(backContext)?.login ?? "Login",
+    cancelText: translation(backContext)?.cancel ?? "Cancel",
+  ).then((confirmed) {
+    if (confirmed != true || !backContext.mounted) return;
+    if (popCount != null) {
+      for (int i = 0; i < popCount; i++) {
+        Navigator.pop(backContext);
+      }
+    }
+    Navigator.push(
+      backContext,
+      MaterialPageRoute(
+        builder: (context) => SignInScreen(nextScreen),
+      ),
+    );
+  });
 }
 
 void showNotificationDialog(BuildContext context, PushNotification notification) {
-  showDialog(
-    context: context,
-    builder: (BuildContext context) {
-      return AlertDialog(
-        title: Text(notification.title!),
-        content: SingleChildScrollView(
-          child: Column(
-            //crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                height: 100.0.h,
-                width: 100.0.w,
-                child: const ClipRRect(
-                  borderRadius: BorderRadius.all(Radius.circular(20)),
-                  child: CircleAvatar(
-                    backgroundImage: AssetImage(
-                        "assets/images/notification.png"),
-                    backgroundColor: AppTheme.lightGrey,
-                  ),
-                ),
-              ),
-              SizedBox(height: 15.h),
-              Text(notification.body!)
-            ],
-          ),
-        ),
-      );
-    },
+  InAppBanner.show(
+    title: notification.title ?? '',
+    message: notification.body,
+    type: InAppBannerType.notification,
   );
 }

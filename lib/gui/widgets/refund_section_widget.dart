@@ -120,7 +120,7 @@ class _RefundSectionWidgetState extends State<RefundSectionWidget> {
       case RefundRequest.statusSubmitted:
         return const Color(0xFFC2410C);
       case RefundRequest.statusCustomerServiceReview:
-        return const Color(0xFF1D4ED8);
+        return const Color(0xFF082C69);
       case RefundRequest.statusSentToFinance:
         return const Color(0xFF4338CA);
       case RefundRequest.statusFinanceApproved:
@@ -225,11 +225,11 @@ class _RefundSectionWidgetState extends State<RefundSectionWidget> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
+                Flexible(child: Row(
                   children: [
                     Icon(Icons.hourglass_top_rounded, color: const Color(0xFFD97706), size: 20.sp),
                     SizedBox(width: 8.w),
-                    Text(
+                    Flexible(child: Text(
                       translation(context)?.refundRequestUnderReview ??
                           (isArabic ? 'طلب الاسترداد قيد المتابعة' : 'Refund Request in Progress'),
                       style: TextStyle(
@@ -237,9 +237,9 @@ class _RefundSectionWidgetState extends State<RefundSectionWidget> {
                         fontWeight: FontWeight.bold,
                         color: const Color(0xFF92400E),
                       ),
-                    ),
+                    )),
                   ],
-                ),
+                )),
                 Container(
                   padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
                   decoration: BoxDecoration(
@@ -289,7 +289,7 @@ class _RefundSectionWidgetState extends State<RefundSectionWidget> {
                   style: TextStyle(fontSize: 13.sp, fontWeight: FontWeight.bold, color: Colors.white),
                 ),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFD97706),
+                  backgroundColor: AppTheme.gold,
                   elevation: 0,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10.r),
@@ -319,14 +319,14 @@ class _RefundSectionWidgetState extends State<RefundSectionWidget> {
               children: [
                 Icon(Icons.check_circle_outline_rounded, color: const Color(0xFF16A34A), size: 20.sp),
                 SizedBox(width: 8.w),
-                Text(
+                Flexible(child: Text(
                   translation(context)?.refundCompleted ?? (isArabic ? 'تم تنفيذ الاسترداد' : 'Refund Completed'),
                   style: TextStyle(
                     fontSize: 14.sp,
                     fontWeight: FontWeight.bold,
                     color: const Color(0xFF166534),
                   ),
-                ),
+                )),
               ],
             ),
             SizedBox(height: 8.h),
@@ -460,11 +460,11 @@ class _RefundSectionWidgetState extends State<RefundSectionWidget> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
+                  Flexible(child: Text(
                     translation(context)?.maxExpectedRefundAmount ??
                         (isArabic ? 'المبلغ المتوقع للاسترداد' : 'Expected Refund Amount'),
                     style: TextStyle(fontSize: 12.sp, color: AppTheme.normalGrey),
-                  ),
+                  )),
                   Text(
                     "${_eligibility!.maxRefundableAmount.toStringAsFixed(2)} ${isArabic ? 'جنيه' : 'EGP'}",
                     style: TextStyle(
@@ -560,7 +560,8 @@ class _RefundSectionWidgetState extends State<RefundSectionWidget> {
                   ),
                 ),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.primary,
+                  backgroundColor: AppTheme.gold,
+          foregroundColor: Colors.white,
                   elevation: 0,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12.r),

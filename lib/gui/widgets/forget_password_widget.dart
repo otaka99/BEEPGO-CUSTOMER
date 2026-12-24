@@ -88,127 +88,6 @@ class ForgetPasswordWidgetState extends State<ForgetPasswordWidget> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Visual representation matching the mockup: shield, key, circular rings
-                Center(
-                  child: SizedBox(
-                    width: 180.w,
-                    height: 180.w,
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        // Soft orange/gold ambient glow circle
-                        Positioned(
-                          right: 15.w,
-                          top: 15.h,
-                          child: Container(
-                            width: 24.r,
-                            height: 24.r,
-                            decoration: const BoxDecoration(
-                              color: AppTheme.colorSecondary,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                        ),
-                        // Soft blue ambient glow circle
-                        Positioned(
-                          left: 15.w,
-                          bottom: 15.h,
-                          child: Container(
-                            width: 20.r,
-                            height: 20.r,
-                            decoration: BoxDecoration(
-                              color: AppTheme.primary,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                        ),
-                        // Outer light gray circle ring
-                        Container(
-                          width: 140.r,
-                          height: 140.r,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF6F8FB),
-                            shape: BoxShape.circle,
-                            border: Border.all(color: const Color(0xFFEFF2F6), width: 2),
-                          ),
-                        ),
-                        // Main illustration card
-                        Container(
-                          width: 110.r,
-                          height: 110.r,
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(24.r),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withOpacity(0.08),
-                                blurRadius: 20,
-                                offset: const Offset(0, 10),
-                              ),
-                            ],
-                          ),
-                          child: Center(
-                            child: Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                // Glowing background for lock
-                                Container(
-                                  width: 80.r,
-                                  height: 80.r,
-                                  decoration: BoxDecoration(
-                                    gradient: LinearGradient(
-                                      colors: [
-                                        AppTheme.primary,
-                                        AppTheme.primary.withOpacity(0.8),
-                                      ],
-                                      begin: Alignment.topLeft,
-                                      end: Alignment.bottomRight,
-                                    ),
-                                    borderRadius: BorderRadius.circular(16.r),
-                                  ),
-                                  child: Icon(
-                                    Icons.shield_outlined,
-                                    size: 40.sp,
-                                    color: Colors.white.withOpacity(0.2),
-                                  ),
-                                ),
-                                // Golden key floating in front
-                                Icon(
-                                  Icons.vpn_key_rounded,
-                                  size: 32.sp,
-                                  color: AppTheme.colorSecondary,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                SizedBox(height: 16.h),
-                Text(
-                  translation(context)?.forgetPassword ?? 'Forgot Password',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: AppTheme.primary,
-                    fontSize: 26.sp,
-                    
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                SizedBox(height: 8.h),
-                Text(
-                  "Enter your email address and we'll send you a verification code.",
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: AppTheme.normalGrey.withOpacity(0.8),
-                    fontSize: 13.sp,
-                    
-                    height: 1.5,
-                  ),
-                ),
-                SizedBox(height: 32.h),
 
                 // Email Input
                 Text(
@@ -296,7 +175,8 @@ class ForgetPasswordWidgetState extends State<ForgetPasswordWidget> {
                             }
                           },
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.primary,
+                      backgroundColor: AppTheme.gold,
+          foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12.r),
                       ),
@@ -351,10 +231,12 @@ class ForgetPasswordWidgetState extends State<ForgetPasswordWidget> {
                     Navigator.pop(context);
                   },
                   child: Text(
-                    "Back to Sign In",
+                    Localizations.localeOf(context).languageCode == 'ar' ? "الرجوع لتسجيل الدخول" : "Back to Sign In",
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      color: AppTheme.colorSecondary,
+                      color: AppTheme.primary,
+                      decoration: TextDecoration.underline,
+                      decorationColor: AppTheme.gold,
                       fontSize: 14.sp,
                       
                       fontWeight: FontWeight.w700,

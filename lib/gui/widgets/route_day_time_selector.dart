@@ -10,11 +10,23 @@ const _gold = AppTheme.colorSecondary;   // #F5A114
 const _txtPrimary = AppTheme.darkGrey;  // #081A38
 const _neutral = AppTheme.normalGrey;    // #64748B
 
+/// Departure time filters: morning and evening only (one definition for every screen).
 enum ShuttleTimeFilter {
   all,
-  early,   // 00:00 <= t < 08:00 (أول اليوم)
-  midday,  // 08:00 <= t < 16:00 (منتصف اليوم)
-  late,    // 16:00 <= t < 24:00 (آخر اليوم)
+  early,   // morning: 00:00 <= t < 12:00 (الصباح)
+  late,    // evening: 12:00 <= t < 24:00 (المساء)
+}
+
+/// Whether a departure hour (0-23) falls in a filter.
+bool shuttleHourMatches(int hour, ShuttleTimeFilter filter) {
+  switch (filter) {
+    case ShuttleTimeFilter.early:
+      return hour >= 0 && hour < 12;
+    case ShuttleTimeFilter.late:
+      return hour >= 12 && hour < 24;
+    case ShuttleTimeFilter.all:
+      return true;
+  }
 }
 
 class RouteDayTimeSelector extends StatelessWidget {
@@ -70,16 +82,7 @@ class RouteDayTimeSelector extends StatelessWidget {
     if (match == null) return false;
     final hour = int.tryParse(match.group(1)!);
     if (hour == null) return false;
-    switch (filter) {
-      case ShuttleTimeFilter.early:
-        return hour >= 0 && hour < 8;
-      case ShuttleTimeFilter.midday:
-        return hour >= 8 && hour < 16;
-      case ShuttleTimeFilter.late:
-        return hour >= 16 && hour < 24;
-      case ShuttleTimeFilter.all:
-        return true;
-    }
+    return shuttleHourMatches(hour, filter);
   }
 
   /// Extract sorted unique available dates from occurrences.
@@ -512,9 +515,8 @@ class RouteDayTimeSelector extends StatelessWidget {
   Widget _buildPeriodFilterRow(BuildContext context, bool isRtl) {
     final filters = [
       {'filter': ShuttleTimeFilter.all, 'title': isRtl ? 'الكل' : 'All'},
-      {'filter': ShuttleTimeFilter.early, 'title': isRtl ? 'أول اليوم' : 'Early'},
-      {'filter': ShuttleTimeFilter.midday, 'title': isRtl ? 'منتصف اليوم' : 'Midday'},
-      {'filter': ShuttleTimeFilter.late, 'title': isRtl ? 'آخر اليوم' : 'Late'},
+      {'filter': ShuttleTimeFilter.early, 'title': isRtl ? 'الصباح' : 'Morning'},
+      {'filter': ShuttleTimeFilter.late, 'title': isRtl ? 'المساء' : 'Evening'},
     ];
 
     return SizedBox(

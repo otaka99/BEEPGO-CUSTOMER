@@ -7,6 +7,7 @@ class Setting{
     bool? allowSeatSelection;
     bool? otpRequired;
     bool? onlinePaymentsEnabled;
+    bool? walletPaymentsEnabled;
     int? maxReservationsPerTrip;
     Setting({
         this.currencyCode,
@@ -15,6 +16,7 @@ class Setting{
         this.allowSeatSelection,
         this.otpRequired,
         this.onlinePaymentsEnabled,
+        this.walletPaymentsEnabled,
         this.maxReservationsPerTrip,
     });
 
@@ -26,6 +28,7 @@ class Setting{
             'allow_seat_selection': allowSeatSelection,
             'otp_required': otpRequired,
             'online_payments_enabled': onlinePaymentsEnabled,
+            'wallet_payments_enabled': walletPaymentsEnabled,
             'max_reservations_per_trip': maxReservationsPerTrip,
         };
     }
@@ -50,6 +53,7 @@ class Setting{
             allowSeatSelection: json['allow_seat_selection']!=null? (json['allow_seat_selection'] == 1 ? true : false) : false,
             otpRequired: json['otp_required']!=null? (json['otp_required'] == 1 ? true : false) : false,
             onlinePaymentsEnabled: _parseOptionalBool(json['online_payments_enabled']),
+            walletPaymentsEnabled: _parseOptionalBool(json['wallet_payments_enabled']),
             maxReservationsPerTrip: json['max_reservations_per_trip'],
         );
     }

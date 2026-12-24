@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:beepgo_customer/connection/waitlist_api.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:beepgo_customer/utils/app_theme.dart';
 import 'package:beepgo_customer/gui/languages/language_constants.dart';
+import 'package:beepgo_customer/gui/widgets/in_app_banner.dart';
 import 'package:beepgo_customer/gui/widgets/round_trip_badge.dart';
 import 'package:beepgo_customer/gui/widgets/subscription_allowance_breakdown.dart';
 import 'regular_subscription_pass_screen.dart';
@@ -36,31 +38,33 @@ class _RegularSubscriptionMySubscriptionsScreenState extends State<RegularSubscr
   }
 
   void showErrorDialog(BuildContext context, String s) {
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16.r)),
-          title: Text(translation(context)?.error ?? "Error"),
-          content: Text(s),
-          actions: [
-            TextButton(
-              child: Text(translation(context)?.ok ?? "OK"),
-              onPressed: () => Navigator.of(context).pop(),
-            ),
-          ],
-        );
-      },
+    InAppBanner.show(
+      title: translation(context)?.error ?? "Error",
+      message: s,
+      type: InAppBannerType.error,
     );
   }
 
   Future<void> _handleRenewPass(BuildContext context, SubscriptionPass pass) async {
     final vm = Provider.of<ThisApplicationViewModel>(context, listen: false);
+    final isAr = Localizations.localeOf(context).languageCode == 'ar';
+    // round trips are bought through their own checkout: pick the same route and times there
+    if (pass.isRoundTrip) {
+      InAppBanner.show(
+        title: isAr
+            ? 'لتجديد اشتراك الذهاب والعودة اختر نفس الخط والمواعيد من صفحة المسارات.'
+            : 'To renew a round-trip pass, pick the same route and times from the routes page.',
+        type: InAppBannerType.info,
+      );
+      Navigator.push(context, MaterialPageRoute(builder: (_) => const SubscriptionDiscoveryScreen()));
+      return;
+    }
     if (pass.routeId == null || pass.planId == null) {
       showErrorDialog(context, translation(context)?.error ?? "Invalid pass details.");
       return;
     }
 
+    bool loadingOpen = true;
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -70,7 +74,11 @@ class _RegularSubscriptionMySubscriptionsScreenState extends State<RegularSubscr
     );
 
     try {
-      final targetPlannedTripId = pass.plannedTripId ?? pass.routeId!;
+      // the renewal starts after the current pass and is quoted on an upcoming day of the
+      // same departure (the pass's own first trip has usually already run)
+      final renewal = await WaitlistApi(vm.apiToken!).renewalOptions(pass.id);
+      final targetPlannedTripId = renewal['planned_trip_id'].toString();
+      final renewalStart = DateTime.parse(renewal['starts_at'].toString());
       final details = await serviceLocator<AllApis>().getAvailableSubscriptionTripDetails(
         vm.apiToken!,
         targetPlannedTripId,
@@ -89,13 +97,14 @@ class _RegularSubscriptionMySubscriptionsScreenState extends State<RegularSubscr
 
       if (context.mounted) {
         Navigator.pop(context);
+        loadingOpen = false;
       }
 
       final selectionState = SubscriptionSelectionState(
         selectedRoute: details,
         selectedTime: pass.selectedTime,
         selectedPlan: matchingPlan,
-        startDate: DateTime.now().add(const Duration(days: 1)),
+        startDate: renewalStart,
         startStopId: pass.fromStopId,
         endStopId: pass.toStopId,
       );
@@ -123,37 +132,28 @@ class _RegularSubscriptionMySubscriptionsScreenState extends State<RegularSubscr
       }
 
     } catch (e) {
-      if (context.mounted) {
+      if (context.mounted && loadingOpen) {
         Navigator.pop(context);
       }
 
       if (context.mounted) {
-        showDialog(
-          context: context,
-          builder: (dialogCtx) => AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16.r)),
-            title: Text(translation(context)?.error ?? "Error"),
-            content: Text(
-              Localizations.localeOf(context).languageCode == 'ar'
+        // the server's own reason when it gave one (e.g. no upcoming trips on this time)
+        final serverReason = e is WaitlistApiError ? e.message : null;
+        InAppBanner.show(
+          title: translation(context)?.error ?? "Error",
+          message: serverReason ??
+              (isAr
                   ? "عذرًا، خط الاشتراك أو الباقة لم تعد متاحة حاليًا. يرجى البحث عن اشتراك جديد."
-                  : "Sorry, this subscription route or plan is no longer available. Please search for a new subscription."
-            ),
-            actions: [
-              TextButton(
-                child: Text(translation(context)?.ok ?? "OK"),
-                onPressed: () {
-                  Navigator.pop(dialogCtx);
-                  Navigator.pushAndRemoveUntil(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const SubscriptionDiscoveryScreen(),
-                    ),
-                    (route) => route.isFirst,
-                  );
-                },
-              ),
-            ],
+                  : "Sorry, this subscription route or plan is no longer available. Please search for a new subscription."),
+          type: InAppBannerType.error,
+          duration: const Duration(seconds: 5),
+        );
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(
+            builder: (context) => const SubscriptionDiscoveryScreen(),
           ),
+          (route) => route.isFirst,
         );
       }
     }
@@ -322,23 +322,10 @@ class _RegularSubscriptionMySubscriptionsScreenState extends State<RegularSubscr
                         footerText = isRtl ? "يبدأ في ${pass.startDate}" : "Starts on ${pass.startDate}";
                       }
                       
-                      // Show extra fields if available in detail text
-                      String detailsText = "${pass.planName} • ${pass.selectedTime}";
-                      if (pass.remainingRides != null) {
-                        detailsText += " • ${isRtl ? "المتبقي:" : "Remaining:"} ${pass.remainingRides}";
-                        if (pass.ridesLimit != null) {
-                          detailsText += "/${pass.ridesLimit}";
-                        }
-                        detailsText += " ${isRtl ? "رحلة" : "rides"}";
-                      }
-                      if (pass.totalPrice != null) {
-                        final priceStr = Tools.formatPrice(vm, pass.totalPrice!, Localizations.localeOf(context).languageCode);
-                        if (priceStr != null) {
-                          detailsText += " • $priceStr";
-                        }
-                      }
-                      if (pass.paymentStatus != null) {
-                        detailsText += " • ${pass.paymentStatus}";
+                      // type and time only (price and payment state are not shown to the customer)
+                      String detailsText = pass.getLocalizedPlanName(isRtl ? 'ar' : 'en');
+                      if (pass.selectedTime.isNotEmpty) {
+                        detailsText += " • ${Tools.formatEstimatedTime(Tools.formatTimeLocalized(pass.selectedTime, Localizations.localeOf(context).languageCode))}";
                       }
 
                       return Padding(
@@ -352,12 +339,13 @@ class _RegularSubscriptionMySubscriptionsScreenState extends State<RegularSubscr
                           ),
                           details: detailsText,
                           isRoundTrip: pass.isRoundTrip,
-                          statusText: statusBadgeText,
+                          // cash subscriptions waiting for payment read "pending payment"
+                          statusText: isPendingPayment ? statusBadgeText : _statusLabel(pass.status, isRtl),
                           statusColor: statusColor,
                           footerText: footerText,
-                          actionText: isExpired ? (isRtl ? "إعادة تفعيل" : "Reactivate") : (isRtl ? "عرض التفاصيل" : "View Details"),
+                          actionText: (isExpired && _renewEnabled) ? (isRtl ? "إعادة تفعيل" : "Reactivate") : (isRtl ? "عرض التفاصيل" : "View Details"),
                           onAction: () {
-                            if (isExpired) {
+                            if (isExpired && _renewEnabled) {
                               _handleRenewPass(context, pass);
                             } else {
                               Navigator.push(
@@ -383,334 +371,196 @@ class _RegularSubscriptionMySubscriptionsScreenState extends State<RegularSubscr
     );
   }
 
+  // Renewal is not working end to end yet: its button is hidden, the flow (_handleRenewPass) is kept.
+  static const bool _renewEnabled = false;
+
+  void _openDetails(BuildContext context, SubscriptionPass pass) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => RegularSubscriptionPassScreen(pass: pass)),
+    );
+  }
+
+  /// Active pass: route, type, time, stops and ride balance only; everything else is in the details.
   Widget _buildActivePassCard(BuildContext context, ThisApplicationViewModel vm, SubscriptionPass pass, bool isRtl) {
     final String formattedStartTime = pass.selectedTime.isNotEmpty
         ? Tools.formatEstimatedTime(Tools.formatTimeLocalized(pass.selectedTime, Localizations.localeOf(context).languageCode))
         : '';
+    final String typeLabel = pass.getLocalizedPlanName(isRtl ? 'ar' : 'en');
 
-    String? priceText;
-    if (pass.totalPrice != null) {
-      priceText = Tools.formatPrice(vm, pass.totalPrice!, Localizations.localeOf(context).languageCode);
-    }
+    Widget stopRow(String name, String caption, {required bool filled}) => Row(
+          children: [
+            Container(
+              width: 12.r,
+              height: 12.r,
+              decoration: BoxDecoration(
+                color: filled ? AppTheme.primary : Colors.white,
+                shape: BoxShape.circle,
+                border: Border.all(color: AppTheme.primary, width: 2),
+              ),
+            ),
+            SizedBox(width: 10.w),
+            Text(caption, style: TextStyle(color: AppTheme.normalGrey, fontSize: 12.sp, fontWeight: FontWeight.w600)),
+            SizedBox(width: 6.w),
+            Expanded(
+              child: Text(
+                Tools.formatDisplayAddress(name, context),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: AppTheme.primary, fontSize: 15.sp, fontWeight: FontWeight.w800),
+              ),
+            ),
+          ],
+        );
 
-    final List<Widget> metaRows = [];
-    final String subTypeLabel = pass.subscriptionTypeLabel(isRtl);
-    metaRows.add(_buildMetadataRow(Icons.card_membership_rounded, isRtl ? "نوع الاشتراك" : "Subscription type", subTypeLabel));
-    if (priceText != null) {
-      metaRows.add(_buildMetadataRow(Icons.sell_outlined, isRtl ? "سعر الشراء" : "Purchase price", priceText));
-    }
-    if (pass.ridesLimit != null) {
-      metaRows.add(_buildMetadataRow(Icons.confirmation_number_outlined, isRtl ? "إجمالي الرحلات المسموحة" : "Total allowed rides", "${pass.ridesLimit}"));
-    }
-    if (pass.ridesUsed != null) {
-      metaRows.add(_buildMetadataRow(Icons.check_circle_outline_rounded, isRtl ? "الرحلات المستخدمة" : "Rides used", "${pass.ridesUsed}"));
-    }
-    if (pass.remainingRides != null) {
-      final ridesValue = pass.ridesLimit != null ? "${pass.remainingRides}/${pass.ridesLimit}" : "${pass.remainingRides}";
-      metaRows.add(_buildMetadataRow(Icons.event_seat_rounded, isRtl ? "الرحلات المتبقية" : "Remaining rides", ridesValue));
-    }
-    if (pass.startDate.isNotEmpty) {
-      metaRows.add(_buildMetadataRow(Icons.play_circle_outline_rounded, isRtl ? "تاريخ البداية" : "Start date", pass.startDate));
-    }
-    if (pass.expiryDate != null && pass.expiryDate!.isNotEmpty) {
-      metaRows.add(_buildMetadataRow(Icons.calendar_today_rounded, isRtl ? "تاريخ الانتهاء" : "Expiry date", pass.expiryDate!));
-    }
-    if (pass.remainingDays != null) {
-      final daysValue = isRtl ? "${pass.remainingDays} أيام" : "${pass.remainingDays} days";
-      metaRows.add(_buildMetadataRow(Icons.hourglass_bottom_rounded, isRtl ? "الأيام المتبقية" : "Remaining days", daysValue));
-    }
-    if (pass.paymentStatus != null && pass.paymentStatus!.isNotEmpty) {
-      final statusLower = pass.paymentStatus!.toLowerCase();
-      final statusColor = statusLower == 'paid' ? Colors.green : (statusLower == 'unpaid' ? Colors.orange : Colors.blue);
-      metaRows.add(_buildMetadataRow(
-        Icons.payment_rounded, 
-        isRtl ? "حالة الدفع" : "Payment status", 
-        pass.paymentStatus!.toUpperCase(),
-        valueColor: statusColor,
-      ));
-    }
-
-    return Container(
-      margin: EdgeInsets.symmetric(horizontal: 4.w, vertical: 8.h),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20.r),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.06),
-            blurRadius: 16,
-            offset: const Offset(0, 4),
-          )
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Header Row: Primary Route Title, Time, Round Trip Badge & Price Badge
-          Padding(
-            padding: EdgeInsets.fromLTRB(16.w, 16.h, 16.w, 12.h),
-            child: Column(
+    return GestureDetector(
+      onTap: () => _openDetails(context, pass),
+      child: Container(
+        margin: EdgeInsets.symmetric(vertical: 4.h),
+        padding: EdgeInsets.all(18.r),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20.r),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.06),
+              blurRadius: 16,
+              offset: const Offset(0, 4),
+            )
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Route title + subscription type (weekly / monthly) instead of the price
+            Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        getLocalizedValue(
-                          context,
-                          pass.primaryRouteTitle(
-                            fallback: "${pass.fromStop} ${isRtl ? '←' : '→'} ${pass.toStop}",
-                          ),
-                        ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: AppTheme.primary,
-                          fontSize: 16.sp,
-                          fontWeight: FontWeight.w800,
-                        ),
+                Expanded(
+                  child: Text(
+                    getLocalizedValue(
+                      context,
+                      pass.primaryRouteTitle(
+                        fallback: "${pass.fromStop} ${isRtl ? '←' : '→'} ${pass.toStop}",
                       ),
                     ),
-                    if (priceText != null) ...[
-                      SizedBox(width: 8.w),
-                      Container(
-                        padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
-                        decoration: BoxDecoration(
-                          color: AppTheme.primary,
-                          borderRadius: BorderRadius.circular(8.r),
-                          border: Border.all(color: AppTheme.gold, width: 1.w),
-                        ),
-                        child: Text(
-                          priceText,
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 11.sp,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: AppTheme.primary, fontSize: 18.sp, fontWeight: FontWeight.w800),
+                  ),
                 ),
-                if (formattedStartTime.isNotEmpty || pass.isRoundTrip) ...[
-                  SizedBox(height: 8.h),
-                  Wrap(
-                    spacing: 8.w,
-                    runSpacing: 4.h,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      if (formattedStartTime.isNotEmpty)
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.schedule_rounded,
-                              size: 14.sp,
-                              color: AppTheme.normalGrey,
-                            ),
-                            SizedBox(width: 4.w),
-                            Text(
-                              formattedStartTime,
-                              style: TextStyle(
-                                color: AppTheme.primary,
-                                fontSize: 13.sp,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
+                SizedBox(width: 8.w),
+                Container(
+                  padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 5.h),
+                  decoration: BoxDecoration(
+                    color: AppTheme.primary,
+                    borderRadius: BorderRadius.circular(20.r),
+                  ),
+                  child: Text(
+                    typeLabel,
+                    style: TextStyle(color: Colors.white, fontSize: 12.sp, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ],
+            ),
+            if (formattedStartTime.isNotEmpty || pass.isRoundTrip) ...[
+              SizedBox(height: 10.h),
+              Wrap(
+                spacing: 10.w,
+                runSpacing: 6.h,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (formattedStartTime.isNotEmpty)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.schedule_rounded, size: 16.sp, color: AppTheme.primary),
+                        SizedBox(width: 4.w),
+                        Text(
+                          formattedStartTime,
+                          style: TextStyle(color: AppTheme.primary, fontSize: 14.sp, fontWeight: FontWeight.w700),
                         ),
-                      if (pass.isRoundTrip)
-                        const RoundTripBadge(compact: true),
-                    ],
+                      ],
+                    ),
+                  RoundTripBadge(compact: true, oneWay: !pass.isRoundTrip),
+                ],
+              ),
+            ],
+
+            // Pickup and drop-off only (no route line underneath)
+            if (pass.fromStop.isNotEmpty || pass.toStop.isNotEmpty) ...[
+              SizedBox(height: 16.h),
+              if (pass.fromStop.isNotEmpty) stopRow(pass.fromStop, isRtl ? 'من' : 'From', filled: true),
+              if (pass.fromStop.isNotEmpty && pass.toStop.isNotEmpty)
+                Padding(
+                  padding: EdgeInsetsDirectional.only(start: 5.r),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Container(width: 2, height: 18.h, color: AppTheme.lightGrey),
+                  ),
+                ),
+              if (pass.toStop.isNotEmpty) stopRow(pass.toStop, isRtl ? 'إلى' : 'To', filled: false),
+            ],
+
+            SizedBox(height: 16.h),
+            SubscriptionAllowanceSummaryPanel(pass: pass),
+            SizedBox(height: 16.h),
+
+            Row(
+              children: [
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: () => _openDetails(context, pass),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.gold,
+                      foregroundColor: Colors.white,
+                      minimumSize: Size(double.infinity, 46.h),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
+                      elevation: 0,
+                    ),
+                    child: Text(
+                      isRtl ? "عرض التفاصيل" : "View Details",
+                      style: TextStyle(color: Colors.white, fontSize: 14.sp, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ),
+                if (_renewEnabled) ...[
+                  SizedBox(width: 12.w),
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => _handleRenewPass(context, pass),
+                      style: OutlinedButton.styleFrom(
+                        side: const BorderSide(color: AppTheme.gold),
+                        minimumSize: Size(double.infinity, 46.h),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
+                      ),
+                      child: Text(
+                        translation(context)?.renew ?? "Renew",
+                        style: TextStyle(color: AppTheme.primary, fontSize: 14.sp, fontWeight: FontWeight.bold),
+                      ),
+                    ),
                   ),
                 ],
               ],
             ),
-          ),
-
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16.w),
-            child: const Divider(height: 1, color: AppTheme.lightGrey),
-          ),
-
-          // Timeline Row: Stops & Route/Plan info
-          Padding(
-            padding: EdgeInsets.all(16.r),
-            child: Row(
-              children: [
-                Column(
-                  children: [
-                    Container(
-                      width: 10.w,
-                      height: 10.h,
-                      decoration: const BoxDecoration(
-                        color: AppTheme.colorSecondary,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    Container(
-                      width: 2.w,
-                      height: 36.h,
-                      color: AppTheme.lightGrey,
-                    ),
-                    Container(
-                      width: 10.w,
-                      height: 10.h,
-                      decoration: const BoxDecoration(
-                        color: AppTheme.primary,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                  ],
-                ),
-                SizedBox(width: 14.w),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (pass.fromStop.isNotEmpty)
-                        Text(
-                          Tools.formatDisplayAddress(pass.fromStop, context),
-                          style: TextStyle(
-                            color: AppTheme.primary,
-                            fontSize: 13.sp,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      SizedBox(height: 6.h),
-                      Text(
-                        "${translation(context)?.routes ?? 'Route'}: ${pass.routeName.isNotEmpty ? pass.routeName : (isRtl ? 'خط اشتراك' : 'Subscription route')}"
-                        "${pass.planName.isNotEmpty ? ' • ${pass.planName}' : ''}",
-                        style: TextStyle(
-                          color: AppTheme.normalGrey,
-                          fontSize: 11.sp,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      SizedBox(height: 6.h),
-                      if (pass.toStop.isNotEmpty)
-                        Text(
-                          Tools.formatDisplayAddress(pass.toStop, context),
-                          style: TextStyle(
-                            color: AppTheme.primary,
-                            fontSize: 13.sp,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          Padding(
-            padding: EdgeInsets.fromLTRB(16.w, 0, 16.w, 12.h),
-            child: SubscriptionAllowanceSummaryPanel(pass: pass),
-          ),
-
-          if (metaRows.isNotEmpty) ...[
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16.w),
-              child: const Divider(height: 1, color: AppTheme.lightGrey),
-            ),
-            Padding(
-              padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 12.h),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: metaRows,
-              ),
-            ),
           ],
-
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16.w),
-            child: const Divider(height: 1, color: AppTheme.lightGrey),
-          ),
-
-          // Action Buttons: View Details & Renew
-          Padding(
-            padding: EdgeInsets.all(16.r),
-            child: Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => RegularSubscriptionPassScreen(
-                            pass: pass,
-                          ),
-                        ),
-                      );
-                    },
-                    style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: AppTheme.primary),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10.r),
-                      ),
-                    ),
-                    child: Text(
-                      isRtl ? "عرض التفاصيل" : "View Details",
-                      style: TextStyle(color: AppTheme.primary, fontSize: 13.sp, fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                ),
-                SizedBox(width: 12.w),
-                Expanded(
-                  child: ElevatedButton(
-                    onPressed: () => _handleRenewPass(context, pass),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.primary,
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10.r),
-                      ),
-                      elevation: 0,
-                    ),
-                    child: Text(
-                      translation(context)?.renew ?? "Renew",
-                      style: TextStyle(fontSize: 13.sp, fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
 
-  Widget _buildMetadataRow(IconData icon, String label, String value, {Color? valueColor}) {
-    return Padding(
-      padding: EdgeInsets.only(bottom: 6.h),
-      child: Row(
-        children: [
-          Icon(icon, color: AppTheme.normalGrey, size: 14.sp),
-          SizedBox(width: 8.w),
-          Text(
-            "$label: ",
-            style: TextStyle(
-              color: AppTheme.normalGrey,
-              fontSize: 12.sp,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          Text(
-            value,
-            style: TextStyle(
-              color: valueColor ?? AppTheme.darkGrey,
-              fontSize: 12.sp,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ],
-      ),
-    );
+  String _statusLabel(String status, bool isRtl) {
+    switch (status.toLowerCase()) {
+      case 'expired':
+        return isRtl ? 'منتهي' : 'Expired';
+      case 'cancelled':
+        return isRtl ? 'ملغي' : 'Cancelled';
+      case 'pending':
+      case 'unpaid':
+        return isRtl ? 'بانتظار الدفع' : 'Awaiting payment';
+      default:
+        return status;
+    }
   }
 
 
@@ -749,10 +599,8 @@ class _RegularSubscriptionMySubscriptionsScreenState extends State<RegularSubscr
                   style: TextStyle(color: AppTheme.darkGrey, fontSize: 14.sp, fontWeight: FontWeight.bold),
                 ),
               ),
-              if (isRoundTrip) ...[
-                const RoundTripBadge(compact: true),
-                SizedBox(width: 6.w),
-              ],
+              RoundTripBadge(compact: true, oneWay: !isRoundTrip),
+              SizedBox(width: 6.w),
               Container(
                 padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 2.h),
                 decoration: BoxDecoration(
@@ -775,16 +623,16 @@ class _RegularSubscriptionMySubscriptionsScreenState extends State<RegularSubscr
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
+              Flexible(child: Text(
                 footerText,
                 style: TextStyle(color: AppTheme.normalGrey, fontSize: 10.sp),
-              ),
+              )),
               TextButton(
                 onPressed: onAction,
                 style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(50, 30)),
                 child: Text(
                   actionText,
-                  style: TextStyle(color: AppTheme.primary, fontSize: 12.sp, fontWeight: FontWeight.bold),
+                  style: TextStyle(color: AppTheme.gold, fontSize: 12.sp, fontWeight: FontWeight.bold),
                 ),
               )
             ],

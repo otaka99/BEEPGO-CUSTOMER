@@ -34,6 +34,9 @@ class Reservation {
   int? column;
   int seatsCount;
   bool isSubscription;
+  /// Rows built from a route pass (no reservation): pass id + whether this day can be skipped.
+  int? subscriptionId;
+  bool canSkipDay;
   final bool trackingAllowed;
   String? subscriptionReference;
   int? roundTripBookingId;
@@ -68,6 +71,8 @@ class Reservation {
     this.column,
     this.seatsCount = 1,
     this.isSubscription = false,
+    this.subscriptionId,
+    this.canSkipDay = false,
     this.trackingAllowed = false,
     this.subscriptionReference,
     this.roundTripBookingId,
@@ -176,6 +181,8 @@ class Reservation {
           json['is_subscription'] == 'true' ||
           (json['payment_method'] != null && int.tryParse(json['payment_method'].toString()) == 2),
       subscriptionReference: json['subscription_reference']?.toString(),
+      subscriptionId: json['subscription_id'] != null ? int.tryParse(json['subscription_id'].toString()) : null,
+      canSkipDay: json['can_skip_day'] == true || json['can_skip_day'] == 1,
       trackingAllowed: json['tracking_allowed'] == true,
       roundTripBookingId: json['round_trip_booking_id'] != null
           ? int.tryParse(json['round_trip_booking_id'].toString())

@@ -74,7 +74,7 @@ class _BodyState extends State<_Body> {
                   children: [
                     Image.asset(
                       "assets/images/beepgo_logo.png",
-                      height: 28.h,
+                      height: 40.h,
                       fit: BoxFit.contain,
                       errorBuilder: (context, error, stackTrace) => Icon(
                         Icons.directions_bus_rounded,
@@ -180,7 +180,8 @@ class _BodyState extends State<_Body> {
                         }
                       },
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppTheme.primary,
+                        backgroundColor: AppTheme.gold,
+          foregroundColor: Colors.white,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16.r),
                         ),

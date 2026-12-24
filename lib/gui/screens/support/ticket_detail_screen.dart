@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:beepgo_customer/gui/widgets/in_app_banner.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
@@ -128,9 +129,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     final extension = file.path.split('.').last.toLowerCase();
     const allowed = ['jpg', 'jpeg', 'png', 'pdf', 'webp'];
     if (!allowed.contains(extension)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('نوع الملف غير مدعوم. المسموح: PDF, JPG, PNG, WEBP.')),
-      );
+      InAppBanner.show(title: 'نوع الملف غير مدعوم. المسموح: PDF, JPG, PNG, WEBP.', type: InAppBannerType.warning);
       return;
     }
     setState(() {
@@ -152,9 +151,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
       message: text.isNotEmpty ? text : 'تم إرفاق ملف من العميل',
       attachments: _pendingAttachments.isNotEmpty ? List.from(_pendingAttachments) : null,
       onError: (err) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(err), backgroundColor: Colors.red),
-        );
+        InAppBanner.show(title: err, type: InAppBannerType.error);
       },
     );
 
@@ -201,7 +198,8 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                           SizedBox(height: 16.h),
                           ElevatedButton(
                             onPressed: _loadData,
-                            style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primary),
+                            style: ElevatedButton.styleFrom(backgroundColor: AppTheme.gold,
+          foregroundColor: Colors.white),
                             child: const Text('إعادة المحاولة', style: TextStyle(color: Colors.white)),
                           ),
                         ],
@@ -449,11 +447,6 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                 'الحجز المرتبط',
                 style: TextStyle(fontSize: 13.sp, fontWeight: FontWeight.bold, color: AppTheme.primary),
               ),
-              const Spacer(),
-              Text(
-                '#${res.ticketNumber}',
-                style: TextStyle(fontSize: 12.sp, fontWeight: FontWeight.w600, color: AppTheme.normalGrey),
-              ),
             ],
           ),
           SizedBox(height: 8.h),
@@ -474,10 +467,10 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                 SizedBox(width: 12.w),
                 Icon(Icons.person_outline, size: 14.sp, color: AppTheme.normalGrey),
                 SizedBox(width: 4.w),
-                Text(
+                Flexible(child: Text(
                   'السائق: ${res.driverName}',
                   style: TextStyle(fontSize: 12.sp, color: AppTheme.normalGrey),
-                ),
+                )),
               ],
             ],
           ),
@@ -676,10 +669,10 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
           children: [
             Icon(Icons.lock_outline, size: 18.sp, color: AppTheme.normalGrey),
             SizedBox(width: 8.w),
-            Text(
+            Flexible(child: Text(
               'هذه التذكرة مغلقة ولا يمكن إضافة ردود جديدة.',
               style: TextStyle(fontSize: 13.sp, color: AppTheme.normalGrey, fontWeight: FontWeight.w600),
-            ),
+            )),
           ],
         ),
       );

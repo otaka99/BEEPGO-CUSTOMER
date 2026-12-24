@@ -51,12 +51,19 @@ class RefundEligibility {
           .toList();
     }
 
+    final maxAmount = json['max_refundable_amount'] != null
+        ? (double.tryParse(json['max_refundable_amount'].toString()) ?? 0.0)
+        : 0.0;
+    final serverEligible = json['is_eligible'] == true || json['is_eligible'] == 1 || json['is_eligible'] == '1';
+    // nothing was paid: never shown as eligible (also enforced by the server)
+    final noPaidAmount = serverEligible && maxAmount <= 0;
+
     return RefundEligibility(
-      isEligible: json['is_eligible'] == true || json['is_eligible'] == 1 || json['is_eligible'] == '1',
-      reason: json['reason']?.toString(),
-      maxRefundableAmount: json['max_refundable_amount'] != null
-          ? (double.tryParse(json['max_refundable_amount'].toString()) ?? 0.0)
-          : 0.0,
+      isEligible: serverEligible && !noPaidAmount,
+      reason: noPaidAmount
+          ? 'لا يوجد مبلغ مدفوع لهذا الحجز، لذلك لا يوجد ما يمكن استرداده.'
+          : json['reason']?.toString(),
+      maxRefundableAmount: maxAmount,
       paymentMethod: json['payment_method'] != null ? int.tryParse(json['payment_method'].toString()) : null,
       seatsCount: json['seats_count'] is int ? json['seats_count'] : (int.tryParse(json['seats_count']?.toString() ?? '0') ?? parsedSeats.length),
       seats: parsedSeats,

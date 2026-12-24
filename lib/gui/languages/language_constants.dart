@@ -7,13 +7,7 @@ const String LAGUAGE_CODE = 'languageCode';
 
 //languages code
 const String ENGLISH = 'en';
-const String FRENCH = 'fr';
-const String GERMAN = 'de';
-const String SPANISH = 'es';
-const String ITALIAN = 'it';
-const String PORTUGUESE = 'pt';
 const String ARABIC = 'ar';
-const String HINDI = 'hi';
 
 Future<Locale> setLocale(String languageCode) async {
   SharedPreferences _prefs = await SharedPreferences.getInstance();
@@ -27,27 +21,18 @@ Future<Locale> getLocale() async {
   return _locale(languageCode);
 }
 
+/// The app ships in Arabic and English only; any other saved code falls back to Arabic.
+const List<Locale> appLocales = [Locale(ARABIC, ''), Locale(ENGLISH, '')];
+
+/// True once the customer picked a language (first step of onboarding).
+Future<bool> hasChosenLanguage() async {
+  SharedPreferences _prefs = await SharedPreferences.getInstance();
+  final code = _prefs.getString(LAGUAGE_CODE);
+  return code == ARABIC || code == ENGLISH;
+}
+
 Locale _locale(String languageCode) {
-  switch (languageCode) {
-    case ENGLISH:
-      return const Locale(ENGLISH, '');
-    case FRENCH:
-      return const Locale(FRENCH, "");
-    case GERMAN:
-      return const Locale(GERMAN, "");
-    case SPANISH:
-      return const Locale(SPANISH, "");
-    case ITALIAN:
-      return const Locale(ITALIAN, "");
-    case PORTUGUESE:
-      return const Locale(PORTUGUESE, "");
-    case ARABIC:
-      return const Locale(ARABIC, "");
-    case HINDI:
-      return const Locale(HINDI, "");
-    default:
-      return const Locale(ENGLISH, '');
-  }
+  return languageCode == ENGLISH ? const Locale(ENGLISH, '') : const Locale(ARABIC, '');
 }
 
 AppLocalizations? translation(BuildContext context) {
