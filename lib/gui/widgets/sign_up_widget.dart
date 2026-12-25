@@ -118,7 +118,7 @@ class SignUpFormState extends State<SignUpForm> {
               onSaved: (val) => userName = val,
               validator: (val) {
                 if (val == null || val.isEmpty) {
-                  return "Please enter your name";
+                  return translation(context)?.pleaseEnterYourName ?? "Please enter your name";
                 }
                 return null;
               },
@@ -130,13 +130,13 @@ class SignUpFormState extends State<SignUpForm> {
               hint: "example@mail.com",
               icon: Icons.email_outlined,
               keyboardType: TextInputType.emailAddress,
-              onSaved: (val) => email = val,
+              onSaved: (val) => email = AppTheme.cleanEmail(val),
               validator: (val) {
                 if (val == null || val.isEmpty) {
-                  return "Please enter email";
+                  return translation(context)?.pleaseEnterYourEmail ?? "Please enter email";
                 }
-                if (!AppTheme.emailValidatorRegExp.hasMatch(val)) {
-                  return "Please enter a valid email";
+                if (!AppTheme.isValidEmail(val)) {
+                  return translation(context)?.pleaseEnterValidEmail ?? "Please enter a valid email";
                 }
                 return null;
               },
@@ -174,7 +174,7 @@ class SignUpFormState extends State<SignUpForm> {
               validator: (val) {
                 if (widget.verifiedPhone != null) return null;
                 if (val == null || val.isEmpty) {
-                  return "Please enter phone number";
+                  return translation(context)?.pleaseEnterPhoneNumber ?? "Please enter phone number";
                 }
                 return null;
               },
@@ -197,10 +197,10 @@ class SignUpFormState extends State<SignUpForm> {
               ),
               validator: (val) {
                 if (val == null || val.isEmpty) {
-                  return "Please enter password";
+                  return translation(context)?.pleaseEnterPassword ?? "Please enter password";
                 }
                 if (val.length < 8) {
-                  return "Password must be at least 8 characters";
+                  return translation(context)?.passwordMinLength ?? "Password must be at least 8 characters";
                 }
                 return null;
               },
@@ -222,10 +222,10 @@ class SignUpFormState extends State<SignUpForm> {
               ),
               validator: (val) {
                 if (val == null || val.isEmpty) {
-                  return "Please confirm password";
+                  return translation(context)?.pleaseConfirmPassword ?? "Please confirm password";
                 }
                 if (val != password) {
-                  return "Passwords do not match";
+                  return translation(context)?.passwordsDoNotMatch ?? "Passwords do not match";
                 }
                 return null;
               },

@@ -650,5 +650,13 @@
     "subscriptionCashPendingTitle": "تم إنشاء طلب الاشتراك — ادفع نقدًا للتفعيل",
     "pendingPayment": "بانتظار الدفع",
     "deleteAccountRequestSuccess": "تم استلام طلب حذف الحساب. سيتم حذف حسابك نهائياً خلال 3 أيام، وتم تسجيل خروجك الآن.",
-    "accountPendingDeletionLoginError": "هذا الحساب قيد الحذف النهائي خلال 3 أيام ولا يمكن تسجيل الدخول إليه خلال هذه الفترة."
+    "accountPendingDeletionLoginError": "هذا الحساب قيد الحذف النهائي خلال 3 أيام ولا يمكن تسجيل الدخول إليه خلال هذه الفترة.",
+    "pleaseEnterYourName": "يرجى إدخال اسمك",
+    "pleaseEnterPassword": "يرجى إدخال كلمة المرور",
+    "passwordMinLength": "كلمة المرور لا تقل عن 8 أحرف",
+    "pleaseConfirmPassword": "يرجى تأكيد كلمة المرور",
+    "passwordsDoNotMatch": "كلمتا المرور غير متطابقتين",
+    "emailAlreadyRegistered": "هذا البريد الإلكتروني مسجل بالفعل. سجّل الدخول، أو أعد تعيين كلمة المرور إذا نسيتها.",
+    "weakPasswordError": "كلمة المرور ضعيفة. اختر كلمة أقوى.",
+    "notCustomerAccount": "هذا البريد الإلكتروني مسجل بحساب آخر في BeepGo وليس حساب عميل."
 }

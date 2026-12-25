@@ -103,12 +103,12 @@ class ForgetPasswordWidgetState extends State<ForgetPasswordWidget> {
                 TextFormField(
                   textInputAction: TextInputAction.done,
                   keyboardType: TextInputType.emailAddress,
-                  onSaved: (newValue) => email = newValue,
+                  onSaved: (newValue) => email = AppTheme.cleanEmail(newValue),
                   onChanged: (value) {
                     if (value.isNotEmpty) {
                       removeError(error: AppTheme.kEmailNullError);
                     }
-                    if (AppTheme.emailValidatorRegExp.hasMatch(value)) {
+                    if (AppTheme.isValidEmail(value)) {
                       removeError(error: AppTheme.kInvalidEmailError);
                     }
                     setState(() {
@@ -119,7 +119,7 @@ class ForgetPasswordWidgetState extends State<ForgetPasswordWidget> {
                     if (value == null || value.isEmpty) {
                       addError(error: AppTheme.kEmailNullError);
                       return "";
-                    } else if (!AppTheme.emailValidatorRegExp.hasMatch(value)) {
+                    } else if (!AppTheme.isValidEmail(value)) {
                       addError(error: AppTheme.kInvalidEmailError);
                       return "";
                     }

@@ -34,6 +34,7 @@ import 'package:beepgo_customer/model/push_notification.dart';
 import 'package:beepgo_customer/model/setting.dart';
 import 'package:beepgo_customer/model/trip.dart';
 import 'package:beepgo_customer/model/user.dart';
+import 'package:beepgo_customer/gui/languages/l10n/app_localizations.dart';
 import 'package:beepgo_customer/gui/languages/language_constants.dart';
 import 'package:beepgo_customer/services/service_locator.dart';
 import 'package:beepgo_customer/utils/auth.dart';
@@ -448,14 +449,19 @@ class ThisApplicationViewModel extends ChangeNotifier {
     return null;
   }
 
+  // the last sign-in had a login but no BeepGo account behind it
+  bool _accountNotFound = false;
+
   Future<void> authWithOurServer(String? name, String token, bool signIn,
       {String? phone, String? phoneVerificationToken}) async { // Authenticates with our server
     AuthResponse? authResponse;
     if (signIn) {
       signInLoadingState?.setError(null);
+      _accountNotFound = false;
       authResponse = await _apiService
           .loginViaToken(token, deviceData["model"], firebaseToken)
           .catchError((e) async {
+        _accountNotFound = e is AccountNotFoundException;
         if (e is AccountPendingDeletionException) {
           try {
             await auth.signOut();
@@ -471,7 +477,7 @@ class ThisApplicationViewModel extends ChangeNotifier {
         if (currentUser?.role != 1) {
           await signOut();
           signInLoadingState?.setError(1);
-          signInLoadingState?.error = "You are not a customer";
+          signInLoadingState?.error = await _notCustomerMessage();
           signInLoadingState?.setLoadingStatus(ScreenState.FINISH, this);
           return;
         }
@@ -647,18 +653,76 @@ class ThisApplicationViewModel extends ChangeNotifier {
     signUpLoadingState?.setError(null);
     apiToken = null;
     signUpLoadingState?.setLoadingStatus(ScreenState.LOADING, this);
-    String? token = await auth.createUser(email, password).catchError((e) async {
-      signUpLoadingState?.setLoadingStatus(ScreenState.FINISH, this);
-      await onError(e, signUpLoadingState!);
-      return null;
-    });
-    if (token != null) {
+    String? token;
+    bool emailRegistered = false;
+    try {
+      token = await auth.createUser(email, password);
+    } catch (e) {
+      if (e is AuthFailureException && e.code == 'email-already-in-use') {
+        emailRegistered = true;
+      } else {
+        await onError(e, signUpLoadingState!);
+      }
+    }
+    if (emailRegistered) {
+      await _continueWithExistingLogin(name, email!, password!,
+          phone: phone, phoneVerificationToken: phoneVerificationToken);
+    } else if (token != null) {
       await authWithOurServer(name, token, false,
           phone: phone, phoneVerificationToken: phoneVerificationToken);
     }
     await isUserLoggedIn();
+    // always give the button back, also when our server refuses the sign up
+    signUpLoadingState?.setLoadingStatus(ScreenState.FINISH, this);
     return apiToken;
   }
+
+  /// The email already has a login: an earlier sign up stopped half way, or the person
+  /// already has an account. With the right password the first one is completed and the
+  /// second one is signed in; an existing account is never registered again.
+  Future<void> _continueWithExistingLogin(
+      String? name, String email, String password,
+      {String? phone, String? phoneVerificationToken}) async {
+    String? token;
+    try {
+      token = await auth.signIn(email, password);
+    } catch (e) {
+      const wrongPassword = ['wrong-password', 'invalid-credential', 'user-not-found'];
+      await onError(
+          e is AuthFailureException && wrongPassword.contains(e.code)
+              ? AuthFailureException('email-already-in-use', await _emailRegisteredMessage())
+              : e,
+          signUpLoadingState!);
+      return;
+    }
+    if (token == null) return;
+    await authWithOurServer(null, token, true);
+    if (_accountNotFound) {
+      signInLoadingState?.setError(null);
+      await authWithOurServer(name, token, false,
+          phone: phone, phoneVerificationToken: phoneVerificationToken);
+    } else if (apiToken == null) {
+      signUpLoadingState?.error = signInLoadingState?.error;
+      signUpLoadingState?.setError(1);
+      signInLoadingState?.setError(null);
+    }
+  }
+
+  Future<AppLocalizations?> _authTexts() async {
+    try {
+      return lookupAppLocalizations(await getLocale());
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<String> _emailRegisteredMessage() async =>
+      (await _authTexts())?.emailAlreadyRegistered ??
+      'This email is already registered. Sign in, or reset your password if you forgot it.';
+
+  Future<String> _notCustomerMessage() async =>
+      (await _authTexts())?.notCustomerAccount ??
+      'This email belongs to a BeepGo account that is not a customer account.';
 
   Future<String?> authWithFacebook(bool signIn) async { // Authenticates with facebook
     signIn

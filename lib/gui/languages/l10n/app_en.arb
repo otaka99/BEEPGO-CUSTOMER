@@ -670,5 +670,13 @@
     "subscriptionCashPendingTitle": "Subscription request created — pay cash to activate",
     "pendingPayment": "Pending payment",
     "deleteAccountRequestSuccess": "Account deletion scheduled. Your account will be permanently deleted within 3 days, and you have been signed out.",
-    "accountPendingDeletionLoginError": "This account is scheduled for permanent deletion within 3 days and cannot be accessed during this period."
+    "accountPendingDeletionLoginError": "This account is scheduled for permanent deletion within 3 days and cannot be accessed during this period.",
+    "pleaseEnterYourName": "Please enter your name",
+    "pleaseEnterPassword": "Please enter password",
+    "passwordMinLength": "Password must be at least 8 characters",
+    "pleaseConfirmPassword": "Please confirm password",
+    "passwordsDoNotMatch": "Passwords do not match",
+    "emailAlreadyRegistered": "This email is already registered. Sign in, or reset your password if you forgot it.",
+    "weakPasswordError": "This password is too weak. Choose a stronger one.",
+    "notCustomerAccount": "This email belongs to a BeepGo account that is not a customer account."
 }

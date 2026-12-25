@@ -1975,4 +1975,31 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get accountPendingDeletionLoginError =>
       'This account is scheduled for permanent deletion within 3 days and cannot be accessed during this period.';
+
+  @override
+  String get pleaseEnterYourName => 'Please enter your name';
+
+  @override
+  String get pleaseEnterPassword => 'Please enter password';
+
+  @override
+  String get passwordMinLength => 'Password must be at least 8 characters';
+
+  @override
+  String get pleaseConfirmPassword => 'Please confirm password';
+
+  @override
+  String get passwordsDoNotMatch => 'Passwords do not match';
+
+  @override
+  String get emailAlreadyRegistered =>
+      'This email is already registered. Sign in, or reset your password if you forgot it.';
+
+  @override
+  String get weakPasswordError =>
+      'This password is too weak. Choose a stronger one.';
+
+  @override
+  String get notCustomerAccount =>
+      'This email belongs to a BeepGo account that is not a customer account.';
 }

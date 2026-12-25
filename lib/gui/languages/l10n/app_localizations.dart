@@ -3895,6 +3895,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This account is scheduled for permanent deletion within 3 days and cannot be accessed during this period.'**
   String get accountPendingDeletionLoginError;
+
+  /// No description provided for @pleaseEnterYourName.
+  ///
+  /// In en, this message translates to:
+  /// **'Please enter your name'**
+  String get pleaseEnterYourName;
+
+  /// No description provided for @pleaseEnterPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Please enter password'**
+  String get pleaseEnterPassword;
+
+  /// No description provided for @passwordMinLength.
+  ///
+  /// In en, this message translates to:
+  /// **'Password must be at least 8 characters'**
+  String get passwordMinLength;
+
+  /// No description provided for @pleaseConfirmPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Please confirm password'**
+  String get pleaseConfirmPassword;
+
+  /// No description provided for @passwordsDoNotMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Passwords do not match'**
+  String get passwordsDoNotMatch;
+
+  /// No description provided for @emailAlreadyRegistered.
+  ///
+  /// In en, this message translates to:
+  /// **'This email is already registered. Sign in, or reset your password if you forgot it.'**
+  String get emailAlreadyRegistered;
+
+  /// No description provided for @weakPasswordError.
+  ///
+  /// In en, this message translates to:
+  /// **'This password is too weak. Choose a stronger one.'**
+  String get weakPasswordError;
+
+  /// No description provided for @notCustomerAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'This email belongs to a BeepGo account that is not a customer account.'**
+  String get notCustomerAccount;
 }
 
 class _AppLocalizationsDelegate

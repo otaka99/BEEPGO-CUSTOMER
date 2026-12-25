@@ -193,12 +193,12 @@ class SignInWithEmailPasswordFormState extends State<SignInWithEmailPasswordForm
                   hint: "example@beepgo.com",
                   icon: Icons.email_outlined,
                   keyboardType: TextInputType.emailAddress,
-                  onSaved: (newValue) => email = newValue,
+                  onSaved: (newValue) => email = AppTheme.cleanEmail(newValue),
                   onChanged: (value) {
                     if (value != null && value.isNotEmpty) {
                       removeError(error: AppTheme.kEmailNullError);
                     }
-                    if (value != null && AppTheme.emailValidatorRegExp.hasMatch(value)) {
+                    if (AppTheme.isValidEmail(value)) {
                       removeError(error: AppTheme.kInvalidEmailError);
                     }
                     setState(() {
@@ -209,7 +209,7 @@ class SignInWithEmailPasswordFormState extends State<SignInWithEmailPasswordForm
                     if (value == null || value.isEmpty) {
                       addError(error: AppTheme.kEmailNullError);
                       return "";
-                    } else if (!AppTheme.emailValidatorRegExp.hasMatch(value)) {
+                    } else if (!AppTheme.isValidEmail(value)) {
                       addError(error: AppTheme.kInvalidEmailError);
                       return "";
                     }

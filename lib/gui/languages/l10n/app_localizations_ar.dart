@@ -1959,4 +1959,30 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get accountPendingDeletionLoginError =>
       'هذا الحساب قيد الحذف النهائي خلال 3 أيام ولا يمكن تسجيل الدخول إليه خلال هذه الفترة.';
+
+  @override
+  String get pleaseEnterYourName => 'يرجى إدخال اسمك';
+
+  @override
+  String get pleaseEnterPassword => 'يرجى إدخال كلمة المرور';
+
+  @override
+  String get passwordMinLength => 'كلمة المرور لا تقل عن 8 أحرف';
+
+  @override
+  String get pleaseConfirmPassword => 'يرجى تأكيد كلمة المرور';
+
+  @override
+  String get passwordsDoNotMatch => 'كلمتا المرور غير متطابقتين';
+
+  @override
+  String get emailAlreadyRegistered =>
+      'هذا البريد الإلكتروني مسجل بالفعل. سجّل الدخول، أو أعد تعيين كلمة المرور إذا نسيتها.';
+
+  @override
+  String get weakPasswordError => 'كلمة المرور ضعيفة. اختر كلمة أقوى.';
+
+  @override
+  String get notCustomerAccount =>
+      'هذا البريد الإلكتروني مسجل بحساب آخر في BeepGo وليس حساب عميل.';
 }
